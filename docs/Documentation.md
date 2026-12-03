@@ -41,10 +41,8 @@ the `.olean`s that `lake build` produced and computes, rather than restates:
 * **which contracts have an instance**, in three states that the page is
   careful to distinguish — *proven* outright, *proven relative to* another
   contract that is itself assumed, and *no instance*, which is what
-  "unproven" means. The MVBA's, Chorus's and the Conductor's contracts are
-  proven in full; the ACS is the one module this development does not
-  implement, an assumed module consumed through its contract
-  ([CompositionContracts.md](CompositionContracts.md) §5).
+  "unproven" means. The MVBA's, Chorus's and the gate's contracts are
+  proven in full ([CompositionContracts.md](CompositionContracts.md) §5).
 
 Because it is derived, a claim that has drifted from the code cannot survive
 a rebuild of the page.
@@ -83,7 +81,7 @@ shared, and an edit to one rebuilds every chapter.
 |---|---|---|---|
 | `{decl}`X`` | [Audit.lean](guide/CadenceGuide/Audit.lean) | a declaration name, linked into the sources where its module has a page (Lean's own declarations, such as `propext`, stay unlinked) | the name does not resolve |
 | `{claim X}` | [Audit.lean](guide/CadenceGuide/Audit.lean) | a theorem or instance: its docstring, a status box (the kernel's axioms, the contracts it is conditional on and what discharges them), the signature, collapsed | `X` has no docstring, or uses an axiom beyond Lean's standard three |
-| `{model M "safety [x]"}` | [Audit.lean](guide/CadenceGuide/Audit.lean) | a Veil model declaration, or any declaration of a rendered module (`{model Cadence.Composed.Schedule "def SysSync"}`), quoted from the rendered sources and named by its declaration, not by line numbers; `(proven := L)` adds `L`'s status box | the text matches no declaration of `M`, or more than one |
+| `{model M "safety [x]"}` | [Audit.lean](guide/CadenceGuide/Audit.lean) | a Veil model declaration, or any declaration of a rendered module (`{model Cadence.FixedSchedule.Schedule "def Sync"}`), quoted from the rendered sources and named by its declaration, not by line numbers; `(proven := L)` adds `L`'s status box | the text matches no declaration of `M`, or more than one |
 | `{contracts}` | [Audit.lean](guide/CadenceGuide/Audit.lean) | every contract class with what provides it | — (derived; an unprovided contract shows as assumed) |
 | `{pin "file" "command"}` | [Pin.lean](guide/CadenceGuide/Pin.lean) | a `#guard_msgs` pin quoted as written — the expected output, `#guard_msgs in`, the command — linked to its module's page | the file is not a module of the development, or has no pin of the command, or more than one |
 | `{cite}`label`` | [Cite.lean](guide/CadenceGuide/Cite.lean) | a paper citation, "Lemma 9 (`lemma:chorus-agreement`)", rendered from [paper-labels.tsv](paper-labels.tsv) | the label is not in the map |
@@ -125,15 +123,15 @@ Markdown, and a Verso chapter's text is neither.
 The two lists the classifications rest on are in
 [Audit.lean](guide/CadenceGuide/Audit.lean): `witnessModules`, the modules
 whose instances are consistency witnesses rather than implementations (the
-ideal ACS and the witness models; [TrustSurface.lean](../scripts/TrustSurface.lean)
+witness models; [TrustSurface.lean](../scripts/TrustSurface.lean)
 keeps the same list), and `assumedContracts`, the contracts this development
-takes as assumed modules (the ACS's).
+takes as assumed modules (none on this branch).
 
 **Names in a diagram.** An SVG element that shows a Lean name carries it in
 an attribute, so a renamed declaration fails the build instead of leaving
 the diagram stale:
 
-* `data-decl="Composed.liveness"` — a constant, resolved in the guide's
+* `data-decl="Chorus.termination"` — a constant, resolved in the guide's
   environment;
 * `data-decl-veil="Chorus vote"` — an item of a Veil model that is not a
   constant under that name, found in the model's rendered source (the
@@ -205,7 +203,7 @@ finding, and fails on any of them:
 | `lineref` | a Lean file cited by line number | the declaration's name |
 
 It reads prose only: inline code spans and fenced code blocks are dropped,
-so a Lean name such as `all_honest_recorded`, or the Conductor's clock
+so a Lean name such as `all_honest_recorded`, or the gate's clock
 `now`, is not a hit. The records keep their history and are not read:
 [History.md](History.md), [AuditReport.md](AuditReport.md),
 [MvbaPlan.md](MvbaPlan.md) (a decision record), and the developers'
@@ -324,7 +322,7 @@ document ID. `Cadence.Tooling` is excluded as workflow rather than protocol:
 check commands that make the inner loop faster.
 
 Nothing else is. The remaining support modules — the quorum instance, the
-ACS median lemma, the counting and pigeonhole arguments, the build-totality
+counting and pigeonhole arguments, the build-totality
 proof — are technical in their *proofs*, but each states a protocol-level
 claim in its header, which is what an auditor reads; the proofs themselves
 are dealt with below. The same file fixes the reading order and the two page

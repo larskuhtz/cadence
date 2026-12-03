@@ -4,15 +4,22 @@
 timing models and their findings. [The guide's chapter
 6](https://larskuhtz.github.io/cadence/guide/components/) introduces the claims.*
 
+**Status on this branch.** This document describes the timed claims of the
+window-based orchestrator of the paper's protocol, the Conductor, which this
+branch replaces by the gate ([FixedSchedule.md](FixedSchedule.md), §2.1 and
+§6 X1). Its Lean development, with the proofs of the claims below, is on
+`master`; here the files and declarations of that development are named in
+code font. The findings F16–F31 keep their home here.
+
 This document explains how the development states and proves the paper's
 timed claims about the Conductor (Algorithm 7 (`algorithm:conductor`)) and
 about the composed system that runs it together with Chorus: what the paper
 claims, how the module contract states it, what is assumed of the ACS, the
 timing model, and the findings F16–F31 the formalization produced. Every
-claim here is proven. The theorems with their axiom pins are indexed in
-[Cadence.lean](../Cadence.lean); the premises, one line each, are
-[Premises.md](Premises.md) §0 (the composed claims) and §9 (the Conductor's
-own). [Bounds.md](Bounds.md) §6.2 and §6.4 have the timing machinery this
+claim here is proven on `master`. The theorems with their axiom pins are
+indexed in `Cadence.lean` there; the premises, one line each, are
+`docs/Premises.md` §0 (the composed claims) and §9 (the Conductor's own)
+there. [Bounds.md](Bounds.md) §6.2 and §6.4 have the timing machinery this
 document reuses (the MVBA's and Chorus's). How the leg was planned and built,
 session by session, is [History.md](History.md) § "Records moved out of the
 living documents (R33)".
@@ -54,7 +61,7 @@ with no caller premise left in the composed system.
 **What is proven.**
 
 * **The Conductor's three claims**, stated with their premises in
-  [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean):
+  `Conductor/Schedule.lean`:
   Boundedness at the paper's `2W − p` (`Conductor.boundedness`), from the
   model's interval invariant `[bounded_tail]` and the window widths;
   `d_tot`-Totality by the window induction (`Conductor.totality`, with
@@ -63,10 +70,10 @@ with no caller premise left in the composed system.
   `(W + p − 1)τ` (`Conductor.recovery_sharp`).
 * **The full orchestrator contract**: `Conductor.conductorTemporal`,
   `Conductor.conductorWithTotality` and the join `Conductor.conductorFull`
-  ([Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)), for an
+  (`Conductor/Temporal.lean`), for an
   arbitrary ACS meeting its contract.
 * **The composed system's claims**
-  ([Composed/](../Cadence/Composed/Corollary4.lean)): every condition each
+  (`Composed/`): every condition each
   module takes from its caller is a theorem about the composed run;
   Corollary 4 (`Composed.corollary4`), Lemma 5 at `2W − p`
   (`Composed.boundedConcurrency`), `𝓡`-Liveness (`Composed.liveness`) and
@@ -203,7 +210,7 @@ The parameter assumptions, Algorithm 7, lines 7–10
 Conductor proves the fragment, `Conductor.orchestratorSafety`
 ([Composition.lean](../Cadence/Composition.lean)), and the temporal levels,
 `Conductor.conductorTemporal` and `Conductor.conductorWithTotality`
-([Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)). Three
+(`Conductor/Temporal.lean`). Three
 things the paper's chain needs are stated in the contract for that reason:
 
 * the `d_tot` form of Totality, which Proposition 14 and Corollary 4 consume
@@ -302,7 +309,7 @@ and what Theorem 2's proof does. The contract carries the repairs C6 and C7
 
 **(c1) The ideal ACS is the consistency witness.** A plain-Lean instance of
 `ACSSafety` and `ACSTemporal`, `Cadence.IdealAcs.acsTemporal`
-([Conductor/IdealAcs.lean](../Cadence/Conductor/IdealAcs.lean)): one global
+(`Conductor/IdealAcs.lean`): one global
 decided set per window, fixed by the first correct decision; each correct
 validator decides within `Δ`. It is the class's model, not a protocol, so it
 is not "the ACS"; it shows that the premises can hold together, and it is the
@@ -327,9 +334,9 @@ margin note, is not in the target either.
   `validity_quantitative` counts distinct validators. With the system's
   fault bound (at most `f` Byzantine validators), the median lemma's
   hypothesis (`IsMedian.between_correct`'s "at most `f`
-  Byzantine-attributed entries", [Windows.lean](../Cadence/Windows.lean))
+  Byzantine-attributed entries", `Windows.lean`)
   follows from the contract: `Cadence.acs_median_bracket`
-  ([AcsMedian.lean](../Cadence/AcsMedian.lean)) proves the link, and
+  (`AcsMedian.lean`) proves the link, and
   `Cadence.lowerMedian_first_assumptions` turns it into the model's
   first-slot assumptions.
 * **C7: the ACS's `abandon` in the fragment (F19).** `abandon`,
@@ -393,7 +400,7 @@ transitions.
 
 Each of Chorus's caller conditions ([Bounds.md](Bounds.md) §6.4.6, "What
 the Conductor's timed claims take from this leg") is a theorem about the
-composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)):
+composed run (`Composed/Corollary4.lean`):
 
 | Chorus's condition | discharged from | theorem |
 |---|---|---|
@@ -493,7 +500,7 @@ instance, needs the ACS's `max(t, GST) + Δ` to fall within
 
 The timed claims are stated at an instance where slots are numbers. The
 Veil model keeps `slot` an abstract order, and
-[Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean) fixes:
+`Conductor/Schedule.lean` fixes:
 
 * `slot := ℕ` (`natSlotOrder`), where `s : ℕ` is the paper's slot `s + 1`,
   so the model's least slot is the paper's slot 1 and no subtraction is
@@ -543,8 +550,8 @@ The Conductor's and the glue's correct actions have rows in the style of
 message, since the Conductor's only cross-validator channel is the ACS,
 whose timing comes in through `TA.Admissible`. The Conductor's are
 `TimedRows` and (P-open) `OpenPunctual`
-([Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean)); the glue's
-are `Composed.GlueRows` ([Composed/Schedule.lean](../Cadence/Composed/Schedule.lean)):
+(`Conductor/Schedule.lean`); the glue's
+are `Composed.GlueRows` (`Composed/Schedule.lean`):
 
 | row | kind | gate | owed when |
 |---|---|---|---|
@@ -628,7 +635,7 @@ with their proposals and closing records, is in
   the lower bound of the `s*` rule; the median bridge bracketed the first slot
   from below only; `start_time` was only monotone, and `genesis_time` was
   not tied to slot 1's starting time. **Closed** in
-  [Conductor.lean](../Cadence/Conductor.lean), each by a constraint the
+  `Conductor.lean`, each by a constraint the
   paper's protocol satisfies, so the model loses only runs the paper does
   not have:
   * `win_last` and `win_boundary` (Algorithm 7, line 52
@@ -883,7 +890,7 @@ Conductor's own), each line with its role, use, plausibility and witness.
 
 ### 8.2 The witness
 
-[Composed/Witness.lean](../Cadence/Composed/Witness.lean): one model of the
+`Composed/Witness.lean`: one model of the
 composed system meets every premise of the four composed claims at once,
 and the orchestrator's part of it every premise of the Conductor's three
 (`Composed.Witness.*_premises_satisfiable`; the run in plain words is
@@ -892,7 +899,7 @@ Byzantine and silent, one proposer, `Δ = τ = 1`, `δ = 0`, the MVBA
 witness's schedule with the Chorus witness's `Δ_sync`, the ideal ACS,
 `p = 4`, `W = p + Φ_oc + ℓ_ACS`, and a periodic run in which every slot
 takes the fast path. The constants' values are the ones
-[Composed/Witness.lean](../Cadence/Composed/Witness.lean) pins. The four
+`Composed/Witness.lean` pins. The four
 parameter assumptions hold by `decide`. How it is built:
 
 * **The period is one clock reading.** The run is built from one block of
@@ -945,20 +952,20 @@ belong to. The plan, the per-stage records and the sizing are in
   glue's three input handlers and two invariants
   ([Cadence.lean](../Cadence/Cadence.lean), §4.1); `enter_window` reading
   its own decision and abandoning the ACS
-  ([Conductor.lean](../Cadence/Conductor.lean), F19, F22); the median
-  bracket ([AcsMedian.lean](../Cadence/AcsMedian.lean), F18).
+  (`Conductor.lean`, F19, F22); the median
+  bracket (`AcsMedian.lean`, F18).
 * **K2: the Conductor's timing completion (F21, F25).** The shift
   functions, the `s*` rule, the upper bracket and the starting-time facts
-  in [Conductor.lean](../Cadence/Conductor.lean).
+  in `Conductor.lean`.
 * **K3: the statements.** C4 and C5 in
   [Interfaces.lean](../Cadence/Interfaces.lean); the timing model,
   `ConductorSchedule`, the rows and the three claims in
-  [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean); the ideal
-  ACS in [Conductor/IdealAcs.lean](../Cadence/Conductor/IdealAcs.lean); the
+  `Conductor/Schedule.lean`; the ideal
+  ACS in `Conductor/IdealAcs.lean`; the
   ACS's input-enabledness (F26).
 * **K4: Boundedness and Totality.**
-  [Conductor/Boundedness.lean](../Cadence/Conductor/Boundedness.lean) and
-  [Conductor/Induction.lean](../Cadence/Conductor/Induction.lean), each item
+  `Conductor/Boundedness.lean` and
+  `Conductor/Induction.lean`, each item
   at the paper's deadline:
 
   | the paper | Lean | deadline |
@@ -995,7 +1002,7 @@ belong to. The plan, the per-stage records and the sizing are in
     (`BufferedFairFamily.diag`), at `δ = 0`: a gate open from an index
     whose clock is within the deadline fires its row by that deadline.
 * **K5: Recovery.**
-  [Conductor/Recovery.lean](../Cadence/Conductor/Recovery.lean), each item
+  `Conductor/Recovery.lean`, each item
   at the paper's deadline (`d_tot = Δ` at `δ = 0`):
 
   | the paper | Lean | deadline |
@@ -1069,7 +1076,7 @@ belong to. The plan, the per-stage records and the sizing are in
   authors. Every premise is used ([Premises.md](Premises.md) §9, "Used
   in"); the one weakly used is assumption (3), for `0 < ℓ` only.
 * **K6: the contract instances.**
-  [Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean):
+  `Conductor/Temporal.lean`:
 
   | field | value | proven by |
   |---|---|---|
@@ -1112,7 +1119,7 @@ belong to. The plan, the per-stage records and the sizing are in
     theorem is safety, generic in the slot order and the time; the full
     instance would narrow it to `slot := ℕ`, an ordered time, a schedule
     and an `ACSTemporal`, and add nothing safety needs.
-* **K7: the composed timed claims.** [Composed/](../Cadence/Composed/Schedule.lean)
+* **K7: the composed timed claims.** `Composed/`
   and [Chorus/Inclusion.lean](../Cadence/Chorus/Inclusion.lean):
 
   | the paper | Lean | at |
@@ -1218,7 +1225,7 @@ slot` is the first slot that `i` computes from its decided set at ACS state
 
 The lower median of the decided set meets both, at `slot := ℕ` and under
 the fault bound: `Cadence.lowerMedian_first_assumptions`
-([AcsMedian.lean](../Cadence/AcsMedian.lean)). The composed witness
+(`AcsMedian.lean`). The composed witness
 instantiates `acs_first` with that median.
 
 **Window entry computes the interval** (Algorithm 7, lines 44–52).
@@ -1251,7 +1258,7 @@ agreement is stated at one state, `decided_mono` lets sets grow,
 `decided_unique` holds since `d` is new, and validity holds whether `d` is
 correct and proposed 4 or is Byzantine. The ideal ACS meets the field,
 since its decided set is fixed before any validator outputs `decide`
-([IdealAcs.lean](../Cadence/Conductor/IdealAcs.lean)).
+(`IdealAcs.lean`).
 
 ### 10.3 Agreement on the intervals
 
@@ -1282,7 +1289,7 @@ correct proposer `r1`'s proposal, which lies above `r1`'s own record of
 `w0` (`[acs_proposal_above_prev]`). By agreement, `r1`'s record of `w0`
 equals `i`'s.
 
-In [Schedule.lean](../Cadence/Conductor/Schedule.lean), `Bounds` is a
+In `Schedule.lean`, `Bounds` is a
 validator's interval and `WinBounds` is the interval some correct validator
 holds, which the proofs read as the window's interval
 (`Conductor.winBounds_unique`, by agreement).

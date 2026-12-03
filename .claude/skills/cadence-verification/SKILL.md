@@ -1,6 +1,6 @@
 ---
 name: cadence-verification
-description: Working guide for the Cadence/Chorus/Conductor Veil models — how the proof families are laid out, the verification commands, the fast iteration loop, and the model-specific traps. Read before modifying any .lean model, adding an invariant, writing a manual proof cell, or running a verification sweep.
+description: Working guide for the Cadence/Chorus/FixedSchedule Veil models — how the proof families are laid out, the verification commands, the fast iteration loop, and the model-specific traps. Read before modifying any .lean model, adding an invariant, writing a manual proof cell, or running a verification sweep.
 ---
 
 # Working on the Cadence Veil models
@@ -67,12 +67,14 @@ once by `#gen_proof_files Chorus` and are hand-owned since.
 their VC statements out of the registry the model wrote, so they cannot drift
 from what the model declares. Never restate a VC by hand.
 
-[Cadence/Cadence.lean](../../../Cadence/Cadence.lean) and [Cadence/Conductor.lean](../../../Cadence/Conductor.lean) are small enough to sweep
+[Cadence/Cadence.lean](../../../Cadence/Cadence.lean) and [Cadence/FixedSchedule.lean](../../../Cadence/FixedSchedule.lean) are small enough to sweep
 in-file (`#check_invariants`) and persist their real proofs directly with
 `#gen_theorems` (which also emits their per-action preservation lemmas);
-[Cadence/Composition.lean](../../../Cadence/Composition.lean) turns those into the two reachability inductions
-with one `#gen_composition` each, and
-[Cadence/System.lean](../../../Cadence/System.lean) instantiates the glue's end theorem at the Conductor
+[Cadence/Composition.lean](../../../Cadence/Composition.lean) and
+[Cadence/FixedSchedule/Compose.lean](../../../Cadence/FixedSchedule/Compose.lean)
+turn those into the two reachability inductions with one `#gen_composition`
+each, and
+[Cadence/System.lean](../../../Cadence/System.lean) instantiates the glue's end theorems at the gate
 and Chorus contract instances.
 
 ## 2. The commands
@@ -185,18 +187,18 @@ never write one by hand.
   keys are unaffected. A file-wide `set_option` there would cost every other
   cell of `vote` the fold (twice the file's cold build time and memory).
 
-### Cadence and Conductor
+### Cadence and FixedSchedule
 
 * **The sub-protocols are class constraints, not restated guards.** The glue
-  `instantiate`s `OrchestratorSafety` and `SlotConsensusSafety`, the Conductor
-  `ACSSafety` ([Cadence/Interfaces.lean](../../../Cadence/Interfaces.lean)), each over an abstract state the
-  module holds (`os`, `sc_state s`, `acs_state w`) and reads only through the
+  `instantiate`s `OrchestratorSafety` and `SlotConsensusSafety`
+  ([Cadence/Interfaces.lean](../../../Cadence/Interfaces.lean)), each over an abstract state the
+  module holds (`os`, `sc_state s`) and reads only through the
   contract's observables. Veil hands every axiom of an instantiated class to
   the solver, so a contract property is *used* in a cell, never written into
   a `require` or an `invariant` again — if you find yourself restating one,
-  the class is missing a field. Oracle steps (`orch_step`, `sc_step`,
-  `acs_step`) take any transition the contract allows; handlers
-  (`on_propose`, `on_finalize`, `enter_window`) react to observables and drive
+  the class is missing a field. Oracle steps (`orch_step`, `sc_step`)
+  take any transition the contract allows; handlers
+  (`on_propose`, `on_deadline`, `on_finalize`) react to observables and drive
   the contract's *input* transitions. The pattern and its evidence:
   [docs/CompositionContracts.md](../../../docs/CompositionContracts.md).
 * **Only first-order fields go in the `…Safety` fragment.** A field that
@@ -209,10 +211,10 @@ never write one by hand.
   commands then list once per module.
 * When a solver search diverges at a handler, materialise the missing fact
   instead of hoping e-matching finds the invariant chain: as a helper
-  invariant that states it once (the Conductor's `[first_agree]`,
-  `[bounds_below_entered]`), or as a derivable guard proven to hold at every
-  reachable state (`enter_window`'s "beyond every interval it holds",
-  `Conductor.entry_beyond_all`). An in-file sweep
+  invariant that states it once (the paper's Conductor, on `master`:
+  `[first_agree]`, `[bounds_below_entered]`), or as a derivable guard proven
+  to hold at every reachable state (its `enter_window`'s "beyond every
+  interval it holds", `Conductor.entry_beyond_all`). An in-file sweep
   has no manual cells — `#prove_vc` refuses inside the defining module — so
   this is the remedy there. A helper invariant that names a sub-protocol
   output of the *current* state (`acs_first (acs_state w) i`) is costly at
@@ -228,8 +230,6 @@ never write one by hand.
   2.6–13.9 s that way until `[bounds_below_entered]` stated the fact it
   re-derived ([ConductorBounds.md](../../../docs/ConductorBounds.md) §10.5).
   `veil.report.slowVCsMinMs 0` lists every cell's time.
-* [Conductor.lean](../../../Cadence/Conductor.lean) needs the raised `synthInstance` budgets that precede its
-  `#gen_spec` even at 10 action parameters.
 
 ### Composition.lean and Chorus/Compose.lean — the instances
 
@@ -241,8 +241,8 @@ never write one by hand.
      `#gen_spec` and kernel-checked, for whatever the update records
      determine. Most of the instance fields are a one-line application;
   2. **a `step_property [name] { … f' … }` in the model**, when the fact
-     needs the action guards or the invariants at the pre-state (the
-     Conductor's `monotonicity`, Chorus's `committed_pos_frozen`). It is
+     needs the action guards or the invariants at the pre-state (Chorus's
+     `committed_pos_frozen`). It is
      checked per action, counts in `#veil_status`, and is exported as
      `<Module>.reachable_<name>_step`. **One cell per action** — 48 on
      Chorus — so add one only for a fact a contract needs. A step cell's
@@ -254,11 +254,11 @@ never write one by hand.
      worth writing;
   3. **by hand from the transition bodies**, for a single-action effect or
      pointwise frame: dispatch the label, `simp only [trSimp]` (the
-     `conductor_tr` / `mvba_tr` macros are that plus the
+     `gate_tr` / `mvba_tr` macros are that plus the
      `relationalTransitionSystem`/`Next`/`NextAct` line),
      `repeat (obtain ⟨_, h⟩ := h)` (the last step substitutes the post-state
      — a following `subst` is a no-op), then the field-representation simp
-     set (`conductor_field_simp` / `mvba_field_simp`). [Chorus/Compose.lean](../../../Cadence/Chorus/Compose.lean)
+     set (`gate_field_simp` / `mvba_field_simp`). [Chorus/Compose.lean](../../../Cadence/Chorus/Compose.lean)
      needs no such macro: all of its step facts come from (1) or (2). Do not reach for
      `actSimp`/`nextSimp` here: they unfold the action bodies first and
      defeat the rewrite.

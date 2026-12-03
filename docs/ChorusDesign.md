@@ -305,8 +305,9 @@ establish, and prove the protocol consequence asynchronously:
   sending rule and the participation guard of `record_chunk` (the model's
   "Participation inputs" section), and the fixed schedule's `decline()` as
   a third (§3.5.4); *who* invokes
-  them, and when, is the glue's business. The Conductor and the glue are
-  modelled separately in [Cadence/Conductor.lean](../Cadence/Conductor.lean) and
+  them, and when, is the glue's business. The orchestrator (on this branch
+  the gate, [FixedSchedule.md](FixedSchedule.md) §2.1) and the glue are
+  modelled separately in [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean) and
   [Cadence/Cadence.lean](../Cadence/Cadence.lean) against the module contracts of
   [Cadence/Interfaces.lean](../Cadence/Interfaces.lean) (see
   [ConductorDesign.md](ConductorDesign.md) and those files' headers).
@@ -744,7 +745,7 @@ deadline vote.
 ### The MVBA as a class constraint
 
 Chorus consumes the MVBA (Module 3 (`mod:mvba`)) exactly as the glue
-consumes the slot consensus and the Conductor the ACS
+consumes the slot consensus and the orchestrator
 ([CompositionContracts.md](CompositionContracts.md) §3): the
 state-level contract `MVBASafety` of
 [Cadence/Interfaces.lean](../Cadence/Interfaces.lean) is a **class

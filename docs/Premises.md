@@ -10,8 +10,6 @@ axioms, so they are what an auditor has to believe. This page lists each
 one once, says what it is for and why it is plausible, and points to the
 evidence for the two properties the machine can check.
 
-![One claim, its premises, the proof step that uses each, and the witness model that meets all of them; plausibility is the auditor's judgement.](diagrams/claim-premise-witness.svg)
-
 **What is machine-checked about the premises, and what is not.**
 
 * **Consistency.** All premises of a claim hold together in one model: a
@@ -45,10 +43,7 @@ The premises' definitions are in
 [Chorus/Liveness.lean](../Cadence/Chorus/Liveness.lean),
 [Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean),
 [Mvba/Liveness.lean](../Cadence/Mvba/Liveness.lean) and
-[Mvba/Schedule.lean](../Cadence/Mvba/Schedule.lean), and for the composed
-system and the Conductor
-[Composed/Schedule.lean](../Cadence/Composed/Schedule.lean) and
-[Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean); each
+[Mvba/Schedule.lean](../Cadence/Mvba/Schedule.lean); each
 docstring starts with the role line of this page. The gate of Cadence on a
 fixed schedule ([FixedSchedule.md](FixedSchedule.md)) has its premises in
 [FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean) and
@@ -70,246 +65,37 @@ its own section, §10.
 
 ## 0. The composed system: the premises of the end claims
 
-*Read this section first. It is the whole list of what the composed timed
-claims assume. Every condition one module needs from another is discharged
-inside the composition, so what remains is about the environment and the
-configuration: the network and the schedule, the fairness of each module's
-correct steps, the assumed ACS, and the seam between Chorus and the MVBA.
-
-The premises are fixed and type-checked in
-[Composed/Schedule.lean](../Cadence/Composed/Schedule.lean). Each line
-names the Lean lemma that uses it, and the witness that satisfies it.
-
-The whole list holds at once in one model of the composed system, the
-**composed witness** (§0.5): every line marked "not obvious" names the
-theorem of [Composed/Witness/](../Cadence/Composed/Witness/) that meets it
-there, and the four `…_premises_satisfiable` theorems meet them all
-together.*
-
-**The premises by name.** The guide and this page name each premise of
-the composed claims the same way; the right column says where the
-premise sits in the claims' statements, and the sections below take them
-in that order.
-
-| Premise (tag) | In the statement | Below |
-|---|---|---|
-| Validators and faults | `n`, `f`, the fault pattern `fmF`; the time theory | §0.2 |
-| Partial synchrony, (Δδ-justice), (Δ-justice) | inside `SlotAdmissible` and `OrchAdmissible` | §0.3 |
-| Local steps take no time (`δ = 0`) | `ConductorSchedule.δ_zero`, `GlueRows` | §0.2, §0.3 |
-| Synchronized clocks, (P-phase), (T-timer), (P-open) | inside `SlotAdmissible` and `OrchAdmissible` | §0.3 |
-| Fair scheduling, (F-justice) | inside `SlotAdmissible` | §0.3 |
-| The assumed ACS | `TA : ACSTemporal …`, `TA.Δ = sch.Δ`, `TA.ℓ = sch.ℓ`; inside `OrchAdmissible` | §0.2 |
-| The configuration | `ConductorSchedule`, `StartTimes`, `StartsUnbounded`, `WindowShifts`, `WindowsUnbounded` | §0.2 |
-| Correct MVBA leaders, (A-leader-rotation-k) | `hrot : Mvba.LeaderRotation …` | §0.2 |
-| A proposer per slot | `hprop` | §0.2 |
-| The certificate bridge, (ValidBridge) | inside `SlotAdmissible` | §0.3 |
-| On time at the deadline, (P-incl) | `SlotInclusive` (censorship resistance only) | §0.3 |
-| A proposal to make | `∃ m, well_encoded m` (censorship resistance only) | §0.2 |
-
-`SysSync` is `GlueRows ∧ OrchAdmissible ∧ SlotAdmissible`: the whole run
-premise. `OrchAdmissible` is the Conductor's timing model on its part of
-the run (§9.3), `SlotAdmissible` Chorus's on every started slot's part
-(§3–§5).
+*On this branch the composed system runs the gate in place of the
+Conductor ([FixedSchedule.md](FixedSchedule.md) §2.1). Its timed claims on
+the fixed schedule (Corollary 4, bounded concurrency, Liveness, censorship
+resistance) and their premises are stage X2 of
+[FixedSchedule.md](FixedSchedule.md) §6. The paper's composed claims at the
+Conductor, with the premises this section lists for them, are proven on
+`master`; [FixedSchedule.md](FixedSchedule.md) §6 (X1) says what this
+branch removed. The composed system's safety claims take no run premise
+(§1).*
 
 ### 0.1 The claims
 
-| Claim | What it says | Proven by |
-|---|---|---|
-| `Composed.Corollary4Claim` — Corollary 4 (`cor:chorus-correctness-within-cadence`) | in every admissible composed run, every slot's Chorus part meets every condition Chorus's timed contract takes from its caller: Δ-synchronized participation, Δ-synchronized declining, C1, C2. Chorus's `ℓ`-Termination, `d_tot`-Totality and Termination then hold of every slot with no caller premise left | `Composed.corollary4`; `Composed.corollary4_bounded_termination`, `…_totality`, `…_termination` ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)) |
-| `Composed.BoundedConcurrencyClaim` — Lemma 5 (`lemma:cadence-bounded-concurrency`) at `𝓑 = 2W − p` | at every reachable state, no correct validator actively participates in `𝓑 + 1` slot instances | `Composed.boundedConcurrency` ([Composed/Concurrency.lean](../Cadence/Composed/Concurrency.lean)) |
-| `Composed.LivenessClaim 𝓡` — `𝓡`-Liveness (Definition 2 (`def:liveness`), Lemma 2 (`lemma:cadence-liveness`)) | for every slot `s` with `s.deadline − Δ ≥ GST + 𝓡`, every correct validator appends a vector of slot `s` to its local log | `Composed.liveness` at the paper's `2Wτ`, `Composed.liveness_sharp` at `(W + p − 1)τ` ([Composed/Liveness.lean](../Cadence/Composed/Liveness.lean)) |
-| `Composed.CensorshipClaim 𝓡` — `𝓡`-Censorship resistance (Definition 3 (`def:censorship-resistance`)) | for every slot `s` with `s.deadline − Δ ≥ GST + 𝓡` and every correct proposer `j` of `s`, `j` proposes some `P`, and every correct validator appends a vector of slot `s` that holds `P` for `j` | `Composed.censorship` at `2Wτ`, `Composed.censorship_sharp` at `(W + p − 1)τ` ([Composed/Censorship.lean](../Cadence/Composed/Censorship.lean)) |
-
-Censorship resistance takes Liveness's premises and two more, marked (CR)
-below: (P-incl) on every started slot, and a well-encoded root for a
-correct proposer to propose.
+At the gate, stage X2 (§0).
 
 ### 0.2 The instance and the configuration
 
-Lemma 5 takes only `WindowShifts`. Corollary 4 takes the lines marked (C4)
-below; Liveness takes all of them.
-
-* **`n = 3f + 1`, at most `f` Byzantine, one fault pattern** (`fmF`) —
-  *Role:* "correct" is one notion for the Conductor, the ACS, every slot's
-  Chorus and the glue. *Used in:* every Chorus quorum argument, through
-  Chorus's instance (§2.1); the system's fault pattern is Chorus's, so no
-  transport of the kind `System.lean`'s `hbyz` makes is needed. (C4)
-  *Satisfiable:* obvious; `Fin 4`, `f = 1`, validator 3 Byzantine.
-* **Chorus's configuration** at the system's (`Cadence.chorusTheory`,
-  `Cadence.mvbaTheory`), with the view enumeration and
-  (A-leader-rotation-k) (§2.3, §2.5) and a cancellative, Archimedean time
-  (§2.6). *Used in:* Chorus's bounded termination (the MVBA's termination
-  inside it) in `Composed.caller_termination`; its totality in
-  `Composed.caller_totality`. (C4) *Satisfiable:* obvious; the Chorus
-  witness's configuration (`k = 1`, validator 0 leading every view, `ℕ`),
-  `Composed.Witness.hrot`.
-* **The proposers.** The glue's per-slot proposer assignment is Chorus's,
-  by construction in the censorship claim (`is_proposer j` in every slot),
-  so no tie between the two is assumed. Chorus's configuration has one
-  proposer set for all slots; per-slot rotation is out of scope
-  ([ConductorDesign.md](ConductorDesign.md) §7).
-* **A well-encoded root exists** (`∃ m, well_encoded m`) (CR) — *Role:*
-  a correct proposer has a proposal to submit. *Plausible:* the paper's
-  correct proposer encodes its ciphertext into a valid erasure encoding
-  (the recovery guarantee). *Used in:* the `on_propose` row's
-  enabledness (`Chorus.propose_exists` in `Composed.censorship_of`).
-  *Paper:* Algorithm 2 (`alg:proposer-dissemination`). *Satisfiable:*
-  obvious; every root is well-encoded.
-* **The slot has a proposer** (`hprop`, §2.10) — *Role:* forms Chorus's
-  contract instance. *Used in:* only through that instance
-  (`Chorus.chorusTemporal`'s `admissible_exists`); no step of the composed
-  proofs uses it (§7). (C4) *Satisfiable:* obvious;
-  validator 0.
-* **`ConductorSchedule`** (§9.2): one `Δ`, one `δ`, the MVBA's constants,
-  the window parameters, the four parameter assumptions:
-  * **`D_eq`** — *Role:* Chorus's deadline is the Conductor's starting time
-    plus `Δ`. *Used in:* C2 (`Composed.c2_slot`). (C4)
-  * **`δ_zero`** — *Role:* each glue handler runs with its event. *Used
-    in:* every glue row lands by `max(c, GST)` (`Composed.participating_by`,
-    `Composed.ref_le_bound`); `d_tot = Δ` (`Composed.caller_totality`,
-    `Composed.openings_sync`). (C4)
-  * **`assm_one`–`assm_four`**, `τ_pos`, `p_lt_W` — *Used in:* Recovery
-    (§9.2), through `Composed.recovery_in`.
-
-  *Satisfiable:* not obvious as a whole (the four assumptions bound `W`
-  from below by Chorus's own latency): `Composed.Witness.sch`, at
-  `Δ = τ = 1`, `δ = 0`, the Chorus witness's MVBA schedule
-  (`ℓ_MVBA = 24`, so `Φ_oc = 30`), `ℓ = 2`, `p = 4` and
-  `W = p + Φ_oc + ℓ = 36`; the four assumptions are checked by `decide`,
-  `D_eq` and `δ_zero` hold by definition.
-* **`StartTimes`** — *Used in:* C2 (`Composed.c2_slot`, the starting time
-  `start₀ + s • τ`), and Recovery. (C4) *Satisfiable:* obvious; slot `s`
-  starts at `s`.
-* **`StartsUnbounded`** — *Used in:* the Conductor's Totality inside
-  `Composed.openings_sync`, and Recovery. (C4) *Satisfiable:* obvious at
-  `ℕ`.
-* **`WindowsUnbounded`**, **`WindowShifts`** — *Used in:* Recovery;
-  `WindowShifts` also in Lemma 5 (`Composed.bounded_concurrency`, through
-  `Conductor.boundedness`), its only premise. *Satisfiable:* obvious;
-  windows are `ℕ`, a window's last slot is its first plus `W − 1`, its
-  boundary its first plus `p`.
-* **The assumed ACS** (`TA : ACSTemporal …`, P17), with **`TA.Δ = Δ`**
-  (C4) and **`TA.ℓ = ℓ`** — *Used in:* `TA.Δ = Δ` in the Conductor's
-  Totality (`Composed.openings_sync`); the other in Recovery (§9.2).
-  *Satisfiable:* not obvious (an ACS meeting both levels of its contract):
-  the ideal ACS, `Cadence.IdealAcs.acsTemporal`, at `Δ = 1`, `ℓ = 2`,
-  `f = 1` (`Composed.Witness.TA`, `hΔ`, `hℓ`). The witness's Conductor
-  computes its first slot as the lower median of the ideal ACS's decided
-  set, which meets the model's two first-slot assumptions (§9.2) because
-  at most `f = 1` validator is Byzantine (`Composed.Witness.hfault`,
-  `Composed.Witness.cholds`).
+At the gate, stage X2 (§0).
 
 ### 0.3 The run: `Composed.SysSync`
 
-* **`GlueRows`** — *Role:* each of the glue's handlers fires within `δ` of
-  its gate, the timed form of the glue's (F-justice). *Plausible:* the
-  paper's handlers are atomic with the event they handle; a gate is the
-  validator's own records and the output it handles. *Used in:*
-  * `open_` (participation upon opening): `Composed.participating_by`,
-    `Composed.partSync_composed`, `Composed.caller_totality`,
-    `Composed.appended_of_all_open`; (C4)
-  * `finalize` (completion and abandonment upon finalizing):
-    `Composed.caller_totality`, `Composed.caller_termination`,
-    `Composed.appended_of_all_open`;
-  * `skip`: `Composed.liveness_of_opens`;
-  * `append`: `Composed.appended_of_all_open`;
-  * `propose` (CR): `Composed.censorship_of`, the proposer's proposal at
-    the slot's starting time.
-
-  *Paper:* the glue's handlers, Algorithm 1, lines 16–26
-  (`line:implicit-skip`–`line:pending-remove`). *Satisfiable:* not
-  obvious jointly with the rest: `Composed.Witness.glueRows`. Every handler
-  fires in the clock reading its gate opens at, so at the last index of
-  every reading each gate is closed.
-* **`OrchAdmissible`** — *Role:* the Conductor meets its timing model on
-  its part of the run: `Conductor.Admissible`, the Conductor instance's own
-  `Admissible`, which is `Conductor.Sync` (§9.3) by name. *Used in:* its
-  clock (`Composed.clock_le`, hence C2); the Conductor's Totality
-  (`Composed.openings_sync`) and Recovery (`Composed.recovery_in`). (C4)
-  *Satisfiable:* not obvious: `Composed.Witness.orchAdmissible`. The
-  orchestrator's part is stepped at every index (its `tick` in place), its
-  labelled run is the Conductor's own (`Composed.Witness.crun`), and it
-  meets the rows, (P-open), one clock, and every window's ideal ACS with
-  both of its timing guarantees.
-* **`SlotAdmissible`** — *Role:* every slot a correct validator
-  participates in meets Chorus's timing model on its part of the run:
-  `Chorus.Admissible`, Chorus's instance's own `Admissible`, which names
-  §3.1, §3.2, §4.1–§4.3 and §5.1 at the slot's deadline. *Used in:* every
-  use of a Chorus field (`Composed.caller_totality`,
-  `Composed.caller_termination`, `Composed.appended_of_all_open`). (C4)
-  *Satisfiable:* not obvious: `Composed.Witness.slotAdmissible`. A slot is
-  stepped exactly from its first step on (its initial state cannot
-  stutter, `Composed.Witness.no_stutter_init`), and its part is then one
-  labelled run, the same for every slot up to a shift of the clock
-  (`Composed.Witness.srun`), meeting §3.1, §3.2, §4.1–§4.3 and §5.1 as the
-  Chorus witness does.
-* **`SlotInclusive`** (CR) — *Role:* (P-incl), Chorus's
-  `DeadlineInclusive` (§4.8), on every started slot's part of the run.
-  *Used in:* `Chorus.within_proposal_recorded_incl` in
-  `Composed.censorship_of`: the chunk the proposer sent each correct
-  validator, due by the deadline, is recorded by it. The validator
-  participates by then, which recording needs (§4.8): Recovery opens the
-  slot at every correct validator by its starting time, and the glue calls
-  `participate` on opening. *Satisfiable:* not
-  obvious: `Composed.Witness.slotInclusive`; every correct validator
-  participates and then records the proposer's chunk in the slot's first
-  clock reading.
+At the gate, stage X2 (§0).
 
 ### 0.4 What is not a premise: the caller conditions
 
-Every condition one module's claims take from its caller is a theorem
-about the composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)):
-
-| condition | of | discharged by |
-|---|---|---|
-| `AllParticipateBy t` (§6.1) | Chorus | `Composed.participating_by` |
-| C1, `NoAbandonBeforeFinalizing` (§6.2) | Chorus | `Composed.c1_slot` |
-| C2, `NoEarlyStart` (§6.3) | Chorus | `Composed.c2_slot` |
-| `SyncParticipationWithin Δ` (§6.4) | Chorus | `Composed.sync_slot` with `Composed.openings_sync` |
-| `SyncDecliningWithin Δ` (§6.4) | Chorus | `Composed.decl_slot`: no correct validator declines a slot within Cadence (the glue's `[never_declined]`) |
-| (R-tot) (§9.4) | the Conductor | `Composed.caller_totality` |
-| (R-term) (§9.4) | the Conductor | `Composed.caller_termination` |
-| no premature abandonment, Δ-synchronized proposals | the ACS | the Conductor's own proofs (§9, Proposition 12, Corollary 2) |
-
-The MVBA's caller conditions (§6.5) are derived inside Chorus's claims
-(§8).
+At the gate, stage X2 (§0): the conditions each module's claims take from
+its caller, Chorus's of §6 and the gate's of §10.4, are to be discharged
+inside the composition.
 
 ### 0.5 The composed witness: every line at once
 
-[Composed/Witness.lean](../Cadence/Composed/Witness.lean)
-([ConductorBounds.md](ConductorBounds.md) §8.2). One model of the composed
-system meets every line of §0.2 and §0.3 together:
-
-| Claim | Its premises jointly satisfied by |
-|---|---|
-| Corollary 4 (`Corollary4Claim`) | `Composed.Witness.corollary4_premises_satisfiable` |
-| Lemma 5 (`BoundedConcurrencyClaim`) | `Composed.Witness.boundedConcurrency_premises_satisfiable` (`WindowShifts`, and the reachable states of the run) |
-| `𝓡`-Liveness, at `2Wτ` and `(W + p − 1)τ` (`LivenessClaim`) | `Composed.Witness.liveness_premises_satisfiable` |
-| `𝓡`-Censorship resistance, at `2Wτ` and `(W + p − 1)τ` (`CensorshipClaim`) | `Composed.Witness.censorship_premises_satisfiable` |
-| the Conductor's Totality, Boundedness and Recovery (§9) | `Composed.Witness.conductor_premises_satisfiable`, the caller's (R-tot) and (R-term) included |
-
-*The model.* Four validators, validator 3 Byzantine and silent;
-validator 0 proposes in every slot; `Δ = τ = 1`, `δ = 0`, `ℓ_ACS = 2`,
-`p = 4`, `W = 36`; the ideal ACS.
-
-*The run.* Every clock reading `t` is one
-block of 61 steps: each correct validator opens slot `t`, participates,
-and validator 0 proposes, sending every validator its chunk; the correct
-validators record it. At `t + 1`, the slot's deadline, it takes the fast
-path, every correct validator finalizes it, completes it at the Conductor,
-abandons it, appends its vector, and receives the correct validators'
-votes; at `t + 2` and `t + 3` its arm markers fire on a quiet instance.
-
-At each window's readiness boundary `36k + 4`, every correct validator proposes slot `36(k + 1)` to the next
-window's ACS, which decides at once; the interval is recorded and everyone
-enters the window. Every window repeats the first, shifted by `Wτ` in time
-and `W` in slot number, and every slot the one before it, shifted by `τ`.
-GST is 0. Every handler fires in the clock reading its gate opens at, so
-every row holds with nothing pending when the clock moves.
-
-Each theorem proves the premises only, never a conclusion. As a check that
-the premise set is the one the claims take, each proven claim is applied
-to the model in [Composed/Witness.lean](../Cadence/Composed/Witness.lean).
+At the gate, stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0).
 
 ## 1. The claims and their premises
 
@@ -332,10 +118,7 @@ premise; their hypotheses are §2's and the trust items of
 | `Mvba.termination` — every correct validator decides | §2.1, §2.2, §2.3, §2.4; `Mvba.FJustice` §3.3, (A-viewsync) §3.4, (F-avail) §3.5; `AllPropose`, `NoEarlyAbandon`, (F-relay) §6.5 | `Mvba.termination_premises_satisfiable` |
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
-| `Conductor.totality`, `Conductor.boundedness`, `Conductor.recovery` — the Conductor's Totality, `(2W − p)`-Boundedness and `(2Wτ)`-Recovery | §9.1–§9.4 | `Composed.Witness.conductor_premises_satisfiable` (§0.5) |
-| `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.liveness_sharp`, `Composed.censorship`, `Composed.censorship_sharp` — Corollary 4, Lemma 5 at `2W − p`, `𝓡`-Liveness and censorship resistance at `2Wτ` and `(W + p − 1)τ`, for the composed system | §0, with every caller condition discharged (§0.4) | `Composed.Witness.corollary4_premises_satisfiable`, `…boundedConcurrency…`, `…liveness…`, `…censorship…` (§0.5) |
-| `Conductor.conductorTemporal`, `Conductor.conductorWithTotality`, `Conductor.conductorFull` — the Conductor ⊨ the full `Orchestrator` contract, for an arbitrary ACS | the three rows above (`Admissible` is `Conductor.Sync`); the instance's hypotheses are §9.5 | `Conductor.admissible_exists` (every initial state) |
-| `Cadence.system_positional_log_safety` — two correct validators never disagree on a log position, in the composed system | `ACSSafety` (the ACS primitive, assumed: [Architecture.md](Architecture.md) §4 item 3); the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the Conductor and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (a safety claim: it holds in every reachable state) |
+| `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` — two correct validators never disagree on a log position, and no correct log has a gap, in the composed system at the gate | the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the gate and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (safety claims: they hold in every reachable state) |
 
 "Finitely many validators" in the Chorus rows is `Fin n`; the timed claims
 need it through the totality step, and `Chorus.totality` takes it as
@@ -514,8 +297,7 @@ The MVBA's schedule, the slot's deadline `D`, and three inequalities.
   times is C2 (§6.3). *Used in:* `deadline_le_of_start` and the window
   arithmetic.
 * **Satisfiable:** obvious; the witness takes `Δ = 1`, `δ = 0`, `D = 1`,
-  `Δ_sync = 1`, so `δ ≤ ρ` for every `ρ` (`Chorus.Witness.schC`; the
-  composed witness's `Composed.Witness.sch` likewise).
+  `Δ_sync = 1`, so `δ ≤ ρ` for every `ρ` (`Chorus.Witness.schC`).
 
 ### 2.9 `0 ≤ ℓ_MVBA` (the generic timed claims only)
 
@@ -825,16 +607,14 @@ validator records an entry for the proposer.
   implementation processes its inbox before the timer that closes it at
   the same instant.
 * **Satisfiable:** `Chorus.Witness.deadlineInclusive`: the Chorus witness
-  of §1 meets it, at any schedule; on every slot of the composed witness,
-  `Composed.Witness.slotInclusive`. In both every correct validator
-  participates before the proposer sends its chunks.
+  of §1 meets it, at any schedule. Its correct validators participate
+  before the proposer sends its chunks.
 * **Used in:** `Chorus.within_proposal_recorded_incl`, hence censorship
   resistance (§0). No other claim takes it: it is not part of
   `SyncAtMvba`. The lemma takes the participation as a premise of its own:
   at an index by `X`, with `max(X, GST) + Δ ≤ D`, the proposer has signed,
   the validator participates and the phase is `pre_deadline`. In the
-  composed system `Composed.censorship_of` supplies it (§0.3,
-  `SlotInclusive`).
+  composed system the composition supplies it (§0).
 * **Paper:** Proposition 3 (`prop:honest-positive-entry`), "by the
   deadline"; the tie is P19 ([PaperAlignment.md](PaperAlignment.md) §6).
   The paper's proposition holds for every way of calling `participate()`,
@@ -905,7 +685,7 @@ comment edit would rebuild the Chorus family.
 * **Composition:** its state form is the glue's invariant
   `[abandoned_after_finalize]`, over the instance's own record of the
   input ([Cadence.lean](../Cadence/Cadence.lean)); the run form follows in
-  the composed run ([ConductorBounds.md](ConductorBounds.md) §4.2).
+  the composed run (§0).
 
 ### 6.3 `NoEarlyStart`, C2
 
@@ -920,7 +700,7 @@ comment edit would rebuild the Chorus family.
   correct validator participates only in an opened slot) with the
   orchestrator's `integrity_timing` is its state form; the deadline tie
   `D = start_time + Δ` and the run form come with the composed run
-  ([ConductorBounds.md](ConductorBounds.md) §4.2).
+  (§0).
 
 ### 6.4 `SyncParticipationWithin d`
 
@@ -1105,9 +885,7 @@ and the second forms a contract instance the claims name.
   caller condition, which another implementation may need.
 * **Used only by the instance it forms: the slot has a proposer** (§2.10).
   `Chorus.chorusTemporal` uses it in `admissible_exists`, to show that its
-  admissible runs exist. Corollary 4 and the claims that follow it take it
-  because their statements name that instance, and no step of their proofs
-  uses it.
+  admissible runs exist.
 
 Two hypotheses the analysis found redundant are not premises
 ([History.md](History.md) records the analysis):
@@ -1168,254 +946,32 @@ Chorus model); the reasons for the fairness classes are
 
 ## 9. The Conductor's timed claims
 
-*The premises are fixed and type-checked in
-[Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean). All three
-claims are proven, and the contract instance consumes them (§9.5): "Used
-in" names the Lean lemma that uses each premise. All of them hold together
-on the orchestrator's part of the composed witness, (R-tot) and (R-term)
-included: `Composed.Witness.conductor_premises_satisfiable` (§0.5).*
+*On this branch the gate (§10) is the orchestrator in place of the
+Conductor, the paper's (Algorithm 7 (`algorithm:conductor`)). The
+Conductor's timed claims, their premises and its contract instance are
+proven on `master`, where this section lists them;
+[FixedSchedule.md](FixedSchedule.md) §6 (X1) says what this branch
+removed.*
 
 ### 9.1 The claims
 
-Each claim is a `Prop`; its conclusion is the orchestrator contract's
-field at the Conductor's fragment, so the contract instance consumes
-it as stated.
-
-| Claim | Premises | Proven by |
-|---|---|---|
-| `Conductor.TotalityClaim` — once a correct validator opens slot `s` at `c`, every correct validator opens it by `max(c, GST) + d_tot`, `d_tot = Δ` (Lemma 15 (`lemma:conductor-totality`)) | an ordered time, the schedule, `StartsUnbounded` and the ACS's `Δ` §9.2; `Sync` §9.3; (R-tot) §9.4 | `Conductor.totality` ([Conductor/Induction.lean](../Cadence/Conductor/Induction.lean)) |
-| `Conductor.BoundednessClaim` — an opened, uncompleted slot of a correct validator has fewer than `2W − p` opened slots above it, at every reachable state (Lemma 14 (`lem:boundedness`)) | `WindowShifts` §9.2 only: a state property of the Conductor alone | `Conductor.boundedness` ([Conductor/Boundedness.lean](../Cadence/Conductor/Boundedness.lean)) |
-| `Conductor.RecoveryClaim` — every slot starting at least `2Wτ` after GST is opened by every correct validator at its starting time (Lemma 16 (`lemma:conductor-recovery`)) | an ordered time, the schedule, `StartTimes`, `WindowShifts`, `StartsUnbounded`, `WindowsUnbounded` §9.2; the ACS's `Δ` and `ℓ` §9.2; `Sync` §9.3; (R-tot) and (R-term) §9.4 | `Conductor.recovery` ([Conductor/Recovery.lean](../Cadence/Conductor/Recovery.lean)) |
+On `master` (§9); the gate's counterpart is §10.1.
 
 ### 9.2 The instance, the schedule and the assumed ACS
 
-* **Slots are numbers** (`natSlotOrder`) — *Role:* gives the shifts and the
-  spacing their arithmetic; `s : ℕ` is the paper's slot `s + 1`.
-  *Plausible:* the paper's slots are numbered. *Satisfiable:* obvious.
-  *Used in:* all three proofs (the count, the induction over first slots,
-  the recovery arithmetic).
-  *Paper:* Appendix A.1 (`subsection:mcp-preliminaries`).
-* **An ordered time** (`[IsOrderedAddMonoid time]`, F27) — *Role:* adding a
-  delay is monotone, so `max(t, GST) + Δ` grows with `t`. *Plausible:* the
-  time theory of §2.6, the real line in the paper. *Satisfiable:* `ℕ`.
-  *Used in:* `Conductor.totality` and `Conductor.recovery` throughout
-  (every deadline comparison). *Paper:* the paper's time is the real
-  line.
-* **`ConductorSchedule`**, Chorus's family schedule (§2.8, one `Δ` and one
-  `δ`) extended by `W`, `p`, `τ`, the ACS's `ℓ` and slot 1's starting time:
-  * **`assm_one`–`assm_four`** — *Role:* the work tied to a window fits in
-    its `Wτ`. *Plausible:* the paper's parameter assumptions, with `Φ_oc`
-    and `d_tot` the Chorus instance's own constants (`Φ_oc_eq_chorus`),
-    at the paper's `6Δ + ℓ_MVBA` and `Δ` (`Φ_oc_paper`, `d_tot_paper`).
-    *Satisfiable:* by a large `W`; the composed witness's `p = 4`,
-    `W = p + Φ_oc + ℓ = 36`, `ℓ = 2`, `Δ = τ = 1` (`Composed.Witness.sch`,
-    §0.2). *Used in:* Recovery only:
-    (1) Proposition 17 (`prop:window-progression`), both points
-    (`Conductor.window_progression`); (2) Proposition 19
-    (`prop:first-post-gst-window-time`), `Conductor.first_post_gst_window_time`;
-    (3) only for `0 < ℓ` (`ConductorSchedule.ℓ_pos`); (4) Proposition 18
-    (`prop:smooth-windows`), `Conductor.smooth_windows`, and Proposition 19.
-    (1) and (2) are used with `ℓ_chorus` in place of `Φ_oc`. This slack is
-    recorded for the authors ([ConductorBounds.md](ConductorBounds.md) §9;
-    P18). Totality and Boundedness need none of them. *Paper:* Algorithm 7,
-    lines 7–10 (`line:assumption-one`–`line:assumption-four`).
-  * **`δ_zero`** — *Role:* local computation takes no time. *Plausible:*
-    the paper's model throughout. *Used in:* the window induction, whose
-    tolerance stays `Δ` only at `δ = 0` (F3): the two rows fire within the
-    deadline (`Conductor.entry_step`, `Conductor.prop_step`), and
-    `d_tot = Δ` (`ConductorSchedule.d_tot_paper`, in
-    `Conductor.totality`); in Recovery, both rows fire by their
-    deadlines (`Conductor.row_window`), and `ℓ_chorus` is the paper's
-    (`ConductorSchedule.ℓchorus_paper`). *Paper:* modelling choice
-    ([ConductorBounds.md](ConductorBounds.md) §5).
-  * **`τ_pos`, `p_lt_W`** — *Role:* slots are spaced, and the readiness
-    threshold is a slot of the window. *Plausible:* the paper's ranges.
-    *Used in:* `p_lt_W` in the count (`Conductor.boundedness`) and for
-    `W ≥ 1` in Recovery (`ConductorSchedule.one_le_W`); `τ_pos` in
-    Proposition 19 (`Conductor.first_post_gst_window_time`). *Paper:*
-    Appendix A.1, Algorithm 7 (`algorithm:conductor`)'s parameters.
-  * **`mvba.Δ_pos`** (the MVBA schedule's, §2.7) — *Used in:* `0 ≤ Δ`,
-    so a deadline `max(t, GST) + Δ` is at least `t` (`Conductor.totality`,
-    `Conductor.recovery`); with assumption (3), `0 < ℓ`. With the MVBA
-    schedule's other bounds it also gives `0 ≤ ℓ_chorus`
-    (`ConductorSchedule.ℓchorus_nonneg`), so no premise like §2.9 is
-    needed here.
-  * **`D_eq`** — *Role:* one `Δ`: Chorus's deadline is the Conductor's
-    starting time plus `Δ`. *Plausible:* definitional (starting time =
-    deadline − `Δ`). *Used in:* C2 for the composed claims
-    (`Composed.c2_slot`, §0.4).
-    *Paper:* Algorithm 7, line 27 (`line:conductor-wait-for-open`).
-* **`StartTimes`** — *Role:* starting times are τ-spaced from slot 1's.
-  *Plausible:* the paper's setting. *Used in:* Propositions 16–19 and
-  Lemma 16 (`Conductor.start_add`, and the run's start at slot 1's
-  starting time, `Conductor.clk_zero`). *Paper:* Appendix A.1.
-* **`StartsUnbounded`** (F28) — *Role:* whatever the time, some slot has
-  not started yet, so a ready validator can always pick its proposal `s*`.
-  *Plausible:* the paper's slots are infinitely many and τ-spaced on the
-  real line. *Satisfiable:* at `ℕ` with `start₀ + s • τ`, `0 < τ`.
-  *Used in:* `Conductor.sstar_exists`, hence the proposal step
-  (`Conductor.prop_step`) of `Conductor.totality`; in Recovery, the same
-  for every proposal (`Conductor.propose_by`), and some window of the
-  chain starts after GST (`Conductor.exists_post_gst`). *Paper:*
-  Appendix A.1, and Algorithm 7, line 39 (`line:sstar-compute`), whose
-  `s*` presumes it.
-* **`WindowsUnbounded`** (F30) — *Role:* every window has a successor, so
-  a ready validator has a next ACS to propose to and a next window to
-  enter. *Plausible:* the paper's windows are the numbers `ω ∈ ℕ≥1`, one
-  ACS instance for each `ω ≥ 2`. *Satisfiable:* at `window := ℕ`.
-  *Used in:* Recovery only: the chain of windows (`Conductor.WinSucc.exists`)
-  in `Conductor.exists_post_gst` and in Lemma 16's last step. Totality
-  needs none: it speaks only of windows some correct validator entered.
-  *Paper:* Algorithm 7, line 12 (`line:acs-instances`); Proposition 15
-  (`prop:enters-every-window`) inducts over `ℕ≥1`.
-* **`WindowShifts`** — *Role:* a window is the `W` slots from its first,
-  its readiness boundary the `(p + 1)`-th. *Plausible:* Algorithm 7's
-  window. *Used in:* the count `2W − p` (`Conductor.boundedness`, the
-  interval form of Proposition 11 (`prop:open-count-window`)) and "no gap"
-  (Proposition 17, `Conductor.bounds_shift` in
-  `Conductor.window_progression`). *Paper:*
-  Algorithm 7, line 52 (`line:last-update`), Algorithm 7, line 23
-  (`line:ready-check`).
-* **An `ACSTemporal` instance** at the fragment the Conductor
-  instantiates — *Role:* the assumed module. *Plausible:* the paper's own
-  "Uses: ACS" (Algorithm 7, line 12 (`line:acs-instances`)); the target
-  specifies no ACS (P17). *Satisfiable:* `Cadence.IdealAcs.acsTemporal`,
-  the class's model ([Conductor/IdealAcs.lean](../Cadence/Conductor/IdealAcs.lean)).
-  *Used in:* its Δ-Totality, `integrity`, `propose_enabled` and
-  `abandon_enabled` in `Conductor.entry_step` and `Conductor.prop_step`;
-  in Recovery, its Termination (`Conductor.decide_by`) and Validity's
-  qualitative half (the median's brackets are correct proposals,
-  `Conductor.recorded_bracket`). *Paper:* Module 4 (`mod:acs`).
-* **`TA.Δ = Δ`, `TA.ℓ = ℓ`** — *Role:* the ACS's constants are the
-  system's (F23). *Plausible:* one network. *Used in:* `TA.Δ = Δ` in
-  `Conductor.entry_step`, Proposition 13 (`prop:window-synchronization`)'s
-  entry step; `TA.ℓ = ℓ` in the ACS's termination (`Conductor.decide_by`),
-  hence Propositions 15–19. *Paper:*
-  Algorithm 7's `ℓ` is "the latency of the utilized ACS".
-* **The first slot each validator computes** (`acs_first`, with the model
-  assumptions `[acs_first_local]` and `[acs_first_bracket]`) — *Role:*
-  the first slot is a function of the validator's own decided set, and
-  two correct pairs of that set bracket it. *Not a premise of any claim:*
-  a Veil model's assumptions are part of its initial states, so every
-  claim holds for every first-slot rule that meets the two. *Plausible:*
-  the paper's rule, the lower median of the decided set, meets both when
-  at most the ACS's `fault_bound` validators are Byzantine
-  (`Cadence.lowerMedian_first_assumptions`); this is where the fault bound
-  enters. *Satisfiable:* the composed witness's first slot is that median
-  (`Composed.Witness.cholds`). *Used in:* the model's separation and
-  agreement invariants (`[first_agree]`, the entry guard proven by
-  `Conductor.entry_beyond_all`,
-  `[window_assignment_agreement]`), and Recovery's median brackets
-  (`Conductor.recorded_bracket`, Propositions 16, 17 and 19). *Paper:*
-  Algorithm 7, line 48 (`line:median-compute`), and "at most `f` of the
-  `2f + 1` decided values are faulty", before Algorithm 7.
-* **The ACS accepts its inputs** is not a premise: it is the contract's
-  (`ACSTemporal.propose_enabled`, `abandon_enabled`, F26), Module 4's
-  inputs being the caller's to invoke.
+On `master` (§9); the gate's counterpart is §10.2.
 
 ### 9.3 The run: `Conductor.Sync`
 
-* **`TimedRows`** — *Role:* each correct handler (the ACS proposal, and
-  window entry with the interval computed from the validator's own
-  decision) fires within `δ` of its gate. *Plausible:* the paper's handlers are instantaneous; a gate is the
-  validator's own window, readiness and its own ACS output (F22).
-  *Satisfiable:* the witness's run fires each at once. *Used in:* the
-  proposal row in `Conductor.prop_step`, the entry row in
-  `Conductor.entry_step`; in Recovery both, each read by a deadline
-  (`Conductor.propose_by`, `Conductor.enter_by`). *Paper:* the event-driven
-  handlers of Algorithm 7, lines 37–52 (`line:ready`–`line:last-update`).
-* **`OpenPunctual`**, (P-open) — *Role:* a scheduled slot opens at
-  `max(scheduling time, starting time)`. *Plausible:* a local timer on
-  synchronized clocks, as Chorus's (P-phase) (§4.2). *Used in:*
-  `Conductor.open_step`, the openings condition of Proposition 13; in
-  Recovery, `Conductor.open_by`: the openings that (R-term) needs, and
-  Proposition 18's and Lemma 16's "opened by its starting time". *Paper:*
-  Algorithm 7, lines 27–28 (`line:conductor-wait-for-open`–`line:trigger-open`).
-* **`ClockAgrees`** — *Role:* one clock. *Plausible:* definitional.
-  *Used in:* every comparison of a starting time with the run's clock
-  (`Conductor.open_step`: an opened slot has started; in Recovery, the run
-  starts at slot 1's starting time, `Conductor.clk_zero`, and the `s*`
-  rule's times, `Conductor.sstar_slot`).
-  *Paper:* "validators' clocks are synchronized, so they share one global
-  timeline" (the description of Algorithm 7 (`algorithm:conductor`)).
-* **`AcsAdmissible`** — *Role:* each started window's ACS meets its
-  module in this run: its part of the run, the stutter lift
-  ([PartProjection.lean](../Cadence/PartProjection.lean), F24), is
-  admissible for the contract. *Plausible:* what "the ACS meets Module 4"
-  means for one run; applies only once a correct validator has proposed,
-  so an untouched instance is asked nothing. *Satisfiable:* the ideal
-  ACS's runs; a finished instance can stutter
-  (`Cadence.IdealAcs.trans_refl`). *Used in:* the ACS's Δ-Totality in
-  `Conductor.entry_step`; its Termination in Recovery
-  (`Conductor.decide_by`). *Paper:*
-  Module 4.
+On `master` (§9); the gate's counterpart is §10.3.
 
 ### 9.4 The caller's conditions
 
-The antecedents of the contract's Totality and Recovery (C5), stated over
-the orchestrator's own observables ([Interfaces.lean](../Cadence/Interfaces.lean)).
-Within Cadence the composition discharges both from Chorus's proven
-`totality` and `bounded_termination` (`Composed.caller_totality`,
-`Composed.caller_termination`; §0.4), so they are not premises of the
-composed claims.
-
-* **(R-tot)** `OrchestratorSafety.CallerTotality` at `d_tot` — *Role:* a
-  slot whose openings are synchronized within `d_tot` has its completions
-  synchronized within `d_tot`. *Plausible:* Chorus's Proposition 4
-  (`prop:chorus-totality`) through the glue. *Used in:*
-  `Conductor.comp_of_open`, Proposition 13's completions condition, hence
-  every claim but Boundedness; in Recovery also through Lemma 15, which
-  gives (R-term) its synchronized openings (`Conductor.complete_by`).
-* **(R-term)** `OrchestratorSafety.CallerTermination` at `d_tot` and
-  `ℓ_chorus` — *Role:* a slot every correct validator opens by `t`, with
-  synchronized openings, is completed by `max(t, GST) + ℓ_chorus`.
-  *Plausible:* Chorus's Lemma 11 (`lemma:chorus-termination`) through the
-  glue. *Used in:* `Conductor.complete_by`: Proposition 14
-  (`prop:conductor-open-to-complete`), `Conductor.open_to_complete`, and the
-  completions every step of Recovery's chain waits for
-  (`Conductor.completions_by`).
+On `master` (§9); the gate's counterpart is §10.4.
 
 ### 9.5 The contract instance: the final ledger
 
-`Conductor.conductorTemporal`, `Conductor.conductorWithTotality` and
-`Conductor.conductorFull`
-([Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)) take the
-claims' premises as follows. Nothing is added beyond them.
-
-* **The run premises** (`Sync`, §9.3) are the instance's `Admissible`, by
-  name: a contract run is admissible when it is the reading
-  (`contractRun`) of a labelled timed run meeting `Sync`.
-  `admissible_exists` holds from every initial state (the idle run,
-  `Conductor.idleRun_sync`), so the instance's admissible runs exist
-  whatever the configuration.
-* **The caller's conditions** (§9.4) stay the contract fields'
-  antecedents, at the caller's constants `caller_d_tot = d_tot` and
-  `caller_ℓ = ℓ_chorus` (`Conductor.conductorTemporal_caller`).
-* **The configuration premises** (§9.2) are the instance's hypotheses:
-  `StartTimes`, `WindowShifts`, `StartsUnbounded`, `WindowsUnbounded`,
-  `TA.Δ = Δ` and `TA.ℓ = ℓ`. Each is used: `StartTimes`,
-  `WindowsUnbounded` and `TA.ℓ = ℓ` by Recovery, `StartsUnbounded` and
-  `TA.Δ = Δ` by Totality and Recovery, `WindowShifts` by Boundedness and
-  Recovery. The idle run
-  adds two uses. `WindowShifts` with assumption (4) puts window 1's first
-  slot below its readiness boundary (`ConductorSchedule.two_le_p`,
-  `Conductor.genesis_boundary_pos`), so no correct validator becomes
-  ready. `StartsUnbounded` makes the idle run's clock, which steps from
-  one starting time to the next, unbounded.
-* **Two configuration premises hold at the system's types**, and stay
-  premises of the generic claims:
-  * `WindowsUnbounded` at `window := ℕ` (`Conductor.windowsUnbounded_nat`);
-  * `StartsUnbounded` from `StartTimes` over an Archimedean time, once
-    slot 1 starts at or after `0`, the paper's `0`
-    (`Conductor.startsUnbounded_of_startTimes`). The condition on `start₀`
-    is needed (F28's example).
-
-  `Conductor.conductorFullNat` is the full contract with both
-  discharged. What stays with the caller there: `StartTimes` with
-  `0 ≤ start₀`, `WindowShifts`, the ACS's constants, and the assumed ACS
-  itself.
-* **The ACS** is an arbitrary `ACSTemporal` instance (§9.2), the assumed
-  module; the instance names it in its type.
+On `master` (§9); the gate's counterpart is §10.6.
 
 ## 10. The gate's timed claims
 
@@ -1424,8 +980,9 @@ claims' premises as follows. Nothing is added beyond them.
 carries; the paper's orchestrator is the Conductor (§9). The premises are
 fixed and type-checked in
 [FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean). All
-four claims are proven: "Used in" names the Lean lemma that uses each
-premise. All of them hold together in one run:
+four claims are proven, and the contract instance consumes three of them
+(§10.6): "Used in" names the Lean lemma that uses each premise. All of them
+hold together in one run:
 `FixedSchedule.Witness.premises_satisfiable` (§10.5).*
 
 ### 10.1 The claims
@@ -1508,7 +1065,8 @@ assumes nothing of its configuration (`FixedSchedule.assumptions_trivial`).
   below `s` is finalized, `Λ` after its deadline, by the time `s` starts.
   *Plausible:* by the choice of `B`; it is the one parameter assumption of
   the fixed-schedule protocol ([FixedSchedule.md](FixedSchedule.md) §3),
-  in place of the Conductor's four (§9.2). *Satisfiable:* the witness has
+  in place of the Conductor's four (Algorithm 7, lines 7–10
+  (`line:assumption-one`–`line:assumption-four`)). *Satisfiable:* the witness has
   `Δ = 1`, `Λ = 9`, `B = 2`, `τ = 5`, with nothing to spare. *Used in:*
   `FixedSchedule.opened_by` only, hence Recovery; completion on the
   schedule does not take it.
@@ -1529,8 +1087,8 @@ network.
   `c`, opens `s` by `max(c, start(s))`. *Plausible:* the rule itself, "at
   the first time at which all three hold"
   ([FixedSchedule.md](FixedSchedule.md) §2.1): a local step on
-  synchronized clocks, as the Conductor's (P-open) (§9.3) with the gate in
-  place of the window. Both conditions read the validator's own state
+  synchronized clocks, as the Conductor's (P-open) with the gate in place
+  of the window. Both conditions read the validator's own state
   (`FixedSchedule.GateOpen`). *Satisfiable:* the eager run opens every
   slot while the clock reads its starting time
   (`FixedSchedule.eagerRun_sync`). *Used in:* `FixedSchedule.open_by`, the
@@ -1555,16 +1113,18 @@ first `B` slots and no other.
 * **(R-tot)** `OrchestratorSafety.CallerTotality` at `d` — *Role:* a slot
   whose openings are synchronized within `d` has its completions
   synchronized within `d`. *Plausible:* Chorus's Proposition 4
-  (`prop:chorus-totality`) through the glue, as for the Conductor (§9.4).
+  (`prop:chorus-totality`) through the glue.
   *Satisfiable:* `FixedSchedule.eagerRun_callerTotality`. *Used in:*
   `FixedSchedule.comp_of_open` in `FixedSchedule.open_sync`, hence all
   three timed claims.
 * **(R-fin)** `OrchestratorSafety.CallerFinalization` at `d`, `Δ` and `Λ`
-  ([FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean)) —
+  ([Interfaces.lean](../Cadence/Interfaces.lean)) —
   *Role:* for a slot `s` whose openings are synchronized within `d`, a
   correct validator that has opened `s` at clock `c` has completed it by
   `max(c, T_s + Λ)`, with `T_s = max(GST, start(s) + Δ)`
-  (`OrchestratorSafety.callerFinalization_iff` is this form, with `max`).
+  (`OrchestratorSafety.callerFinalization_iff`, in
+  [FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean), is
+  this form, with `max`).
   *Plausible:* the caller finalizes every slot by `T_s + Λ` whether or
   not it is opened ([FixedSchedule.md](FixedSchedule.md) §4.3), and
   passes a finalization on once the slot is opened (§2.5 there; Algorithm
@@ -1574,11 +1134,6 @@ first `B` slots and no other.
   `FixedSchedule.eagerRun_callerFinalization`. *Used in:*
   `FixedSchedule.complete_by` (the slot itself) and
   `FixedSchedule.opened_by` (the slots behind it).
-* **(R-term)** `OrchestratorSafety.CallerTermination` is a premise of no
-  claim of the gate. It bounds a completion from the time by which every
-  correct validator has opened the slot. Recovery at the constant `Λ`
-  needs the caller to finalize an overdue slot before it is opened, which
-  (R-fin) says: a slot opened after `T_s + Λ` is completed at its opening.
 
 ### 10.5 The witness: every line at once
 
@@ -1601,12 +1156,30 @@ premises are satisfiable whenever the configuration premises hold:
 
 ### 10.6 The contract's temporal level
 
-The gate's `Admissible` is the claims' run premises by name: a contract run
-is admissible when it is the reading (`FixedSchedule.contractRun`) of a
-labelled timed run meeting `Sync`. The two fields of `OrchestratorTemporal`
-that speak about it are proven in the form the class asks for:
-`FixedSchedule.admissible_exists` (the eager run, from every initial
-state) and `FixedSchedule.clock_agrees`. The class's Recovery field has
-(R-term) as its antecedent, so the gate's instance of the class waits for
-the contract to take (R-fin) ([FixedSchedule.md](FixedSchedule.md) §6,
-stage X1); no instance is built from the claims here.
+`FixedSchedule.gateTemporal`, `FixedSchedule.gateWithTotality` and
+`FixedSchedule.gateFull`
+([FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean))
+instantiate the orchestrator contract's temporal level at the gate's
+fragment and join it into the full `Orchestrator`. They take the claims'
+premises as follows; nothing is added beyond them.
+
+* **The run premises** (`Sync`, §10.3) are the instance's `Admissible`, by
+  name: a contract run is admissible when it is the reading
+  (`FixedSchedule.contractRun`) of a labelled timed run meeting `Sync`. The
+  two fields that speak about it are `FixedSchedule.admissible_exists` (the
+  eager run, from every initial state) and `FixedSchedule.clock_agrees`.
+* **The caller's conditions** (§10.4) stay the contract fields'
+  antecedents: Totality takes (R-tot), and Recovery (R-tot) and (R-fin), at
+  the caller's constants `caller_d_tot = d`, `caller_Δ = Δ` and
+  `caller_Λ = Λ` (`FixedSchedule.gateTemporal_caller`).
+* **The configuration premises** (§10.2) are the instance's hypotheses:
+  numbered slots, `GateWidth B`, `1 ≤ B`, `0 ≤ d`, `0 ≤ τ`, `StartTimes`,
+  `GenesisBeforeStart`, `StartsUnbounded` (which only `admissible_exists`
+  uses) and `Δ + Λ ≤ B • τ`, with finitely many validators and an ordered
+  time. `FixedSchedule.gateFullArch` is the full contract with
+  `StartsUnbounded` discharged over an Archimedean time, from `0 < τ` and
+  `0 ≤ start₀`.
+
+Completion on the schedule (`FixedSchedule.completion`) and the opening
+bound (`FixedSchedule.opened_by`) have no field in the contract and stay
+theorems of their own.

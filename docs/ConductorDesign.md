@@ -4,6 +4,12 @@
 6](https://larskuhtz.github.io/cadence/guide/components/) introduces both; this page is the authority for their
 module decomposition.*
 
+**Status on this branch.** This document describes the window-based
+orchestrator of the paper's protocol, the Conductor, which this branch
+replaces by the gate ([FixedSchedule.md](FixedSchedule.md), §2.1 and §6
+X1). Its Lean development is on `master`; here the files and declarations of
+that development are named in code font.
+
 The design rationale for the two smaller Veil models and the composition
 layer that joins them to Chorus: §1 how the paper describes the Conductor,
 §2 the module decomposition and the class layer, §3 what is safety-shaped in
@@ -11,7 +17,7 @@ the Conductor versus what stays meta, §4 the Cadence glue module and where
 the top-level properties live, §5 how "Chorus ⊨ SlotConsensus" is discharged.
 Lean sources cite these sections by number. What is proven is the
 subject of [the guide](https://larskuhtz.github.io/cadence/guide/); the models' own headers
-([Cadence/Conductor.lean](../Cadence/Conductor.lean),
+(`Cadence/Conductor.lean`,
 [Cadence/Cadence.lean](../Cadence/Cadence.lean)) are authoritative where
 they and this document disagree.
 
@@ -141,7 +147,7 @@ fields, not substitutes for them.
   the fragment. Instances: `Conductor.orchestratorSafety`, and the temporal
   and `d_tot` levels `Conductor.conductorTemporal` and
   `Conductor.conductorWithTotality`, joined as `Conductor.conductorFull`
-  ([Cadence/Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)),
+  (`Cadence/Conductor/Temporal.lean`),
   for an arbitrary ACS meeting its contract.
 * `MVBA` — agreement, integrity, external validity, the two inputs and
   one-step quiescence in the fragment; ℓ_MVBA-termination in the temporal
@@ -207,7 +213,7 @@ fields, not substitutes for them.
    (`TotalOrderWithMinimum` on `slot` and `window`, no `+W` arithmetic in
    the SMT layer), with the intervals themselves as each validator's own
    state (`local_bounds`), computed in its entry step. That split introduces **no new axioms**; the details are in
-   [Cadence/Windows.lean](../Cadence/Windows.lean). What *is* static is a
+   `Cadence/Windows.lean`. What *is* static is a
    window's width: the immutable shift functions `win_last` and
    `win_boundary` (the `+ (W − 1)` of Algorithm 7, line 52
    (`line:last-update`), and the `+ p` of Algorithm 7, line 23
@@ -229,8 +235,8 @@ fields, not substitutes for them.
    together with `[acs_first_local]`, that the first slot is a function of
    the decided set alone. That the lower median meets both is a Lean theorem
    from the ACS contract, `Cadence.lowerMedian_first_assumptions`
-   ([Cadence/AcsMedian.lean](../Cadence/AcsMedian.lean)), through the median
-   lemma of [Cadence/Windows.lean](../Cadence/Windows.lean) and the
+   (`Cadence/AcsMedian.lean`), through the median
+   lemma of `Cadence/Windows.lean` and the
    contract's one-slot-per-validator field. This is one of the two stated
    bridges (§2).
 3. **Abstract clock.** A monotone global `now` (an ordered type, advanced by
@@ -373,7 +379,7 @@ on the fault pattern, and one contract: `ACSSafety`, the ACS the Conductor
 runs per window, which this development does not implement. The composed
 system's timed claims (Corollary 4, bounded concurrency, `𝓡`-Liveness,
 censorship resistance) are proven over its timed runs in
-[Cadence/Composed/](../Cadence/Composed/Schedule.lean)
+`Cadence/Composed/`
 ([CompositionContracts.md](CompositionContracts.md) §6).
 
 ## 6. Stake weighting

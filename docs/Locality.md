@@ -34,7 +34,7 @@ scheduling of the real one ([ChorusDesign.md](ChorusDesign.md) §3.2 is the
 simulation).
 
 Liveness overlays the fewest assumptions that make progress possible: when
-the environment moves global time on (Chorus's phase, the Conductor's
+the environment moves global time on (Chorus's phase, the gate's
 clock), that a correct validator's enabled step eventually fires, that its
 local timeouts expire, and that after GST a message is acted on within `Δ`.
 They are stated over runs, outside the models, and listed in
@@ -56,7 +56,7 @@ declaration.
 |---|---|---|
 | **Local** | one validator's state | an owner index in a fixed position: `local_*` with the owner first, and each model's named list (§7) |
 | **Network** | a message on the network | `msg_*`, with the **sender** at a fixed index position and, for a point-to-point message, the **recipient** at another |
-| **Environment** | global time | the declared time components: Chorus `phase`, Conductor `now`, FixedSchedule `now` |
+| **Environment** | global time | the declared time components: Chorus `phase`, FixedSchedule `now` |
 | **Sub-protocol** | the state of a consumed contract | the abstract state of an `instantiate`d contract class, read and changed only through the contract's operations |
 | **Auxiliary** | a history record for the proofs, not protocol state | the `aux_` prefix |
 
@@ -81,7 +81,7 @@ Every action has exactly one actor.
 
 | Actor | Which actions | Check |
 |---|---|---|
-| **Correct validator `x`** | guarded `require ¬ is_byz x` (`¬ fm.byz x` in the Conductor and in FixedSchedule) on a node parameter `x`; and the inputs a caller invokes at `x` | syntactic; inputs once labelled |
+| **Correct validator `x`** | guarded `require ¬ is_byz x` (`¬ fm.byz x` in the glue and in FixedSchedule) on a node parameter `x`; and the inputs a caller invokes at `x` | syntactic; inputs once labelled |
 | **Byzantine validator `x`** | `byz_*`, guarded `require is_byz x` | syntactic |
 | **Environment** | the actions that move global time | syntactic once labelled |
 | **Sub-protocol** | a consumed contract's own step (`mvba_step`) | syntactic: the only write is the sub-protocol state, through `<c>.step` |
@@ -194,8 +194,8 @@ operation an action uses is one of:
 
 | Operation | Example | Rule |
 |---|---|---|
-| an **input** at the actor's index | `mvba.propose st x v next`, `acs.abandon st x next` | W3 |
-| an **output, record or check** at the actor's index | `mvba.decided st x v`, `acs.has_decided st x`; `mvba.certifies st x c e`, `x`'s check of a certificate `c` it has received; the Conductor's `acs_first (acs_state w) x`, the first slot `x` computes from its own decision | R6 |
+| an **input** at the actor's index | `mvba.propose st x v next`, `sc.decline st x next` | W3 |
+| an **output, record or check** at the actor's index | `mvba.decided st x v`, `orch.opened st x s`; `mvba.certifies st x c e`, `x`'s check of a certificate `c` it has received | R6 |
 | a **pure function** of its arguments | `mvba.entries v` | R5 |
 
 **What the index gives, and what it does not.** The index makes the
@@ -212,15 +212,15 @@ step per instance:
   at every index, the supplement's "which any party can check"
   (Supplement, Section 1.2 (`subsec:mvba-protocol`)); the index fixes where
   a guard reads, not what the instance computes;
-* for `acs_first`, the model's assumption `[acs_first_local]` says it reads
-  only the decided set at its index, and the lower median meets it;
-* for the ACS's own operations (`proposed`, `has_decided`) it is open: the
-  ACS is an assumed module, whose only instance is the ideal one.
+* `sc.deadline_passed`, which the glue's `on_deadline` reads, is global
+  time (R4, by R6's exception): `Chorus.slotConsensusSafety` defines it
+  from the instance's phase alone (`DeadlinePassed`), the environment
+  state of §2.
 
 Operations that only the contract's fields or a consumer's invariants
-mention (`SlotConsensusSafety.tag`, `deadline_passed`,
-`payload_recoverable`, `OrchestratorSafety.clock`, `mvba.availReady`) are
-not read by any guard and need no index.
+mention (`SlotConsensusSafety.tag`, `payload_recoverable`,
+`OrchestratorSafety.clock`, `mvba.availReady`) are not read by any guard
+and need no index.
 
 The sub-protocol's own step (`mvba.step`) is not invoked by a node: it is the
 sub-protocol's actors, whose locality the implementing model checks.
@@ -260,14 +260,12 @@ The auxiliary relations of every model:
 | Model | Auxiliary relations |
 |---|---|
 | Chorus | `aux_mvba_decided_pos`, `aux_mvba_decided_neg` (the certified entries), `aux_fb_neg_qv` (the vote quorum behind a negative fallback entry) |
-| Conductor | `aux_opened_win` (the window a slot was opened in) |
 | Cadence (glue), FallbackReceipt, Mvba, FixedSchedule | none |
 
 | Model | Local rows (§2) | Status |
 |---|---|---|
-| Cadence (glue) | `skipped`, `resolved`, `delivered`, `appended` | conforms |
+| Cadence (glue) | `resolved`, `delivered`, `appended` | conforms; `on_deadline` reads the actor's own records at its index (`opened`, `declined`; R6) and the instance's `deadline_passed`, global time (R4, by R6), and gives the input `sc.decline` at the actor (W3) |
 | FallbackReceipt | every relation (one validator) | conforms |
 | Chorus | `local_*`, `participating`, `abandoned`, `declined` | conforms, checked action by action in the guide's audit table ([guide/audit/Chorus.tsv](guide/audit/Chorus.tsv)); the input `decline` signs and casts the vote that is `⊥` for every proposer under the actor's own name, on a read of its own rows and the phase (R1, R4, W1, W2), and the input `participate` sends the decryption share of a validator that declined, on a read of its own rows (R1, W2); `send_mvba_cert` sends the certificate its own decision output (`mvba.decidedCert`, an output at the actor's index, R6); no B4 guard: a Byzantine vote may be incomplete or carry any chunk, and the vote receipts and the fallback entry count only votes that pass the paper's vote handler (`vote_valid`, [ChorusDesign.md](ChorusDesign.md) §3.5.3) |
 | Mvba | every relation except `msg_*` | conforms: the view timer is the validator's own step, every certificate is sent by its former or forwarder under its own name, a decision records its certificate (`decided_qc`), and the adversary aggregates only under its own name (`byz_form_*`); no B4 guard: a Byzantine timeout may carry a certificate of any view, and the timeout-certificate rules read one above the timeout's view as `⊥`, as the supplement's receiver does; [MvbaPlan.md](MvbaPlan.md) §11 has the design |
-| Conductor | `entered`, `local_bounds`, `opened`, `completed` | conforms: each validator computes its window's interval from its own ACS decision in its entry step (`acs_first`, Algorithm 7, line 48 (`line:median-compute`)) and keeps it in its own row, so agreement on the intervals is a property (`[window_assignment_agreement]`), not a shared write; the entry step's guard that the new first slot lies beyond every interval the validator holds reads only its own `local_bounds` rows (R1) and is derivable (`Conductor.entry_beyond_all`), so it removes no behaviour; [ConductorBounds.md](ConductorBounds.md) §10 has the design |
 | FixedSchedule | `opened`, `completed` | conforms: `open_slot` reads the actor's own `opened` and `completed` rows (R1), the clock (R4) and the configuration (`start_time`, `behind`, the slot order; R5), and writes its own `opened` row (W1); `complete_slot` is the caller's input at the actor, and reads and writes its own rows; `tick` is the environment's and touches the clock only; a Byzantine validator has no action, and the model has no network and no sub-protocol |

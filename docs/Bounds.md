@@ -10,7 +10,11 @@ model each claim assumes and why it has that shape, and the findings the
 work produced (F1–F15). The claims themselves and their axiom pins are in
 [Cadence.lean](../Cadence.lean); every premise is listed once, with its
 role and its witness, in [Premises.md](Premises.md). The Conductor's timed
-claims and the composed system's are [ConductorBounds.md](ConductorBounds.md).
+claims and the composed system's are [ConductorBounds.md](ConductorBounds.md),
+whose proofs are on `master`: on this branch the gate replaces the Conductor
+([FixedSchedule.md](FixedSchedule.md) §6 X1), and the text below that
+concerns the Conductor or the composed system at the Conductor describes the
+development on `master`.
 How the work was planned and staged is in [History.md](History.md)
 § "From Bounds.md".
 
@@ -33,8 +37,9 @@ two assumed primitive bounds:
   bounds — an idealisation, since the randomised constructions satisfy
   them only in expectation / with high probability.
 
-Every one of these bounded statements is a theorem here, over timed runs of
-the models' own transition systems:
+Every one of these bounded statements is a theorem over timed runs of the
+models' own transition systems, the Conductor's and the composed system's
+on `master`:
 
 * **`ℓ_MVBA` is proven, not assumed.** The MVBA of the paper repository's
   internal supplement is modelled ([Cadence/Mvba.lean](../Cadence/Mvba.lean)),
@@ -50,13 +55,16 @@ the models' own transition systems:
   are `Conductor.totality`, `Conductor.boundedness` and `Conductor.recovery`,
   with the instances `Conductor.conductorTemporal` and
   `Conductor.conductorWithTotality`, for every ACS meeting its contract
-  ([ConductorBounds.md](ConductorBounds.md)).
+  ([ConductorBounds.md](ConductorBounds.md)), on `master`.
 * **Corollary 4 and the composed system's claims** are `Composed.corollary4`,
   `Composed.boundedConcurrency`, `Composed.liveness` and
-  `Composed.censorship` ([ConductorBounds.md](ConductorBounds.md)).
+  `Composed.censorship` ([ConductorBounds.md](ConductorBounds.md)), on
+  `master`. On this branch the composed timed claims on the fixed schedule
+  are established in the stages after X1
+  ([FixedSchedule.md](FixedSchedule.md) §6).
 
-The ACS's `ℓ` stays an assumed module property: the ACS is an assumed
-module, consumed through its contract.
+On `master` the ACS's `ℓ` stays an assumed module property: the ACS is an
+assumed module, consumed through its contract.
 
 The model relates to the paper's results in three ways:
 
@@ -74,8 +82,7 @@ The model relates to the paper's results in three ways:
    definition before its proof, in the leg's `Schedule.lean`
    ([Mvba/Schedule.lean](../Cadence/Mvba/Schedule.lean),
    [Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean),
-   [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean),
-   [Composed/Schedule.lean](../Cadence/Composed/Schedule.lean)), so the
+   [FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean)), so the
    statement an auditor checks against the paper is separate from its
    proof. The untimed liveness claims (`Mvba.termination`,
    `Chorus.termination`) are their bound-erased forms

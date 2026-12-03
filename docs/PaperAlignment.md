@@ -39,7 +39,10 @@ target, arXiv v2 with the MVBA from the supplement at `eb1bb51`, is tagged
 and its §9 says which stages have reached the models. A model a stage has
 changed differs from the target in that stage's rules and in nothing else;
 for Chorus that is `record_chunk`'s participation guard (its §2.3). These
-differences are the branch's subject and are not findings of §6.
+differences are the branch's subject and are not findings of §6. From
+stage X1 on, the gate replaces the Conductor and its ACS in the models; the
+items below about the Conductor and the ACS review their models on
+`master`, where they are.
 
 This section is the one home of the target revision. Model headers point
 here and name no revision, so a later re-pin edits this section, the label
@@ -430,7 +433,7 @@ implementation's latency compares.
 
 The main body's Conductor (Algorithm 7 (`algorithm:conductor`), Appendix D (`section:conductor-formal`)) has
 no content change since v2. The models are unaffected: the
-[Conductor.lean](../Cadence/Conductor.lean) model, `Windows.lean`'s median
+`Conductor.lean` model, `Windows.lean`'s median
 lemma, and the `ACSSafety` contract. **No item.**
 
 The supplement's Part I has a **practical Conductor** (Supplement, Algorithm 2 (`alg:conductor-practical`),
@@ -955,7 +958,7 @@ median argument needs.**
   computes from its own decided set, and that the lower median
   meets it is a theorem from the contract and the system's fault bound
   (`Cadence.lowerMedian_first_assumptions`, through
-  `Cadence.acs_median_bracket`, [AcsMedian.lean](../Cadence/AcsMedian.lean)). Without the bound that
+  `Cadence.acs_median_bracket`, `AcsMedian.lean`). Without the bound that
   theorem is false. The assumed ACS is therefore one that meets Module 4
   with this sentence added.
 

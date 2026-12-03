@@ -1,9 +1,9 @@
 # Cadence on a fixed schedule — the protocol change and the formalization plan
 
 **Status: a proposal, with its formalization in progress.** §9 says which
-stages are done. Until stage X2 no property of the composed protocol is proven
-for the change: the stages before it prove the parts, each under what it
-assumes of the others. The rules of §2 and the sketches of §4 have had two
+stages are done. The composed protocol's safety is proven for the change
+from stage X1 on; until stage X2 none of its timed properties is: the stages
+before it prove the parts, each under what it assumes of the others. The rules of §2 and the sketches of §4 have had two
 adversarial readings that were not their author's, one of the rules and one of
 the orchestrator's theorems against this document. Neither found an execution
 that breaks safety, and the second found none that violates what the
@@ -15,8 +15,10 @@ branch `fixed-schedule` carries a change to the protocol of the paper: the
 schedule of slot deadlines is fixed from genesis, the Conductor's agreement
 step (the ACS) is removed, and a slot whose deadline passes before a
 validator has opened it is *declined*. The models on this branch are the
-paper's ([PaperAlignment.md](PaperAlignment.md) §0) until the stages of §6
-change them; `master` keeps the paper's protocol.
+paper's ([PaperAlignment.md](PaperAlignment.md) §0) except where the stages
+of §6 have changed them; from stage X1 on, the gate is the orchestrator and
+the Conductor is not part of the branch (§6, "What X1 removes"). `master`
+keeps the paper's protocol.
 
 The goal is a protocol that is simpler than the paper's and satisfies the
 same properties or stronger ones. §3 says which is which, and names the three
@@ -289,9 +291,20 @@ counts local steps, `Λ = 8Δ + ℓ_MVBA + 13δ`, and at zero local-step latency
 is `2Δ + Δ + ℓ` with `ℓ = 5Δ + ℓ_MVBA`. The `Δ` in the middle is the
 tolerance of Δ-synchronized participation, and it is `d_tot` in the paper's
 reading, where `d_tot = Δ` ([Bounds.md](Bounds.md) §6.4.8). The orchestrator's
-rows are theorems in rely form (§6, O2). They assume of the caller what §4.3
-argues, and no theorem discharges that assumption from the per-slot theorem
-before stage X2.
+rows are theorems in rely form (§6, O2), and they are the fields of the
+contract's temporal level: the gate's instance `FixedSchedule.gateTemporal`
+is joined into the full `Orchestrator`, `FixedSchedule.gateFull`
+([FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)),
+whose Recovery takes the caller's (R-tot) and (R-fin)
+(`OrchestratorSafety.CallerFinalization`,
+[Interfaces.lean](../Cadence/Interfaces.lean)), and "no slot is skipped"
+is the contract field `OrchestratorSafety.no_skip` (§6, X1). The rows assume
+of the caller what §4.3 argues, and no theorem discharges that assumption
+from the per-slot theorem before stage X2. The Safety row is a theorem of
+the composed system at the gate: logs agree position by position
+(`Cadence.system_positional_log_safety`) and a correct log has no gap
+(`Cadence.system_log_gapless`, [System.lean](../Cadence/System.lean)),
+with no contract hypothesis.
 
 ## 4. Why the claims should hold
 
@@ -454,10 +467,13 @@ reaches it, at a constant number of messages per slot.
   Hiding's per-slot half, Quiescence, Termination, Empty termination,
   Totality with its premise, the per-slot bound of §4.3, and the share
   availability of §4.5), and so are the gate model's (O1, O2), the timed
-  ones in rely form; "no slot is skipped" enters the contract at X1. The rows
-  of the composed protocol, Safety, Liveness, Censorship resistance, bounded
-  concurrency and Recovery with its rely discharged, wait for X1 and X2
-  (§9).
+  ones in rely form, with "no slot is skipped" a field of the contract, the
+  gate's temporal instance `FixedSchedule.gateTemporal` and the full
+  `Orchestrator`, `FixedSchedule.gateFull` (X1). Of the rows of the composed
+  protocol, Safety is a theorem at the gate, logs without gaps included
+  (`Cadence.system_positional_log_safety`, `Cadence.system_log_gapless`;
+  X1). Liveness, Censorship resistance, bounded concurrency and Recovery
+  with its rely discharged wait for X2 (§9).
 * **Range messages** are below the model's abstraction. The model has the
   per-slot votes; that a range signature stands for them is one line in the
   network abstraction's soundness contract
@@ -486,17 +502,17 @@ Three tracks. Each stage is one pull request, stacked on the stage before it
 
 | Stage | Content | Done when |
 |---|---|---|
-| O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable relation, with no assumption about it; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
+| O1 | A new Veil model of §2.1 beside `Conductor.lean`: actions for the clock, opening and completing; the gate as an immutable relation, with no assumption about it; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
 | O2 | Timed claims as plain Lean over `TimedRun`, at `slot := ℕ`: Boundedness at `B`, Totality with synchronized openings, completion of every slot by `T_s + Λ`, and Recovery at `Λ`, each in rely form. The rely for completions is §4.3's bound in the orchestrator's terms: if the openings of `s` are synchronized and a correct validator has opened `s` by `t`, it has completed `s` by `max(t, T_s + Λ)`. | the four claims are theorems; the non-vacuity run exists |
 
 O2 replaces the window induction and the recovery proof of
-[Conductor/](../Cadence/Conductor) with one induction on the slot number.
+`Conductor/` with one induction on the slot number.
 
 ### Track C — Chorus (the proof family re-solves cold at C1, C2 and C5)
 
 | Stage | Content | Done when |
 |---|---|---|
-| C1 | §2.3: `record_chunk` requires `participating`. The timed inclusion lemma `Chorus.within_proposal_recorded_incl` gains its premise, and the (P-incl) premise `DeadlineInclusive` is restated so that it asks for participation while the phase is `pre_deadline`; [Composed/Censorship.lean](../Cadence/Composed/Censorship.lean) supplies both. | pins updated and green; `proposal_inclusion` in the contract is unchanged |
+| C1 | §2.3: `record_chunk` requires `participating`. The timed inclusion lemma `Chorus.within_proposal_recorded_incl` gains its premise, and the (P-incl) premise `DeadlineInclusive` is restated so that it asks for participation while the phase is `pre_deadline`; `Composed/Censorship.lean` supplies both. | pins updated and green; `proposal_inclusion` in the contract is unchanged |
 | C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating and has not abandoned, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, a positive entry counts only with the share, and `share_implies_voted` follows; `participate` releases the share of a validator that declined, in the same step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
 | C3 | Empty termination, untimed: if every correct validator declines and none participates before it has finalized, every correct validator finalizes the empty vector. | the theorem and its premise witness |
 | C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation and the caller's other conditions, once every correct validator has participated or declined by `t`, every correct validator finalizes by `max(t, GST) + Λ`, with `Λ = 2Δ + d_tot + ℓ` at zero local-step latency; X2 takes it at `t = T_s`. The contract field `SlotConsensusWithTotality.bounded_finalization`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
@@ -507,10 +523,26 @@ O2 replaces the window induction and the recovery proof of
 | Stage | Content | Needs |
 |---|---|---|
 | X1 | The switch. Contracts: `OrchestratorTemporal.recovery` takes the rely of O2 (`CallerFinalization`, moved into [Interfaces.lean](../Cadence/Interfaces.lean)), and `OrchestratorSafety` gains "no slot is skipped". The gate's temporal instance and its join into a full `Orchestrator`. The glue gains the decline rule of §2.5 and drops the skip bookkeeping. The system safety theorem at the gate, without an `ACSSafety` hypothesis. The Conductor, the ACS contract, their proofs and the composed timed theorems at the Conductor are removed in the same stage: with a decline rule in the glue they would be theorems about a protocol that is neither the paper's nor this one. | O2, C2 |
-| X2 | The composed timed theorems at the gate: the orchestrator's two relies discharged from the per-slot model and the glue, then Corollary 4, bounded concurrency, Liveness for every slot, Censorship resistance. The composed claims take three things. (i) Zero local-step latency, `δ = 0`, and participation tolerance `Δ`, as the composed claims at the Conductor do (`ConductorSchedule.δ_zero`, [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean)): the gate's synchronized openings come from per-slot Totality, which returns `max(Δ, d) + 2δ` from tolerance `d`, so the induction on the slot number closes only there. (ii) A row for the glue's decline that is punctual, "declined or opened by `max(D_s, GST)`", and ordered after the instance's deadline marker at the same clock reading, since `decline` requires the phase to have left `pre_deadline`. (iii) The per-slot admissibility of the composed run (`Composed.SlotAdmissible`) asked of every slot a correct validator participates in or has declined, not only of those it participates in. | C4, X1 |
+| X2 | The composed timed theorems at the gate: the orchestrator's two relies discharged from the per-slot model and the glue, then Corollary 4, bounded concurrency, Liveness for every slot, Censorship resistance. The composed claims take three things. (i) Zero local-step latency, `δ = 0`, and participation tolerance `Δ`, as the composed claims at the Conductor do on `master` (`ConductorSchedule.δ_zero`, `Conductor/Schedule.lean`): the gate's synchronized openings come from per-slot Totality, which returns `max(Δ, d) + 2δ` from tolerance `d`, so the induction on the slot number closes only there. (ii) A row for the glue's decline that is punctual, "declined or opened by `max(D_s, GST)`", and ordered after the instance's deadline marker at the same clock reading, since `decline` requires the phase to have left `pre_deadline`. (iii) The per-slot admissibility of the composed run (`Composed.SlotAdmissible`) asked of every slot a correct validator participates in or has declined, not only of those it participates in. | C4, X1 |
 | X3 | Non-vacuity of the composed premises; a run with a stall before `GST`, if it comes at reasonable cost. | X2 |
 | X4 | The rows of [Cadence.lean](../Cadence.lean); README, guide, [Architecture.md](Architecture.md), [Premises.md](Premises.md), and the statement of what this branch corresponds to. | X3 |
 | X5 | §2.6 and §2.7: the soundness-contract line and the batching lemma; the block filter over the glue's log. | X1 |
+
+**What X1 removes, and where it lives.** This is the one home of the list.
+From X1 on the branch has no Conductor and no ACS. Removed are the
+Conductor's model and its proofs (`Cadence/Conductor.lean` and
+`Cadence/Conductor/`: `Schedule`, `Induction`, `Boundedness`, `Recovery`,
+`Temporal`, `IdealAcs`), the ACS median lemmas (`Cadence/Windows.lean`,
+`Cadence/AcsMedian.lean`), the composed timed claims at the Conductor and
+their witness (`Cadence/Composed/`: Corollary 4, Lemma 5, Liveness,
+censorship resistance, and `Composed/Witness/`), the contract classes
+`ACSSafety`, `ACSTemporal` and `ACS`, the contract's `CallerTermination`
+and `caller_ℓ`, and the glue's skip bookkeeping (`skipped`, `record_skip`,
+`[skip_agreement]`). `master` keeps all of it, with the paper's protocol.
+The documents that describe the Conductor, [ConductorDesign.md](ConductorDesign.md)
+and [ConductorBounds.md](ConductorBounds.md), stay on the branch as the
+description of that development and the home of its findings, and name its
+files in code font.
 
 ### Size
 
@@ -572,7 +604,7 @@ into `fixed-schedule` in order.
 | C3 | `fixed-schedule-c3` | in review, pull request #114 |
 | C4 | `fixed-schedule-c4` | in review, pull request #115 |
 | C5 | `fixed-schedule-c5` | in review, pull request #116 |
-| X1 | | not started |
+| X1 | `fixed-schedule-x1` | in review |
 | X2 | | not started |
 | X3 | | not started |
 | X4 | | not started |
