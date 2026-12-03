@@ -1,0 +1,8 @@
+// Negative fixture: recording a proposal is guarded by `require participating i`
+// (docs/FixedSchedule.md §2.3). The proposer, node 0, participates and proposes,
+// which sends every node its chunk; node 1 has not participated, so its
+// `record_chunk` is rejected although the chunk has arrived and the phase is
+// still pre_deadline. Expected: NOT ACCEPTED.
+{"action": "participate", "args": [0]}
+{"action": "propose", "args": [0, 0]}
+{"action": "record_chunk", "args": [1, 0, 0]}
