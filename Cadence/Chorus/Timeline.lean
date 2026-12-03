@@ -12,7 +12,7 @@ step is read off the statement:
 |---|---|---|
 | everyone participating | `exists_start` | `t` |
 | the deadline has passed | `deadline_le_of_start`, (P2) | `D ≤ t + Δ` |
-| a correct proposer's chunk recorded, if before the deadline | `within_entry_recorded`, `within_proposal_recorded` | `max(X, GST) + Δ < D` |
+| a correct proposer's chunk recorded by a participating validator, if before the deadline | `within_entry_recorded`, `within_proposal_recorded` | `max(X, GST) + Δ < D` |
 | a correct validator's first-round vote | `within_voted` | `M + Δ + δ` |
 | every correct vote, at one index | `within_all_voted` | `M + Δ + δ` |
 | the honest quorum's votes received | `within_received` | `M + 2Δ + δ` |
@@ -181,19 +181,20 @@ theorem signed_chunks (r : LRun RTS th) {j : node} {m : merkle_root} (hj : ¬ ns
     (fun n h i => Chorus.msg_chunk.mono (r.steps n) j i j m (h i))
 
 theorem enabled_record_chunk {i j : node} {m : merkle_root}
-    (hi : ¬ nset.is_byz i = true) (hj : th.is_proposer j = true)
+    (hi : ¬ nset.is_byz i = true) (hp : s.participating i = true)
+    (hj : th.is_proposer j = true)
     (hc : Chorus.chunk_received i j m th s) (hs : s.msg_proposer_signed j m = true)
     (hph : s.phase = Phase_EnumClass.pre_deadline)
     (hnp : ∀ m2, ¬ s.local_entry_pos i j m2 = true) (hnn : ¬ s.local_entry_neg i j = true) :
     Enabled RTS th s (.record_chunk i j m) := by
   chorus_enabled
-  exact ⟨_, hi, hj, hc, hs, hph, hnp, hnn, rfl⟩
+  exact ⟨_, hi, hp, hj, hc, hs, hph, hnp, hnn, rfl⟩
 
 theorem record_chunk_effect {i j : node} {m : merkle_root}
     (htr : (RTS).tr th s (.record_chunk i j m) s') :
     s'.local_entry_pos i j m = true := by
   chorus_tr htr
-  obtain ⟨-, -, -, -, -, -, -, rfl⟩ := htr
+  obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := htr
   chorus_field_simp
 
 /-- **A correct vote is frozen once cast.** If a correct validator `a` has
@@ -925,10 +926,12 @@ theorem phase_pre_of_lt (sch : Schedule view time) {r : TChorusRun thS thM time}
     have := (hPP .deadline).1 n hl
     exact absurd (lt_of_le_of_lt (le_trans this (r.clk_mono n)) hc) (lt_irrefl _)
 
-/-- **Milestone: a chunk from a correct sender is recorded, `Δ` after it was
-sent, if that is still before the deadline.** `record_chunk` is a `Δ`-row
-with no gate, owed because the chunk's sender is correct, and the sender
-sent it whatever it does next. It is enabled while the phase is
+/-- **Milestone: a chunk from a correct sender is recorded, `Δ` after its
+recipient participates and holds it, if that is still before the deadline.**
+`record_chunk` is a `Δ`-row with no gate, owed because the chunk's sender is
+correct, and the sender sent it whatever it does next. It is enabled while
+the recipient `i` participates (`hp`: the rule records only while it does,
+[FixedSchedule.md](../../docs/FixedSchedule.md) §2.3), the phase is
 `pre_deadline` (`phase_pre_of_lt`, hence the strict `< D`) and `i` holds no
 entry for the proposer — a negative entry would mean `i` had voted, past the
 deadline. The strict inequality is the tie §6.4.2 of
@@ -938,6 +941,7 @@ theorem within_entry_recorded (sch : Schedule view time) {r : TChorusRun thS thM
     (hTJ : TimedJustice sch r) (hPP : PhasePunctual sch r)
     {i : node} (hi : ¬ nset.is_byz i = true) {j : node} (hJ : thS.is_proposer j = true)
     {k : node} (hk : ¬ nset.is_byz k = true) {m : merkle_root} {Nd : Nat}
+    (hp : (r.at' Nd).participating i = true)
     (hc : (r.at' Nd).msg_chunk k i j m = true) (hs : (r.at' Nd).msg_proposer_signed j m = true)
     (hlt : r.ref Nd + sch.Δ < sch.D) :
     r.WithinFrom Nd (r.ref Nd + sch.Δ) (fun st => ∃ m', st.local_entry_pos i j m' = true) := by
@@ -952,7 +956,10 @@ theorem within_entry_recorded (sch : Schedule view time) {r : TChorusRun thS thM
     (fun _ _ h => ⟨m, record_chunk_effect h⟩)
     (fun n hn hcn hnot => ⟨⟨k, hk, hc' n hn⟩, fun _ => ?_⟩) (fun _ _ _ _ => trivial)
   have hpre := phase_pre_of_lt sch hPP n (lt_of_le_of_lt hcn hlt)
-  refine enabled_record_chunk hi hJ ⟨k, hc' n hn⟩
+  refine enabled_record_chunk hi
+    (r.mono (P := fun st => st.participating i = true)
+      (fun k hk => Chorus.participating.mono (r.steps k) i hk) hp n hn)
+    hJ ⟨k, hc' n hn⟩
     (r.mono (P := fun st => st.msg_proposer_signed j m = true)
       (fun k hk => Chorus.msg_proposer_signed.mono (r.steps k) j m hk) hs n hn)
     hpre (fun m2 h => hnot ⟨m2, h⟩) (fun h => ?_)
@@ -961,19 +968,20 @@ theorem within_entry_recorded (sch : Schedule view time) {r : TChorusRun thS thM
 
 /-- **Milestone: the proposal recorded**: if a correct proposer `j` signed
 its root by `X`, it sent every validator its chunk in the same step
-(`signed_chunks`), and every correct validator holds a positive entry for
-`j` by `max(X, GST) + Δ`, provided that is before the deadline. -/
+(`signed_chunks`), and every correct validator that participates by then
+holds a positive entry for `j` by `max(X, GST) + Δ`, provided that is before
+the deadline. -/
 theorem within_proposal_recorded (sch : Schedule view time)
     {r : TChorusRun thS thM time} (hTJ : TimedJustice sch r) (hPP : PhasePunctual sch r)
     {j : node} (hj : ¬ nset.is_byz j = true) (hJ : thS.is_proposer j = true)
     {m : merkle_root} {Np : Nat} {X : time} (hcp : r.clk Np ≤ X)
     (hs : (r.at' Np).msg_proposer_signed j m = true)
     (hlt : max X r.gst + sch.Δ < sch.D)
-    {i : node} (hi : ¬ nset.is_byz i = true) :
+    {i : node} (hi : ¬ nset.is_byz i = true) (hp : (r.at' Np).participating i = true) :
     r.WithinFrom Np (max X r.gst + sch.Δ) (fun st => ∃ m', st.local_entry_pos i j m' = true) := by
   mvba_inst
   have hrefp : r.ref Np ≤ max X r.gst := r.ref_le (le_trans hcp (le_max_left _ _)) (le_max_right _ _)
-  exact (within_entry_recorded sch hTJ hPP hi hJ hj (signed_chunks r.toLRun hj Np hs i) hs
+  exact (within_entry_recorded sch hTJ hPP hi hJ hj hp (signed_chunks r.toLRun hj Np hs i) hs
     (lt_of_le_of_lt (add_le_add hrefp le_rfl) hlt)).mono_time (add_le_add hrefp le_rfl)
 
 /-! ### The case-(a) proposal, and every proposal -/

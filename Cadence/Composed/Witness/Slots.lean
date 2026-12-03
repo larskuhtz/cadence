@@ -368,9 +368,10 @@ theorem slotAdmissible : SlotAdmissible (A := AS) 4 1 rfl isByz Chorus.Witness.h
   exact syncAtMvba x
 
 /-- **(P-incl) on every started slot**: a correct validator sent the
-proposer's chunk records it (by the end of the slot's first clock). -/
+proposer's chunk records it (by the end of the slot's first clock), having
+participated before the proposer sends it. -/
 theorem slotInclusive : SlotInclusive (A := AS) 4 1 rfl isByz Chorus.Witness.hbyz sch run := by
-  intro x _ p r' hat _ n i j m hi _ _ hc _
+  intro x _ p r' hat _ n i j m hi _ _ hc _ _ _
   have hi := (correct_iff i).1 hi
   rw [hat, part_at'] at hc
   change decide _ = true at hc

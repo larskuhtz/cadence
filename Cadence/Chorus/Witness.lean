@@ -826,12 +826,13 @@ theorem phasePunctual : PhasePunctual schC run := by
     · decide
 
 /-- **(P-incl)**: every chunk the correct proposer sent is recorded. The
-proposer sends every validator its chunk at clock 0, the three correct ones
-record it at once, and the deadline marker fires only after them, at
-clock 1. The tie-break premise of censorship resistance holds of the
-witness, at its schedule and at any other. -/
+three correct validators participate first; the proposer then sends every
+validator its chunk at clock 0, the three correct ones record it at once,
+and the deadline marker fires only after them, at clock 1. The tie-break
+premise of censorship resistance holds of the witness, at its schedule and
+at any other. -/
 theorem deadlineInclusive (sch : Chorus.Schedule ℕ ℕ) : DeadlineInclusive sch run := by
-  intro n i j m hi _ _ hc _
+  intro n i j m hi _ _ hc _ _ _
   have hi3 := correct_lt hi
   refine ⟨7, (), ?_⟩
   simp only [run, st, decide_eq_true_eq] at hc ⊢

@@ -237,6 +237,14 @@ theorem run_participating_mono {N : Nat} {i : node} {x : slot}
     · rw [he]; exact hn
     · exact sc.participating_mono _ _ i ht hn) h
 
+theorem run_proposed_mono {N : Nat} {j : node} {x : slot} {P : proposal}
+    (h : sc.proposed ((r.at' N).sc_state x) j P) :
+    ∀ m, N ≤ m → sc.proposed ((r.at' m).sc_state x) j P :=
+  r.mono (P := fun st => sc.proposed (st.sc_state x) j P) (fun n hn => by
+    rcases sc_trans_or_eq x (r.steps n) with he | ht
+    · rw [he]; exact hn
+    · exact sc.proposed_mono _ _ j P ht hn) h
+
 theorem run_finalized_mono {N : Nat} {i : node} {x : slot} {v : pvector}
     (h : sc.finalized ((r.at' N).sc_state x) i v) :
     ∀ m, N ≤ m → sc.finalized ((r.at' m).sc_state x) i v :=

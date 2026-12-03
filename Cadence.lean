@@ -200,7 +200,7 @@ Each entry is the result, the file its statement lives in, and what it says.
   `δ` later (`Chorus.within_input_of_fast`), so every correct validator has
   proposed to the MVBA by `M + 3Δ + 4δ` (`Chorus.within_all_input`); and a
   correct proposer's chunk
-  recorded (`Chorus.within_proposal_recorded`).
+  recorded by a participating validator (`Chorus.within_proposal_recorded`).
   [Bounds.md](docs/Bounds.md) §6.4.3 has the route
 * **`Chorus.timed_termination`** ([Chorus/TimedTermination.lean](Cadence/Chorus/TimedTermination.lean)) —
   **Chorus's ℓ-termination** (Lemma 11 (`lemma:chorus-termination`)), the second
@@ -379,7 +379,8 @@ Each entry is the result, the file its statement lives in, and what it says.
   for the slot that holds that proposer's proposal.
   **`Composed.censorship_sharp`** proves the same at `(W + p − 1)τ`. Its
   premises are Liveness's, (P-incl) on every started slot (a chunk
-  delivered by the deadline is recorded, F31) and a well-encoded root for
+  delivered by the deadline to a participating validator is recorded, F31)
+  and a well-encoded root for
   the proposer; the glue's proposers are Chorus's by construction
 * **`Composed.Witness.corollary4_premises_satisfiable`,
   `Composed.Witness.boundedConcurrency_premises_satisfiable`,

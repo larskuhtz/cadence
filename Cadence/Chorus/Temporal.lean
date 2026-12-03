@@ -196,8 +196,7 @@ theorem not_enabled_of_idle {s : StateAtMvba slot node nodeset merkle_root view 
   all_goals chorus_tr htr
   all_goals (repeat (obtain ⟨_, htr⟩ := htr))
   all_goals chorus_field_simp
-  all_goals simp_all [Idle.part hI, Idle.signed hI, Idle.vpos hI, Idle.vneg hI,
-    Chorus.chunk_received]
+  all_goals simp_all [Idle.part hI, Idle.vpos hI, Idle.vneg hI]
 
 local macro "mvba_inst" : tactic =>
   `(tactic| letI : MVBASafety node (MetaBlock node merkle_root) (node → Option merkle_root)

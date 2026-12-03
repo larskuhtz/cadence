@@ -45,8 +45,9 @@ prints the whole list.
   admissible for `Chorus.chorusTemporal`, at the schedule's family schedule.
 
 Censorship resistance takes one premise more, (P-incl) on every started
-slot's part (`SlotInclusive`): a chunk due by the deadline is
-recorded, the paper's "by the deadline" read inclusively (F31, P19).
+slot's part (`SlotInclusive`): a chunk due by the deadline at a
+participating validator is recorded, the paper's "by the deadline" read
+inclusively (F31, P19).
 
 The caller conditions of either side are **not** premises: Chorus's (C1,
 C2, Δ-synchronized participation) and the Conductor's ((R-tot), (R-term))
