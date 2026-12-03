@@ -339,7 +339,7 @@ keeps the whole build green and the axiom pins exact.
 
 | Stage | Content | Done when |
 |---|---|---|
-| O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable with its order axioms; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
+| O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable relation, with no assumption about it; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
 | O2 | Timed claims as plain Lean over `TimedRun`, at `slot := ℕ`: synchronized openings, Totality, Boundedness at `B`, and Recovery at `Λ`, each in rely form. The rely for completions is §4.3's bound in the orchestrator's terms: if the openings of `s` are synchronized and a correct validator has opened `s` by `t`, it has completed `s` by `max(t, T_s + Λ)`. | the three claims are theorems; the non-vacuity run exists |
 
 O2 replaces the window induction and the recovery proof of
