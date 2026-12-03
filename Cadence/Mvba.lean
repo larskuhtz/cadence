@@ -70,8 +70,8 @@ One MVBA instance serves one Chorus slot and runs as many **views** as it
 needs: `Leader(slot, v)` rotates, a view that does not decide is closed by
 a timeout certificate `TC_{s,v}`, and the next leader re-proposes the lock
 that certificate carries (Supplement, Algorithm 1 (`alg:mvba`) local state, Supplement, Algorithm 1, line 85 (`line:mvba:ht-advance`),
-Supplement, Algorithm 1, line 91 (`line:mvba:sv`)). `view` is a `TotalOrderWithMinimum` as the Conductor's
-slots and windows are: `vord.zero` is view 1, `vord.next v v'` is
+Supplement, Algorithm 1, line 91 (`line:mvba:sv`)). `view` is a `TotalOrderWithMinimum`, an order with a least
+element and an immediate successor: `vord.zero` is view 1, `vord.next v v'` is
 `v' = v + 1`, and no arithmetic reaches the solver. The leader function is
 the immutable relation `leader v l`, functional by assumption.
 

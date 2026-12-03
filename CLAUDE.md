@@ -126,9 +126,21 @@ Four Veil models plus support files, mirroring the paper's architecture:
   and `System.lean` (the
   glue's end theorems at the gate and Chorus instances — positional MCP
   safety and gapless logs for the composed system, no contract hypothesis
-  left). The composed system's timed claims on the fixed schedule are stage
-  X2 of [docs/FixedSchedule.md](./docs/FixedSchedule.md) §6; `master` holds
-  them at the Conductor.
+  left). `Blocks.lean` carries them across two times of a run
+  (`system_run_positional_log_safety`, MCP Safety as Definition 1 states it)
+  and to blocks, the slots whose vector is not all `⊥`
+  (`system_run_positional_block_safety`). The composed system's timed
+  claims on the fixed schedule are plain Lean over its runs in
+  `Composed/`: `GateSchedule.lean` and `Schedule.lean` (the configuration
+  and the run model `SysSync`), `Glue.lean`, `Corollary4.lean` (every
+  caller condition of Chorus and of the gate proven of the run),
+  `Concurrency.lean` (Lemma 5), `Liveness.lean` (Liveness and
+  `Λ`-Recovery), `Censorship.lean`, `Blocks.lean` (censorship resistance
+  at the level of blocks), `Batching.lean` (a composed run's declines) and
+  `Witness.lean` (+ `Witness/`, their non-vacuity model).
+  `Cadence/Batching.lean` is the batching lemma: range messages deliver as
+  the per-slot messages they stand for, the support of the range-message
+  paragraph in `docs/ChorusDesign.md` §3.2.
 * `Cadence/Monitor/` — the model-conformance monitor. Not part of any
   theorem's trust base; see [docs/Monitor.md](./docs/Monitor.md).
 

@@ -54,10 +54,16 @@ import Cadence.Mvba.NoLock
 
 This module is the entry point for auditing the formal verification of the
 **Cadence** BFT consensus protocol (<https://www.category.xyz/cadence>;
-`arXiv:2607.02275`). The development **corresponds to paper revision
-`48cac9a` (main body plus internal supplement)**; the supplement's MVBA is
-what [Mvba.lean](Cadence/Mvba.lean) models. The target, how to re-check it,
-and what the review found on the paper side are
+`arXiv:2607.02275`) **on a fixed schedule**: the gate opens slots in place
+of the paper's Conductor and its ACS, and a slot a validator has not opened
+by its deadline is declined rather than skipped. The development
+**corresponds to paper revision `48cac9a` (main body plus internal
+supplement) in everything that change does not touch, and to
+[docs/FixedSchedule.md](docs/FixedSchedule.md), the specification of the
+change, in what it does**; the supplement's MVBA is what
+[Mvba.lean](Cadence/Mvba.lean) models. The target, the list of the paper's
+statements this branch replaces, restates or drops, how to re-check the
+rest, and what the review found on the paper side are
 [docs/PaperAlignment.md](docs/PaperAlignment.md) §0, §1 and §6. It imports every finished result of the
 development and, for each one, re-derives its **axiom footprint** as a
 build-checked pin. If any end theorem ever came to depend on an extra axiom
@@ -455,9 +461,125 @@ Each entry is the result, the file its statement lives in, and what it says.
   hypotheses: a correct validator whose log holds slot `s` holds every slot
   below it (the glue's `safety [log_gapless]`). With the row above, MCP
   Safety on a fixed schedule ([FixedSchedule.md](docs/FixedSchedule.md) §3):
-  two correct logs agree position by position, and neither skips a slot.
-  The composed system's timed claims on the fixed schedule are stage X2 of
-  [FixedSchedule.md](docs/FixedSchedule.md) §6
+  two correct logs agree position by position, and neither skips a slot
+* **`Cadence.system_run_positional_log_safety`** ([Blocks.lean](Cadence/Blocks.lean)) —
+  **MCP Safety as Definition 1 (`def:safety`) states it, for the composed
+  system**: in one run, the log of a correct validator at one time and the
+  log of another correct validator at any other time agree position by
+  position. The two rows above compare two logs at one state; this one
+  compares two times of a run, from the same two invariants and the fact
+  that an appended vector stays appended. Same hypotheses as
+  `Cadence.system_positional_log_safety`;
+  **`Cadence.run_positional_log_safety`** is the same for the glue over any
+  contract instances
+* **`Cadence.system_positional_block_safety`,
+  `Cadence.system_run_positional_block_safety`**
+  ([Blocks.lean](Cadence/Blocks.lean)) — **blocks agree, for the composed
+  system** ([FixedSchedule.md](docs/FixedSchedule.md) §2.7). A block is a
+  slot whose certified entries are not all `⊥` (`Cadence.IsBlock`, on the
+  slot-consensus contract's `includes`; at Chorus's instance a vector with
+  an entry that is not `⊥`, `Cadence.chorusInstance_isBlock_iff`), and a
+  validator's blocks are its log filtered to them (`Cadence.blocks`),
+  numbered by position. Two correct validators' block lists agree position
+  by position, at one state and across two times of a run, under the
+  hypotheses of `Cadence.system_positional_log_safety`. For the glue over
+  any contract instances: **`Cadence.positional_block_safety`**,
+  **`Cadence.run_positional_block_safety`**, and
+  **`Cadence.block_number_agree`**: a slot that is a block of two correct
+  validators has the same number in both
+* **`Composed.corollary4`** ([Composed/Corollary4.lean](Cadence/Composed/Corollary4.lean)) —
+  **Corollary 4 (`cor:chorus-correctness-within-cadence`) on a fixed
+  schedule** (`Composed.Corollary4Claim`): in every composed run that meets
+  the timing model (`Composed.SysSync`), every slot's Chorus meets every
+  condition its timed contract takes from its caller: participation and
+  declining each synchronized within `Δ`, no abandonment before
+  finalizing (C1), no start before the deadline less `Δ` (C2), and
+  participation or decline by `T_s = max(GST, D_s)`. Every one of them is a
+  theorem about the composed run, none a premise. So Chorus's contract
+  holds of every slot with no caller premise left: finalization by
+  `T_s + Λ` (**`Composed.corollary4_finalization`**), `ℓ`-Termination
+  (`Composed.corollary4_bounded_termination`), `d_tot`-Totality
+  (`Composed.corollary4_totality`) and Termination
+  (`Composed.corollary4_termination`). The gate's two caller conditions
+  are discharged the same way, from Chorus's theorems through the glue:
+  (R-tot) (**`Composed.caller_totality`**) and (R-fin)
+  (**`Composed.caller_finalization`**). The premises are the composed
+  system's configuration and its run model, each by name
+  ([docs/Premises.md](docs/Premises.md) §0): one fault pattern with
+  `n = 3f + 1`, Chorus's configuration with (A-leader-rotation-k) and a
+  proposer per slot, the schedule (`Composed.GateSchedule`: one `Δ`,
+  `δ = 0`, each deadline `Δ` after its slot's start), the gate `B` slots
+  wide with starting times `τ` apart, and `SysSync`: the glue's handlers
+  on time, the gate's timing model, and Chorus's timing model on every slot
+  a correct validator participates in or has declined
+* **`Composed.boundedConcurrency`** ([Composed/Concurrency.lean](Cadence/Composed/Concurrency.lean)) —
+  **Lemma 5 (`lemma:cadence-bounded-concurrency`) at `𝓑 = B`**
+  (`Composed.BoundedConcurrencyClaim`): at every reachable state of the
+  composed system, no correct validator participates in `B + 1` slot
+  instances it has not abandoned. Its one premise is the gate's width
+* **`Composed.liveness`** ([Composed/Liveness.lean](Cadence/Composed/Liveness.lean)) —
+  **Liveness (Definition 2 (`def:liveness`)) on a fixed schedule**
+  (`Composed.LivenessClaim`): every slot `s` has a vector of slot `s` in
+  every correct validator's log by `T_s + Λ`. The premises: Corollary 4's,
+  and the run not beginning after slot 1 starts. No parameter assumption:
+  a declined slot still finalizes
+* **`Composed.recovery`** ([Composed/Liveness.lean](Cadence/Composed/Liveness.lean)) —
+  **`Λ`-Recovery** (`Composed.RecoveryClaim`; the paper's counterpart is
+  Lemma 16 (`lemma:conductor-recovery`), at `2Wτ`): every slot starting at
+  least `Λ` after GST is opened, and participated in, by every correct
+  validator by its starting time. The premises: Liveness's, and the one
+  parameter assumption `Δ + Λ ≤ B • τ`
+* **`Composed.censorship`** ([Composed/Censorship.lean](Cadence/Composed/Censorship.lean)) —
+  **censorship resistance (Definition 3 (`def:censorship-resistance`))
+  with `c = Λ`** (`Composed.CensorshipClaim`): for every slot starting at
+  least `Λ` after GST and every correct proposer of it, the proposer
+  proposes some `P`, and every correct validator appends by `T_s + Λ` a
+  vector of the slot that holds `P` for that proposer. The premises:
+  Recovery's, a proposal to make, and (P-incl), the paper's "by the
+  deadline" read inclusively, on every started slot (`Composed.SlotInclusive`)
+* **`Composed.block_censorship`** ([Composed/Blocks.lean](Cadence/Composed/Blocks.lean)) —
+  **censorship resistance at the level of blocks**: from `GST + Λ`, every
+  slot with a correct proposer is a block in every correct validator's log
+  by `T_s + Λ`. The premises of `Composed.censorship`, and none more. There
+  is no block-level Liveness: a slot every correct validator declines
+  finalizes the empty vector, which is not a block
+* **`Composed.Witness.corollary4_premises_satisfiable`,
+  `Composed.Witness.boundedConcurrency_premises_satisfiable`,
+  `Composed.Witness.liveness_premises_satisfiable`,
+  `Composed.Witness.recovery_premises_satisfiable`,
+  `Composed.Witness.censorship_premises_satisfiable`,
+  `Composed.Witness.gate_premises_satisfiable`**
+  ([Composed/Witness.lean](Cadence/Composed/Witness.lean)) — **the composed
+  claims are not vacuous**: one model of the whole composed system (four
+  validators, one Byzantine and silent, one proposer, `Δ = τ = 1`, `δ = 0`,
+  so `Λ = 32`, a gate `33` slots wide, GST `0`) and one run, in which every
+  slot is opened at its start and finalized on the fast path, meet every
+  premise of each of the five claims above at once, and on the gate's part
+  of the same run every premise of the gate's own claims, its caller
+  conditions included. Each proven claim is applied to the model there;
+  Recovery's antecedent holds from slot `32` on
+  (`Composed.Witness.recovery_applies`). No correct validator declines in
+  this run; declining is exercised slot by slot by Chorus's witnesses above
+* **`Cadence.Batching.batching`** ([Batching.lean](Cadence/Batching.lean)) —
+  **range messages deliver as the per-slot messages they stand for**
+  ([FixedSchedule.md](docs/FixedSchedule.md) §2.6): if a sender's per-slot
+  messages go on the wire alone or inside ranges, each range standing only
+  for messages already sent and every message going out when it is sent
+  (`Batching.Encodes`), over a network that delivers only what was sent and
+  within `Δ` after GST, a receiver holds each per-slot message no earlier
+  than it is sent and within `Δ` of the later of that time and GST. The
+  fixed schedule's rule, which extends a range as deadlines pass, is such an
+  encoding (**`Cadence.Batching.encodes_of_extending`**), and
+  **`Cadence.Batching.premises_satisfiable`** is one model of the premises.
+  It is the support of the paragraph on range messages in the network
+  abstraction's soundness argument ([ChorusDesign.md](docs/ChorusDesign.md)
+  §3.2); its premises are [docs/Premises.md](docs/Premises.md) §11
+* **`Composed.decline_window`, `Composed.decline_votes_delivered`**
+  ([Composed/Batching.lean](Cadence/Composed/Batching.lean)) — **the
+  declines of a composed run**: in a run that meets the timing model, a
+  correct validator's decline of `s` is recorded at a time `t` with
+  `D_s ≤ t ≤ max(GST, D_s)`, and, under the batching lemma's premises, a
+  receiver holds its decline vote of `s` by `max(GST, D_s) + Δ`
 * **`FallbackReceipt.invariants_of_reachable`**
   ([FallbackReceipt/Certify.lean](Cadence/FallbackReceipt/Certify.lean)) — every reachable state of the
   fallback receipt/propose layer satisfies its declared invariants
@@ -563,7 +685,8 @@ carry a `main` for `lean --run`, so they cannot share one import closure;
 Each pin below is a `#guard_msgs` guard around Lean's own `#print axioms`:
 the build fails unless the theorem depends on *exactly* `propext`,
 `Classical.choice` and `Quot.sound` — the three standard axioms of Lean's
-classical logic, and nothing else. In particular **no** `sorryAx` (which is
+classical logic, and nothing else — or, for the few results whose proofs
+need less, on exactly the subset its pin names. In particular **no** `sorryAx` (which is
 what an admitted or stubbed proof shows up as) and no project-specific axiom.
 
 The same pins are made at each result's own site; repeating them here is
@@ -1059,6 +1182,192 @@ info: 'Cadence.system_log_gapless' depends on axioms: [propext, Classical.choice
 -/
 #guard_msgs in
 #print axioms Cadence.system_log_gapless
+
+/--
+info: 'Cadence.run_positional_log_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.run_positional_log_safety
+
+/--
+info: 'Cadence.system_run_positional_log_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_run_positional_log_safety
+
+/--
+info: 'Cadence.positional_block_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.positional_block_safety
+
+/--
+info: 'Cadence.run_positional_block_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.run_positional_block_safety
+
+/--
+info: 'Cadence.block_number_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.block_number_agree
+
+/--
+info: 'Cadence.chorusInstance_isBlock_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.chorusInstance_isBlock_iff
+
+/--
+info: 'Cadence.system_positional_block_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_positional_block_safety
+
+/--
+info: 'Cadence.system_run_positional_block_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_run_positional_block_safety
+
+/--
+info: 'Composed.caller_totality' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.caller_totality
+
+/--
+info: 'Composed.caller_finalization' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.caller_finalization
+
+/--
+info: 'Composed.corollary4' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.corollary4
+
+/--
+info: 'Composed.corollary4_finalization' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.corollary4_finalization
+
+/--
+info: 'Composed.corollary4_bounded_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.corollary4_bounded_termination
+
+/--
+info: 'Composed.corollary4_totality' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.corollary4_totality
+
+/--
+info: 'Composed.corollary4_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.corollary4_termination
+
+/--
+info: 'Composed.boundedConcurrency' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.boundedConcurrency
+
+/--
+info: 'Composed.liveness' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.liveness
+
+/--
+info: 'Composed.recovery' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.recovery
+
+/--
+info: 'Composed.censorship' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.censorship
+
+/--
+info: 'Composed.block_censorship' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.block_censorship
+
+/--
+info: 'Composed.Witness.corollary4_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.corollary4_premises_satisfiable
+
+/--
+info: 'Composed.Witness.boundedConcurrency_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.boundedConcurrency_premises_satisfiable
+
+/--
+info: 'Composed.Witness.liveness_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.liveness_premises_satisfiable
+
+/--
+info: 'Composed.Witness.recovery_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.recovery_premises_satisfiable
+
+/--
+info: 'Composed.Witness.censorship_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.censorship_premises_satisfiable
+
+/--
+info: 'Composed.Witness.gate_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.gate_premises_satisfiable
+
+/--
+info: 'Composed.Witness.recovery_applies' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.Witness.recovery_applies
+
+/-- info: 'Cadence.Batching.batching' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Cadence.Batching.batching
+
+/-- info: 'Cadence.Batching.encodes_of_extending' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Cadence.Batching.encodes_of_extending
+
+/-- info: 'Cadence.Batching.premises_satisfiable' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Cadence.Batching.premises_satisfiable
+
+/--
+info: 'Composed.decline_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.decline_window
+
+/--
+info: 'Composed.decline_votes_delivered' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Composed.decline_votes_delivered
 
 /--
 info: 'FallbackReceipt.invariants_of_reachable' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -382,7 +382,8 @@ those classes are stated over the fragment's own `init` / `trans` /
 `reachable` / observables, the lists below are lists of *class fields*,
 not of restatements: there is no second place where these obligations are
 written down. No module stays assumed. The composed timed claims at the
-gate are stage X2 of [FixedSchedule.md](FixedSchedule.md) §6 (§6).
+gate consume these instances and discharge the conditions each takes from
+its caller (§6).
 
 **`OrchestratorTemporal … (S := FixedSchedule.orchestratorSafety th)` is
 proven** at numbered slots, as `FixedSchedule.gateTemporal`
@@ -429,7 +430,8 @@ Totality takes (R-tot), Recovery both. `Admissible` stays the scheduler
 and the timers; nothing about the caller enters it, and the gate has no
 network. Each condition is a statement about one slot, discharged within
 Cadence from Chorus's `totality` and `bounded_finalization` through the
-glue in stage X2 ([FixedSchedule.md](FixedSchedule.md) §6).
+glue: `Composed.caller_totality` and `Composed.caller_finalization`
+([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)).
 The statements the gate's proofs meet are
 `FixedSchedule.TotalityClaim`, `FixedSchedule.BoundednessClaim` and
 `FixedSchedule.RecoveryClaim`
@@ -496,9 +498,9 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   (`Chorus.chorusWithTotality_Λ_paper`), the plan's constant
   ([Bounds.md](Bounds.md) §6.4.8). The gate's timed claims assume of their
   caller a bound of this form at `t = max(GST, start(s) + Δ)`
-  (`OrchestratorSafety.CallerFinalization`, [Premises.md](Premises.md) §10); no
-  theorem derives that assumption from this field yet
-  ([FixedSchedule.md](FixedSchedule.md) §6, X2);
+  (`OrchestratorSafety.CallerFinalization`, [Premises.md](Premises.md) §10),
+  and within Cadence that assumption is derived from this field through the
+  glue (`Composed.caller_finalization`);
 * Quiescence, in Lemma 6 (`lemma:chorus-quiescence`)'s two parts: Chorus's own
   sending rules are gated on a validator that participates or has declined
   and has not abandoned (`Chorus.own_sent_new`), and the MVBA's sends are
@@ -584,7 +586,13 @@ The statements are MCP Safety for the glue running the gate's and Chorus's
 own transition systems, Chorus running the `Mvba` model's: two correct logs
 agree position by position, and no correct log has a gap. **No contract
 hypothesis remains**: every contract the system consumes is filled by a
-proven instance.
+proven instance. [Blocks.lean](../Cadence/Blocks.lean) adds the same
+statement across two times of a run, which is Definition 1
+(`def:safety`) as the paper states it
+(`Cadence.system_run_positional_log_safety`), and both forms for blocks,
+the log filtered to the slots whose certified entries are not all `⊥`
+(`Cadence.system_positional_block_safety`,
+`Cadence.system_run_positional_block_safety`), under the same hypotheses.
 
 What remains are the three modules' configurations (`thG`, `thS`, `thM`) and
 one hypothesis `hbyz` that the system's fault model and Chorus's
@@ -611,11 +619,24 @@ and its instance holds for every gate relation.
 No temporal obligation enters: MCP Safety is a safety property and needs only
 the proven fragments.
 
-**The composed timed claims** consume the temporal levels. At the gate
-they are stage X2 of [FixedSchedule.md](FixedSchedule.md) §6
-([Premises.md](Premises.md) §0); the paper's, at the Conductor, are proven
-on `master`. [System.lean](../Cadence/System.lean)'s safety theorems are
-generic in the slot order and the time.
+**The composed timed claims** consume the temporal levels, over timed runs
+of the same system at numbered slots
+([Composed/Schedule.lean](../Cadence/Composed/Schedule.lean)). Each slot's
+Chorus and the gate are read as runs of their contracts
+([PartProjection.lean](../Cadence/PartProjection.lean)), and every
+condition one of them takes from its caller is a theorem about the composed
+run: Chorus's (C1, C2, synchronized participation and declining,
+participation or decline by `T_s`) in `Composed.corollary4`, and the
+gate's (R-tot) and (R-fin) in `Composed.caller_totality` and
+`Composed.caller_finalization`
+([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)). On top
+of them stand Lemma 5 at `B` (`Composed.boundedConcurrency`), Liveness by
+`T_s + Λ` (`Composed.liveness`), `Λ`-Recovery (`Composed.recovery`) and
+censorship resistance with `c = Λ` (`Composed.censorship`, and
+`Composed.block_censorship` for blocks); what they assume is
+[Premises.md](Premises.md) §0. The paper's composed claims, at the
+Conductor, are proven on `master`. [System.lean](../Cadence/System.lean)'s
+safety theorems are generic in the slot order and the time.
 
 ## 7. The remaining seams, named
 

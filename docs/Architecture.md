@@ -64,7 +64,7 @@ contracts below it. Each arrow reads "fills the contract constraint above
 it", and each is a Lean instance rather than a correspondence argued in
 prose.
 
-![The modules and their contracts: the composed safety claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](diagrams/modules-contracts.svg)
+![The modules and their contracts: the composed claims, safety and timed, on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](diagrams/modules-contracts.svg)
 
 | Paper module | Contract class | Implementation | Instances |
 |---|---|---|---|
@@ -100,7 +100,7 @@ here rather than repeating them.
 | Module | Actions | Declarations | VCs | Discharge |
 |---|---|---|---|---|
 | [Cadence/Chorus.lean](../Cadence/Chorus.lean) | 57 | 9 safety + 114 invariants + 1 step property | pinned: `#veil_status Chorus` in [Chorus/Certify.lean](../Cadence/Chorus/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked), + 66 manual Lean proofs for e-matching-divergent or near-budget cells (six of them the Byzantine assembly actions' copies of the collector's cells), and one cell that runs the automatic solver step with the Bool-atom fold off rather than a hand proof (`vote × fastqc_complete_implies_mvba_evidence`; [Dependencies.md](Dependencies.md) § "Native shared libraries"); the MVBA enters as a class constraint, so its axioms are hypotheses of every cell |
-| [Cadence/Mvba.lean](../Cadence/Mvba.lean) | 29 | 3 safety + 50 invariants + 1 step property | pinned: `#veil_status Mvba` in [Mvba/Certify.lean](../Cadence/Mvba/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked), + 9 manual Lean proofs: 5 for the argument-carrying cells (the lock-persistence step, at both actions that create a prepare certificate; cross-view certificate agreement, at both actions that create a commit certificate; and agreement at the decision `form_own_commitqc` makes), and 4 frame cells at the two timeout actions that the solver found too slowly for a CI runner |
+| [Cadence/Mvba.lean](../Cadence/Mvba.lean) | 29 | 3 safety + 50 invariants + 1 step property | pinned: `#veil_status Mvba` in [Mvba/Certify.lean](../Cadence/Mvba/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked), + 11 manual Lean proofs: 5 for the argument-carrying cells (the lock-persistence step, at both actions that create a prepare certificate; cross-view certificate agreement, at both actions that create a commit certificate; and agreement at the decision `form_own_commitqc` makes), and 6 cells the solver found too slowly for a CI runner: 4 frame cells at the two timeout actions, and 2 at `sync_view_adopt`, a frame step for two invariants with one order chain |
 | [Cadence/FallbackReceipt.lean](../Cadence/FallbackReceipt.lean) | 9 | 1 safety + 20 invariants | pinned: `#veil_status FallbackReceipt` in [FallbackReceipt/Certify.lean](../Cadence/FallbackReceipt/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked, no trusted step) |
 | [Cadence/Cadence.lean](../Cadence/Cadence.lean) | 7 | 4 safety + 19 invariants | 192 | cvc5, **proof-reconstructed** (kernel-checked); the sub-protocols enter as class constraints, so the contract axioms are hypotheses of every cell |
 | [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean) | 3 | 3 safety + 1 invariant | 20 | cvc5, **proof-reconstructed** (kernel-checked); it consumes no contract and has no assumption |
@@ -181,7 +181,13 @@ quantitative obligation over explicit runs
 * the **composed system** — the glue's MCP Safety and its gapless logs
   instantiated at those two instances, with no contract hypothesis left
   (`Cadence.system_positional_log_safety`, `Cadence.system_log_gapless`,
-  [Cadence/System.lean](../Cadence/System.lean));
+  [Cadence/System.lean](../Cadence/System.lean)); MCP Safety across two
+  times of a run, as Definition 1 (`def:safety`) states it, and the same for
+  blocks, the slots whose certified entries are not all `⊥`
+  (`Cadence.system_run_positional_log_safety`,
+  `Cadence.system_positional_block_safety`,
+  `Cadence.system_run_positional_block_safety`,
+  [Cadence/Blocks.lean](../Cadence/Blocks.lean));
 * the gate's and Chorus's temporal levels **are** instantiated:
   `FixedSchedule.gateTemporal` at the gate's fragment, at numbered slots
   ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)),
@@ -225,15 +231,33 @@ quantitative obligation over explicit runs
   premises (`Chorus.timed_termination_tight`), under the timing model of
   [Cadence/Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean); they
   are the timing fields of `Chorus.chorusWithTotality`;
-* **the composed system's timed claims** on the fixed schedule (Corollary
-  4, bounded concurrency, Liveness, censorship resistance) are established
-  in the stages after X1 ([FixedSchedule.md](FixedSchedule.md) §6);
+* **the composed system's timed claims** on the fixed schedule, over the
+  composed system's timed runs, with every condition one module takes from
+  the other discharged inside the composition: Corollary 4
+  (`Composed.corollary4`, with the gate's (R-tot) and (R-fin) as
+  `Composed.caller_totality` and `Composed.caller_finalization`), Lemma 5
+  at `B` (`Composed.boundedConcurrency`), Liveness by `T_s + Λ`
+  (`Composed.liveness`), `Λ`-Recovery (`Composed.recovery`), censorship
+  resistance with `c = Λ` (`Composed.censorship`) and its block form
+  (`Composed.block_censorship`) —
+  [Cadence/Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)
+  and the files beside it, under the premises of [Premises.md](Premises.md)
+  §0;
+* **range messages**: the batching lemma (`Cadence.Batching.batching`,
+  [Cadence/Batching.lean](../Cadence/Batching.lean)), the support of the
+  network abstraction's paragraph on range messages (§4 item 1), and its
+  instance at the declines of a composed run
+  (`Composed.decline_votes_delivered`,
+  [Cadence/Composed/Batching.lean](../Cadence/Composed/Batching.lean));
 * **non-vacuity of every liveness claim**: one model and run per leg
   meeting all of a claim's premises at once — the MVBA's
   ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean)), Chorus's
-  ([Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean)) and the
-  gate's
-  ([Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean));
+  ([Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean) and its
+  siblings for declined slots), the gate's
+  ([Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean)),
+  the composed system's
+  ([Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean)) and
+  the batching lemma's (`Cadence.Batching.premises_satisfiable`);
   [Premises.md](Premises.md) has the ledgers.
 
 **Method 4 — documented meta-theory.** What is deliberately *not*
@@ -261,9 +285,12 @@ The paper's headline properties and their formal counterparts:
 | Progress dichotomy (Lemma 11 (`lemma:chorus-termination`)'s case split as one statement: saturated reachable state ⇒ per-proposer commitQCs from correct votes alone, or MVBA invoked with per-proposer decide evidence) | `progress_dichotomy_of_saturation` ([Cadence/Chorus/Progress.lean](../Cadence/Chorus/Progress.lean)), all `n = 3f+1` | sweep + Lean |
 | The MVBA's lock check is load-bearing (Supplement, Lemma 8 (`lem:lock-persistence`)'s premise; the mutation test of [docs/MvbaPlan.md](MvbaPlan.md) §4): without it, two correct validators decide differently | pinned model-checker violation, [Cadence/Mvba/NoLock.lean](../Cadence/Mvba/NoLock.lean) | model check |
 | The gate as the orchestrator, state-level ([FixedSchedule.md](FixedSchedule.md) §3): no slot is skipped (and open-prefix agreement from it), Monotonicity, Integrity (at most once, and its timing half), the observables' monotonicity and frames | gate sweep + `FixedSchedule.orchestratorSafety` ([Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)) | sweep + composition |
-| MCP Safety, positional form (Definition 1 (`def:safety`)), and no gap in a correct log ([FixedSchedule.md](FixedSchedule.md) §3) — for the glue over any contract instances, and for the composed system | `positional_log_safety`, `safety [log_gapless]` ([Cadence/Composition.lean](../Cadence/Composition.lean), [Cadence/Cadence.lean](../Cadence/Cadence.lean)); `system_positional_log_safety`, `system_log_gapless` ([Cadence/System.lean](../Cadence/System.lean)) | sweep + composition |
+| MCP Safety, positional form (Definition 1 (`def:safety`)): two correct logs, at any two times of a run, agree position by position; and no gap in a correct log ([FixedSchedule.md](FixedSchedule.md) §3) — for the glue over any contract instances, and for the composed system | `system_run_positional_log_safety` ([Cadence/Blocks.lean](../Cadence/Blocks.lean)), the definition's two-times form; at one state `system_positional_log_safety`, and `system_log_gapless` ([Cadence/System.lean](../Cadence/System.lean)); for any contract instances `run_positional_log_safety`, `positional_log_safety`, `safety [log_gapless]` ([Cadence/Blocks.lean](../Cadence/Blocks.lean), [Cadence/Composition.lean](../Cadence/Composition.lean), [Cadence/Cadence.lean](../Cadence/Cadence.lean)) | sweep + composition |
+| Block safety ([FixedSchedule.md](FixedSchedule.md) §2.7): a block is a slot whose certified entries are not all `⊥`; two correct validators' block lists agree position by position, at one state and across two times, and a block has one number | `system_positional_block_safety`, `system_run_positional_block_safety`, `block_number_agree`, `chorusInstance_isBlock_iff` ([Cadence/Blocks.lean](../Cadence/Blocks.lean)) | composition |
+| The composed system's timed claims ([FixedSchedule.md](FixedSchedule.md) §3): Corollary 4 (`cor:chorus-correctness-within-cadence`), every caller condition of either module discharged; Lemma 5 (`lemma:cadence-bounded-concurrency`) at `B`; Liveness (Definition 2 (`def:liveness`)) by `T_s + Λ`; `Λ`-Recovery; censorship resistance (Definition 3 (`def:censorship-resistance`)) with `c = Λ`, and at the level of blocks | `Composed.corollary4` (+ `corollary4_finalization`, `caller_totality`, `caller_finalization`), `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship`, `Composed.block_censorship` ([Cadence/Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean) and the files beside it), under the premises of [Premises.md](Premises.md) §0 | Lean over timed runs |
+| Range messages stand for the per-slot messages they carry ([FixedSchedule.md](FixedSchedule.md) §2.6) | the soundness argument's paragraph ([ChorusDesign.md](ChorusDesign.md) §3.2) and its support, `Cadence.Batching.batching` ([Cadence/Batching.lean](../Cadence/Batching.lean)); at the declines of a composed run `Composed.decline_window`, `Composed.decline_votes_delivered` ([Cadence/Composed/Batching.lean](../Cadence/Composed/Batching.lean)) | argument + Lean over timed relations |
 | The gate's timed claims ([FixedSchedule.md](FixedSchedule.md) §3; the fixed-schedule protocol's counterparts of Lemmas 14–16): `B`-Boundedness, Totality and `d`-synchronized openings, completion of every slot by `T_s + Λ`, `Λ`-Recovery | `FixedSchedule.boundedness` ([Cadence/FixedSchedule/Boundedness.lean](../Cadence/FixedSchedule/Boundedness.lean)); `FixedSchedule.totality`, `FixedSchedule.totality_eventual`, `FixedSchedule.completion`, `FixedSchedule.recovery` ([Cadence/FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)), at `slot := ℕ`, under the premises of [Premises.md](Premises.md) §10; the contract fields in `FixedSchedule.gateTemporal` and `FixedSchedule.gateWithTotality` ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)) | Lean over timed runs |
-| Non-vacuity: every premise of a liveness claim holds together with the others | `Mvba.*_premises_satisfiable`, `Chorus.*_premises_satisfiable`, `FixedSchedule.Witness.premises_satisfiable` ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean), [Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean), [Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean)) | Lean (one model and run each) |
+| Non-vacuity: every premise of a liveness claim holds together with the others | `Mvba.*_premises_satisfiable`, `Chorus.*_premises_satisfiable`, `FixedSchedule.Witness.premises_satisfiable`, `Composed.Witness.*_premises_satisfiable`, `Cadence.Batching.premises_satisfiable` ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean), [Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean), [Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean), [Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean), [Cadence/Batching.lean](../Cadence/Batching.lean)) | Lean (one model and run each) |
 | MVBA agreement, integrity, external validity (Module 3 (`mod:mvba`); the internal Supplement, Theorem 1 (`thm:agreement`) at the entries level and Supplement, Lemma 9 (`lem:external-validity`), for its leader-based instantiation — [Cadence/Mvba.lean](../Cadence/Mvba.lean)'s header pins the referent) | `safety [agreement]`, `[integrity]`, `[external_validity]` in [Cadence/Mvba.lean](../Cadence/Mvba.lean); instance fields of `Mvba.mvbaSafety` in [Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean) | sweep + composition |
 | MVBA Quiescence (Module 3 (`mod:mvba`)), and the module's inputs and their observables | proven in `Mvba.mvbaSafety` ([Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean)) from the transition bodies | composition |
 | MVBA `ℓ_MVBA`-Termination (Module 3 (`mod:mvba`); the internal Supplement, Theorem 2 (`thm:termination`), `O(fΔ)` at `k = f + 1`) | `Mvba.bounded_termination` ([Cadence/Mvba/BoundedTermination.lean](../Cadence/Mvba/BoundedTermination.lean)); the contract field in `Mvba.mvbaTemporal` ([Cadence/Mvba/Temporal.lean](../Cadence/Mvba/Temporal.lean)), under the timing model and hypotheses of §4 item 4 | Lean over timed runs |
@@ -301,7 +328,12 @@ and a human checks them, with the audit table, action by action.
    enforce them. They are stated for pattern matching and checked by hand,
    action by action: the guide's audit table for Chorus
    ([guide/audit/Chorus.tsv](guide/audit/Chorus.tsv)), and Locality.md §7
-   for the status of each model.
+   for the status of each model. The range messages of the fixed schedule
+   are below the models, which have the per-slot messages; that a range
+   stands for them is the paragraph "Range messages" of
+   [ChorusDesign.md](ChorusDesign.md) §3.2, supported by the batching lemma
+   (`Cadence.Batching.batching`, whose premises are
+   [Premises.md](Premises.md) §11).
 2. **Liveness premises** — the hypotheses of the liveness theorems, never
    axioms. **[Premises.md](Premises.md) is their one page**: for every
    headline claim, each premise with its role, why it is plausible, the
@@ -431,14 +463,16 @@ and a human checks them, with the audit table, action by action.
    instances are proven from named hypotheses, none of them an axiom, and
    each proves that admissible runs exist from every initial state. The
    hypotheses and the run premises are [Premises.md](Premises.md) §1–§6
-   and §10. The composed timed claims on the fixed schedule, which
-   discharge the callers' conditions, are established in the stages after
-   X1 ([FixedSchedule.md](FixedSchedule.md) §6). The models are untimed;
+   and §10. Within the composed system on a fixed schedule the callers'
+   conditions are not assumed: the composed timed claims discharge them
+   (`Composed.corollary4`, `Composed.caller_totality`,
+   `Composed.caller_finalization`), and their own premises are
+   [Premises.md](Premises.md) §0. The models are untimed;
    the latency bounds proven,
    `Mvba.bounded_termination`, `Chorus.totality`,
-   `Chorus.timed_termination`, `FixedSchedule.totality` and
-   `FixedSchedule.recovery`, are over timed runs, which carry the clock
-   beside the models' untimed states.
+   `Chorus.timed_termination`, `FixedSchedule.totality`,
+   `FixedSchedule.recovery` and the composed claims, are over timed runs,
+   which carry the clock beside the models' untimed states.
 5. **Scope**: single slot for Chorus (slot independence is argued, not
    modelled), no epochs/proposer rotation, chunk indices and
    erasure-code arithmetic abstracted
@@ -502,6 +536,11 @@ table can be read off one file:
 |---|---|---|
 | `Cadence.positional_log_safety` ([Cadence/Composition.lean](../Cadence/Composition.lean)) | `propext, Classical.choice, Quot.sound` | ✓ |
 | `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` ([Cadence/System.lean](../Cadence/System.lean)) | same | ✓ |
+| `Cadence.system_run_positional_log_safety`, `Cadence.system_positional_block_safety`, `Cadence.system_run_positional_block_safety`, and their forms for any contract instances ([Cadence/Blocks.lean](../Cadence/Blocks.lean)) | same | ✓ |
+| `Composed.corollary4`, `Composed.caller_totality`, `Composed.caller_finalization` ([Cadence/Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)); `Composed.boundedConcurrency` ([Concurrency.lean](../Cadence/Composed/Concurrency.lean)); `Composed.liveness`, `Composed.recovery` ([Liveness.lean](../Cadence/Composed/Liveness.lean)); `Composed.censorship` ([Censorship.lean](../Cadence/Composed/Censorship.lean)); `Composed.block_censorship` ([Blocks.lean](../Cadence/Composed/Blocks.lean)) | same | ✓ |
+| `Composed.Witness.*_premises_satisfiable` ([Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean)) | same | ✓ |
+| `Composed.decline_window`, `Composed.decline_votes_delivered` ([Cadence/Composed/Batching.lean](../Cadence/Composed/Batching.lean)) | same | ✓ |
+| `Cadence.Batching.batching`, `Cadence.Batching.encodes_of_extending`, `Cadence.Batching.premises_satisfiable` ([Cadence/Batching.lean](../Cadence/Batching.lean)) | `propext` | ✓ |
 | `Chorus.invariants_of_reachable` + per-property projections ([Cadence/Chorus/Certify.lean](../Cadence/Chorus/Certify.lean)) | same | ✓ + `#veil_status`: every cell real |
 | `FallbackReceipt.invariants_of_reachable` ([Cadence/FallbackReceipt/Certify.lean](../Cadence/FallbackReceipt/Certify.lean)) | same | ✓ + `#veil_status`: every cell real |
 | `FallbackReceipt.build_totality_of_reachable` ([Cadence/FallbackReceipt/Totality.lean](../Cadence/FallbackReceipt/Totality.lean)) | same | ✓ |
@@ -517,6 +556,7 @@ table can be read off one file:
 | `Chorus.termination_premises_satisfiable`, `Chorus.timedTermination_premises_satisfiable`, `Chorus.totality_premises_satisfiable` ([Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean)) | same | ✓ |
 | `Chorus.totality`, `Chorus.totality_paper` ([Cadence/Chorus/Totality.lean](../Cadence/Chorus/Totality.lean)) | same | ✓ |
 | `Chorus.timed_termination`, `Chorus.timed_termination_atMvba`, `Chorus.timed_termination_tight`, `Chorus.timed_termination_tight_atMvba` ([Cadence/Chorus/TimedTermination.lean](../Cadence/Chorus/TimedTermination.lean)) | same | ✓ |
+| the fixed schedule's per-slot results: `Chorus.empty_termination` ([Cadence/Chorus/EmptyTermination.lean](../Cadence/Chorus/EmptyTermination.lean)), `Chorus.timed_finalization`, `Chorus.timed_finalization_atMvba`, `Chorus.timed_empty_termination` ([Cadence/Chorus/Finalization.lean](../Cadence/Chorus/Finalization.lean)), `Chorus.local_committed_pos_implies_key_released` ([Cadence/Chorus/Compose.lean](../Cadence/Chorus/Compose.lean)), and their witnesses ([Cadence/Chorus/EmptyWitness.lean](../Cadence/Chorus/EmptyWitness.lean), [Cadence/Chorus/FinalizationWitness.lean](../Cadence/Chorus/FinalizationWitness.lean)) | same | ✓ |
 | the `MvbaNoLock` refutation ([Cadence/Mvba/NoLock.lean](../Cadence/Mvba/NoLock.lean)) | expected model-checker violation (trace) | ✓ |
 
 cvc5's `unsat` verdicts are trusted nowhere: every discharge runs with proof

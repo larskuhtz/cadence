@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 624" width="760" height="624" style="max-width:100%;height:auto" role="img" aria-labelledby="dg-mc-title dg-mc-desc">
 <title id="dg-mc-title">Modules and contracts</title>
-<desc id="dg-mc-desc">The composed claims sit on top: MCP Safety (Cadence.system_positional_log_safety) and logs without gaps (Cadence.system_log_gapless); the timed claims on the fixed schedule are established in the stages after X1 of FixedSchedule.md §6. The claims are proven about the glue, Algorithm 1, which consumes two contracts, orch : OrchestratorSafety and sc : SlotConsensusSafety. The gate of the fixed schedule meets Module 2 (FixedSchedule.gateFull) and fills orch; Chorus meets Module 1 (Chorus.slotConsensusFull) and fills sc. Chorus consumes mvba : MVBASafety, filled by the supplement's MVBA, which meets Module 3 (Mvba.mvbaFull). The receipt layer, Algorithm 5, sits beside Chorus: it refines one step of Chorus's fallback path and fills no contract.</desc>
+<desc id="dg-mc-desc">The composed claims sit on top: MCP Safety across two times of a run (Cadence.system_run_positional_log_safety), logs without gaps (Cadence.system_log_gapless) and block safety; and, in every run that meets the premises, Corollary 4 (Composed.corollary4), Lemma 5 (Composed.boundedConcurrency), Liveness (Composed.liveness) and censorship resistance (Composed.censorship). The claims are proven about the glue, Algorithm 1, which consumes two contracts, orch : OrchestratorSafety and sc : SlotConsensusSafety. The gate of the fixed schedule meets Module 2 (FixedSchedule.gateFull) and fills orch; Chorus meets Module 1 (Chorus.slotConsensusFull) and fills sc. Chorus consumes mvba : MVBASafety, filled by the supplement's MVBA, which meets Module 3 (Mvba.mvbaFull). The receipt layer, Algorithm 5, sits beside Chorus: it refines one step of Chorus's fallback path and fills no contract.</desc>
 <style>
 .dg-t{font:600 13px "Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;fill:#10131a}
 .dg-tk{font:600 13px "Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;fill:#6f42c1}
@@ -47,14 +47,14 @@
 <rect class="dg-claim" x="20" y="14" width="720" height="126" rx="8"/>
 <text class="dg-t" x="380" y="36" text-anchor="middle">The composed system: what is claimed</text>
 <path class="dg-rule" d="M300,50 V128"/>
-<text class="dg-s" x="160" y="62" text-anchor="middle">Safety, in every reachable state</text>
-<text class="dg-p" x="160" y="82" text-anchor="middle">MCP Safety, Definition 1; no gaps</text>
-<text class="dg-c" x="160" y="102" text-anchor="middle" data-decl="Cadence.system_positional_log_safety">Cadence.system_positional_log_safety</text>
+<text class="dg-s" x="160" y="62" text-anchor="middle">Safety, in every run</text>
+<text class="dg-p" x="160" y="82" text-anchor="middle">MCP Safety, Definition 1; no gaps; blocks</text>
+<text class="dg-c" x="160" y="102" text-anchor="middle" data-decl="Cadence.system_run_positional_log_safety">Cadence.system_run_positional_log_safety</text>
 <text class="dg-c" x="160" y="118" text-anchor="middle" data-decl="Cadence.system_log_gapless">Cadence.system_log_gapless</text>
 <text class="dg-s" x="520" y="62" text-anchor="middle">Timed, in every run that meets the premises</text>
-<text class="dg-p" x="520" y="82" text-anchor="middle">Corollary 4 · Lemma 5 · 𝓡-Liveness · 𝓡-Censorship resistance</text>
-<text class="dg-s" x="520" y="102" text-anchor="middle">on the fixed schedule: established in the stages</text>
-<text class="dg-s" x="520" y="118" text-anchor="middle">after X1 (FixedSchedule.md §6)</text>
+<text class="dg-p" x="520" y="82" text-anchor="middle">Corollary 4 · Lemma 5 · Liveness · Censorship resistance</text>
+<text class="dg-c" x="520" y="102" text-anchor="middle"><tspan data-decl="Composed.corollary4">Composed.corollary4</tspan> · <tspan data-decl="Composed.boundedConcurrency">Composed.boundedConcurrency</tspan></text>
+<text class="dg-c" x="520" y="118" text-anchor="middle"><tspan data-decl="Composed.liveness">Composed.liveness</tspan> · <tspan data-decl="Composed.censorship">Composed.censorship</tspan></text>
 
 <!-- The glue -->
 <rect class="dg-box" x="150" y="180" width="340" height="88" rx="8"/>

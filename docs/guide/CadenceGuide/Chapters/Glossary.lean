@@ -109,6 +109,29 @@ _One sentence per term the guide uses, and a key to the codes in it and in the d
   development verifies the main body's Conductor; the practical one is
   outside the verified surface.
 
+: Gate, fixed schedule
+
+  The orchestrator on this branch, in place of the paper's Conductor and
+  its ACS: a validator opens a slot at its starting time, or later, once it
+  has opened every smaller slot and completed every slot up to `B` below
+  it ([FixedSchedule.md](../../../FixedSchedule.md) §2.1).
+
+: Decline
+
+  What a validator does with a slot it has not opened by the slot's
+  deadline: it tells that slot's Chorus it will not participate, in place
+  of the paper's skipping the slot.
+
+: Block
+
+  A slot whose vector holds at least one proposal. A slot every correct
+  validator declines finalizes the empty vector, which is not a block.
+
+: `T_s`, `Λ`
+
+  `T_s` is the later of GST and slot `s`'s deadline; `Λ` is Chorus's bound
+  on finalization from `T_s`. The composed claims are stated with both.
+
 : Meta-block
 
   The value the MVBA agrees on: for each proposer, a root or no entry,

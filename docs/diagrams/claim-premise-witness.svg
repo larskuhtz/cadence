@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 700" width="760" height="700" style="max-width:100%;height:auto" role="img" aria-labelledby="dg-cpw-title dg-cpw-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 660" width="760" height="660" style="max-width:100%;height:auto" role="img" aria-labelledby="dg-cpw-title dg-cpw-desc">
 <title id="dg-cpw-title">Claim, premises, witness</title>
-<desc id="dg-cpw-desc">One claim, R-Liveness of the composed system (Composed.liveness), with its premises. The claim is proven from exactly these premises and the proof is kernel-checked. The premises are the configuration (n = 3f + 1 with one fault pattern fmF; hrot, a correct MVBA leader every k views; hprop, the slot has a proposer; the ConductorSchedule sch; StartTimes; WindowShifts; StartsUnbounded; WindowsUnbounded; the assumed ACS's constants TA.Δ and TA.ℓ) and the run, Composed.SysSync (GlueRows, OrchAdmissible, SlotAdmissible). Each premise is consumed by a named proof step, such as Composed.recovery_in or Composed.openings_sync. One model of the composed system meets all of them at once (Composed.Witness.liveness_premises_satisfiable), which shows the premises consistent. Whether each premise is plausible for a real network and a real implementation is the auditor's judgement, which no tool checks.</desc>
+<desc id="dg-cpw-desc">One claim, Liveness of the composed system on a fixed schedule (Composed.liveness): every slot s is in the log of every correct validator by T_s + Λ, where T_s = max(GST, D_s). The claim is proven from exactly the premises listed and the proof is kernel-checked. The premises are the configuration (n = 3f + 1 with one fault pattern fmF, used in every Chorus quorum step; hrot, a correct MVBA leader every k views, used in Composed.caller_finalization; hprop, the slot has a proposer, which forms Chorus's contract instance; the schedule sch : GateSchedule, one Δ, δ = 0 and each deadline Δ after its slot's start, used in Composed.c2_slot and Composed.caller_totality; GateWidth, the gate B slots wide, used in Composed.openings_sync; StartTimes, slots τ apart, and GenesisBeforeStart, the run beginning by slot 1's start, both used in Composed.completion_in) and the run, Composed.SysSync (GlueRows, the glue's handlers on time and each slot opened or declined by max(GST, D_s), used in Composed.participating_by and Composed.pod_composed; OrchAdmissible, the gate's timing model, used in Composed.openings_sync; SlotAdmissible, Chorus's timing model on every started slot, used in Composed.caller_totality). Whether each premise is plausible is the auditor's judgement, which no tool checks. One model meets every premise at once, Composed.Witness.liveness_premises_satisfiable: four validators, one Byzantine and silent, Δ = τ = 1, δ = 0, a gate B = 33 slots wide, Λ = 32, GST = 0, and one infinite run in which every slot is opened at its start and takes the fast path; the proven claim is applied to it.</desc>
 <style>
 .dg-t{font:600 13px "Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;fill:#10131a}
 .dg-tk{font:600 13px "Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;fill:#6f42c1}
@@ -44,14 +44,14 @@
 
 <!-- The claim -->
 <rect class="dg-claim" x="20" y="14" width="720" height="80" rx="8"/>
-<text class="dg-t" x="380" y="37" text-anchor="middle">The claim: 𝓡-Liveness of the composed system, Definition 2</text>
-<text class="dg-p" x="380" y="58" text-anchor="middle">every slot that starts at least 𝓡 = 2Wτ after GST is in the log of every correct validator</text>
+<text class="dg-t" x="380" y="37" text-anchor="middle">The claim: Liveness of the composed system on a fixed schedule, Definition 2</text>
+<text class="dg-p" x="380" y="58" text-anchor="middle">every slot s is in the log of every correct validator by T_s + Λ, where T_s = max(GST, D_s)</text>
 <text class="dg-c" x="380" y="80" text-anchor="middle" data-decl="Composed.liveness">Composed.liveness</text>
 <path class="dg-e" d="M200,142 V97" marker-end="url(#dg-cpw-a)"/>
 <text class="dg-l" x="210" y="124">proven from exactly these premises: the kernel checks the proof</text>
 
 <!-- The premises -->
-<rect class="dg-box" x="20" y="142" width="640" height="370" rx="8"/>
+<rect class="dg-box" x="20" y="142" width="640" height="330" rx="8"/>
 <text class="dg-t" x="34" y="164">premise</text>
 <text class="dg-t" x="242" y="164">what it is for</text>
 <text class="dg-t" x="464" y="164">used in (the proof step)</text>
@@ -63,64 +63,59 @@
 <text class="dg-s" x="464" y="212">every Chorus quorum step</text>
 <text class="dg-c" x="34" y="232">hrot</text>
 <text class="dg-s" x="242" y="232">a correct MVBA leader every k views</text>
-<text class="dg-c" x="464" y="232" data-decl="Composed.caller_termination">Composed.caller_termination</text>
+<text class="dg-c" x="464" y="232" data-decl="Composed.caller_finalization">Composed.caller_finalization</text>
 <text class="dg-c" x="34" y="252">hprop</text>
 <text class="dg-s" x="242" y="252">the slot has a proposer</text>
 <text class="dg-s" x="464" y="252">Chorus's contract instance</text>
-<text class="dg-c" x="34" y="272">sch : <tspan data-decl="Conductor.ConductorSchedule">ConductorSchedule</tspan></text>
-<text class="dg-s" x="242" y="272">one Δ, δ = 0, the window</text>
-<text class="dg-s" x="242" y="286">parameters and their bounds</text>
+<text class="dg-c" x="34" y="272">sch : <tspan data-decl="Composed.GateSchedule">GateSchedule</tspan></text>
+<text class="dg-s" x="242" y="272">one Δ, δ = 0, each deadline</text>
+<text class="dg-s" x="242" y="286">Δ after its slot's start</text>
 <text class="dg-c" x="464" y="272" data-decl="Composed.c2_slot">Composed.c2_slot</text>
-<text class="dg-c" x="464" y="286" data-decl="Composed.recovery_in">Composed.recovery_in</text>
-<text class="dg-c" x="34" y="306" data-decl="Conductor.StartTimes">StartTimes</text>
-<text class="dg-s" x="242" y="306">slots start τ apart</text>
-<text class="dg-c" x="464" y="306" data-decl="Composed.c2_slot">Composed.c2_slot</text>
-<text class="dg-c" x="34" y="326" data-decl="Conductor.WindowShifts">WindowShifts</text>
-<text class="dg-s" x="242" y="326">the windows' shape</text>
-<text class="dg-c" x="464" y="326" data-decl="Composed.recovery_in">Composed.recovery_in</text>
-<text class="dg-c" x="34" y="346" data-decl="Conductor.StartsUnbounded">StartsUnbounded</text>
-<text class="dg-s" x="242" y="346">slot starting times grow without bound</text>
-<text class="dg-c" x="464" y="346" data-decl="Composed.openings_sync">Composed.openings_sync</text>
-<text class="dg-c" x="34" y="366" data-decl="Conductor.WindowsUnbounded">WindowsUnbounded</text>
-<text class="dg-s" x="242" y="366">every window has a successor</text>
-<text class="dg-c" x="464" y="366" data-decl="Composed.recovery_in">Composed.recovery_in</text>
-<text class="dg-c" x="34" y="386">TA.Δ, TA.ℓ</text>
-<text class="dg-k" x="242" y="386">the assumed ACS: its constants</text>
-<text class="dg-c" x="464" y="386" data-decl="Composed.openings_sync">Composed.openings_sync</text>
-<text class="dg-c" x="464" y="400" data-decl="Composed.recovery_in">Composed.recovery_in</text>
+<text class="dg-c" x="464" y="286" data-decl="Composed.caller_totality">Composed.caller_totality</text>
+<text class="dg-c" x="34" y="306" data-decl="FixedSchedule.GateWidth">GateWidth</text>
+<text class="dg-s" x="242" y="306">the gate is B slots wide</text>
+<text class="dg-c" x="464" y="306" data-decl="Composed.openings_sync">Composed.openings_sync</text>
+<text class="dg-c" x="34" y="326" data-decl="FixedSchedule.StartTimes">StartTimes</text>
+<text class="dg-s" x="242" y="326">slots start τ apart</text>
+<text class="dg-c" x="464" y="326" data-decl="Composed.completion_in">Composed.completion_in</text>
+<text class="dg-c" x="34" y="346" data-decl="FixedSchedule.GenesisBeforeStart">GenesisBeforeStart</text>
+<text class="dg-s" x="242" y="346">the run begins by slot 1's start</text>
+<text class="dg-c" x="464" y="346" data-decl="Composed.completion_in">Composed.completion_in</text>
 
-<text class="dg-l" x="34" y="428">the run: <tspan data-decl="Composed.SysSync">Composed.SysSync</tspan></text>
-<text class="dg-c" x="34" y="448" data-decl="Composed.GlueRows">GlueRows</text>
-<text class="dg-s" x="242" y="448">the glue's handlers fire within δ</text>
-<text class="dg-c" x="464" y="448" data-decl="Composed.participating_by">Composed.participating_by</text>
-<text class="dg-c" x="34" y="468" data-decl="Composed.OrchAdmissible">OrchAdmissible</text>
-<text class="dg-s" x="242" y="468">the Conductor's timing model</text>
-<text class="dg-c" x="464" y="468" data-decl="Composed.openings_sync">Composed.openings_sync</text>
-<text class="dg-c" x="34" y="488" data-decl="Composed.SlotAdmissible">SlotAdmissible</text>
-<text class="dg-s" x="242" y="488">Chorus's timing model, every slot</text>
-<text class="dg-c" x="464" y="488" data-decl="Composed.caller_totality">Composed.caller_totality</text>
+<text class="dg-l" x="34" y="374">the run: <tspan data-decl="Composed.SysSync">Composed.SysSync</tspan></text>
+<text class="dg-c" x="34" y="394" data-decl="Composed.GlueRows">GlueRows</text>
+<text class="dg-s" x="242" y="394">glue handlers on time; each slot</text>
+<text class="dg-s" x="242" y="408">opened or declined by max(GST, D_s)</text>
+<text class="dg-c" x="464" y="394" data-decl="Composed.participating_by">Composed.participating_by</text>
+<text class="dg-c" x="464" y="408" data-decl="Composed.pod_composed">Composed.pod_composed</text>
+<text class="dg-c" x="34" y="428" data-decl="Composed.OrchAdmissible">OrchAdmissible</text>
+<text class="dg-s" x="242" y="428">the gate's timing model</text>
+<text class="dg-c" x="464" y="428" data-decl="Composed.openings_sync">Composed.openings_sync</text>
+<text class="dg-c" x="34" y="448" data-decl="Composed.SlotAdmissible">SlotAdmissible</text>
+<text class="dg-s" x="242" y="448">Chorus's timing model, started slots</text>
+<text class="dg-c" x="464" y="448" data-decl="Composed.caller_totality">Composed.caller_totality</text>
 
 <!-- Plausibility: the auditor's judgement -->
-<rect class="dg-human" x="672" y="142" width="68" height="370" rx="8"/>
-<text class="dg-tk" transform="translate(701,327) rotate(-90)" text-anchor="middle">plausible? the auditor's judgement</text>
-<text class="dg-k" transform="translate(719,327) rotate(-90)" text-anchor="middle">no tool checks this</text>
+<rect class="dg-human" x="672" y="142" width="68" height="330" rx="8"/>
+<text class="dg-tk" transform="translate(701,307) rotate(-90)" text-anchor="middle">plausible? the auditor's judgement</text>
+<text class="dg-k" transform="translate(719,307) rotate(-90)" text-anchor="middle">no tool checks this</text>
 
 <!-- The witness -->
-<rect class="dg-wit" x="20" y="560" width="640" height="94" rx="8"/>
-<text class="dg-t" x="340" y="582" text-anchor="middle">Consistency: one model meets every premise at once</text>
-<text class="dg-c" x="340" y="602" text-anchor="middle" data-decl="Composed.Witness.liveness_premises_satisfiable">Composed.Witness.liveness_premises_satisfiable</text>
-<text class="dg-s" x="340" y="622" text-anchor="middle">four validators, one Byzantine and silent · Δ = τ = 1, δ = 0 · p = 4, W = 36 · the ideal ACS</text>
-<text class="dg-s" x="340" y="640" text-anchor="middle">one infinite run in which every slot takes the fast path; the proven claim is applied to it</text>
-<path class="dg-e" d="M340,560 V515" marker-end="url(#dg-cpw-a)"/>
-<text class="dg-l" x="350" y="542">meets all of them</text>
+<rect class="dg-wit" x="20" y="520" width="640" height="94" rx="8"/>
+<text class="dg-t" x="340" y="542" text-anchor="middle">Consistency: one model meets every premise at once</text>
+<text class="dg-c" x="340" y="562" text-anchor="middle" data-decl="Composed.Witness.liveness_premises_satisfiable">Composed.Witness.liveness_premises_satisfiable</text>
+<text class="dg-s" x="340" y="582" text-anchor="middle">four validators, one Byzantine and silent · Δ = τ = 1, δ = 0 · B = 33, Λ = 32 · GST = 0</text>
+<text class="dg-s" x="340" y="600" text-anchor="middle">one infinite run: every slot opened at its start, fast path; the proven claim is applied to it</text>
+<path class="dg-e" d="M340,520 V475" marker-end="url(#dg-cpw-a)"/>
+<text class="dg-l" x="350" y="502">meets all of them</text>
 
 <!-- Legend -->
-<rect class="dg-claim" x="20" y="672" width="26" height="16" rx="3"/>
-<text class="dg-s" x="54" y="684">the claim</text>
-<rect class="dg-box" x="140" y="672" width="26" height="16" rx="3"/>
-<text class="dg-s" x="174" y="684">premises, each used by the proof</text>
-<rect class="dg-wit" x="370" y="672" width="26" height="16" rx="3"/>
-<text class="dg-s" x="404" y="684">consistency witness</text>
-<rect class="dg-human" x="538" y="672" width="26" height="16" rx="3"/>
-<text class="dg-s" x="572" y="684">a human judges it</text>
+<rect class="dg-claim" x="20" y="632" width="26" height="16" rx="3"/>
+<text class="dg-s" x="54" y="644">the claim</text>
+<rect class="dg-box" x="140" y="632" width="26" height="16" rx="3"/>
+<text class="dg-s" x="174" y="644">premises, each used by the proof</text>
+<rect class="dg-wit" x="370" y="632" width="26" height="16" rx="3"/>
+<text class="dg-s" x="404" y="644">consistency witness</text>
+<rect class="dg-human" x="538" y="632" width="26" height="16" rx="3"/>
+<text class="dg-s" x="572" y="644">a human judges it</text>
 </svg>

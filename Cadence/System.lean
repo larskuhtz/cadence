@@ -69,8 +69,10 @@ instances in this development, from named hypotheses: `Mvba.mvbaTemporal`
 ([Chorus/Temporal.lean](Chorus/Temporal.lean)), at the concrete quorum
 family and the configurations below, and `FixedSchedule.gateTemporal`
 ([FixedSchedule/Temporal.lean](FixedSchedule/Temporal.lean)). The composed
-system's timed claims on the fixed schedule are stage X2 of
-[FixedSchedule.md](../docs/FixedSchedule.md) §6. The theorems here keep the
+system's timed claims on the fixed schedule, which consume them, start
+from `Composed.corollary4` ([Composed/Corollary4.lean](Composed/Corollary4.lean)),
+and MCP Safety across two times of a run and the block forms are in
+[Blocks.lean](Blocks.lean). The theorems here keep the
 fragments: they hold for every gate and Chorus theory, and safety needs
 nothing more.
 

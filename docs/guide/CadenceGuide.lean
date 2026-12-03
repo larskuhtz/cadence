@@ -49,26 +49,42 @@ _What is proven about the Cadence protocol, and what it rests on._
 
 :::claims (title := "What this project claims")
 
-*The paper.* The development corresponds to revision `48cac9a` of the
-Cadence paper repository: the main body of _Cadence: Extreme Pipelining
-with Multiple Concurrent Proposers_ ([arXiv:2607.02275](https://arxiv.org/abs/2607.02275)),
+*The paper.* The development verifies Cadence *on a fixed schedule*: a
+gate opens the slots in place of the paper's Conductor and its ACS, and a
+slot a validator has not opened by its deadline is declined rather than
+skipped ([FixedSchedule.md](../FixedSchedule.md)). In everything that change
+does not touch, it corresponds to revision `48cac9a` of the Cadence paper
+repository: the main body of _Cadence: Extreme Pipelining with Multiple
+Concurrent Proposers_ ([arXiv:2607.02275](https://arxiv.org/abs/2607.02275)),
 together with its internal supplement, which specifies the MVBA.
+[PaperAlignment.md](../PaperAlignment.md) §0 lists the paper's statements
+the change replaces, restates or drops.
 
 *The composed system.* Cadence runs one Chorus instance per slot, its
-slots opened by the gate of a fixed schedule, which on this branch replaces
-the paper's Conductor ([FixedSchedule.md](../FixedSchedule.md)), with the
-supplement's MVBA inside each Chorus instance. For `n = 3f + 1` validators,
-at most `f` of them Byzantine, the composed system satisfies:
+slots opened by the gate, with the supplement's MVBA inside each Chorus
+instance. For `n = 3f + 1` validators, at most `f` of them Byzantine, the
+composed system satisfies:
 
-* *MCP Safety*, {cite}`def:safety`: two correct validators
-  never hold different entries at the same position of their logs, and no
-  correct log has a gap. It holds in every reachable state, with no timing
-  premise. {decl}`Cadence.system_positional_log_safety`,
+* *MCP Safety*, {cite}`def:safety`: in one run, the log of a correct
+  validator at one time and the log of another correct validator at any
+  other time agree position by position, and no correct log has a gap. It
+  holds with no timing premise. {decl}`Cadence.system_run_positional_log_safety`,
   {decl}`Cadence.system_log_gapless`
-
-The composed timed claims on the fixed schedule, {cite}`cor:chorus-correctness-within-cadence`,
-bounded concurrency, 𝓡-Liveness and 𝓡-Censorship resistance, are
-established in the stages after X1 ([FixedSchedule.md](../FixedSchedule.md) §6).
+* *Blocks agree*: a slot whose vector holds a proposal is a block, and two
+  correct validators' blocks agree position by position.
+  {decl}`Cadence.system_run_positional_block_safety`
+* *Every slot's Chorus gets what it needs from its caller*,
+  {cite}`cor:chorus-correctness-within-cadence`: in every run that meets the
+  timing model, each slot's Chorus finalizes by `T_s + Λ`, where `T_s` is
+  the later of GST and the slot's deadline. {decl}`Composed.corollary4`
+* *Bounded concurrency*, {cite}`lemma:cadence-bounded-concurrency`, at
+  `𝓑 = B`, the gate's width. {decl}`Composed.boundedConcurrency`
+* *Liveness*, {cite}`def:liveness`: every slot has a vector in every
+  correct log by `T_s + Λ`. {decl}`Composed.liveness`
+* *Censorship resistance*, {cite}`def:censorship-resistance`, with
+  `c = Λ`: from `GST + Λ`, a correct proposer's proposal is in every
+  correct log by `T_s + Λ`, and its slot is a block there.
+  {decl}`Composed.censorship`, {decl}`Composed.block_censorship`
 
 *The modules.* Each module meets the paper's specification of it, every
 property proven:
@@ -88,14 +104,15 @@ property proven:
 
 *What the claims rest on.*
 
-* *Environment premises*, for every claim except MCP Safety: partial
+* *Environment premises*, for every claim except MCP Safety and the
+  agreement of blocks: partial
   synchrony, in which after GST a correct validator acts on a correct
   validator's message within `Δ` of its sending; synchronized clocks, on
   which every timer fires exactly at its landmark; and the configuration's
-  constraints on the gate's parameters. The gate's bounds take local steps
-  to need no time (`δ = 0`), as the paper does; Chorus's bounds carry an
-  explicit `δ` term and are quoted above at `δ = 0`, and the MVBA's hold
-  for any `δ`. The full list is one page, [Premises.md](../Premises.md).
+  constraints on the gate's parameters. The gate's bounds and the composed
+  claims take local steps to need no time (`δ = 0`), as the paper does;
+  Chorus's bounds carry an explicit `δ` term and are quoted above at
+  `δ = 0`, and the MVBA's hold for any `δ`. The full list is one page, [Premises.md](../Premises.md).
 * *Cryptography*, stated as assumptions: each signed message is
   attributed to its signer, so signatures cannot be forged; threshold
   encryption keeps a proposal hidden until the decryption shares are

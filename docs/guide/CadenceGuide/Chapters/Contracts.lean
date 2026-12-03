@@ -155,7 +155,9 @@ execution model, and they carry the weight of the review.
 level's termination takes two caller conditions as antecedents, every
 correct validator participating and none abandoning before it finalizes:
 Chorus's termination needs both and the module does not state them (finding
-P13, {chapter Claims}[chapter 2]).
+P13, {chapter Claims}[chapter 2]). Within the composed system every
+condition Chorus's timed contract takes from its caller is a theorem about
+the run ({decl}`Composed.corollary4`).
 
 {contractFields SlotConsensus}
 
@@ -169,7 +171,9 @@ The timing strengthenings Chorus proves beyond Module 1, termination within
 {cite}`mod:orchestrator_2`. Totality and recovery hold only
 "when run within Cadence": under a caller that never completes a slot, a
 validator opens the first `B` slots and no other. The contract states the
-conditions taken from the caller as antecedents (finding P15).
+conditions taken from the caller as antecedents (finding P15). Within the
+composed system those conditions are theorems about the run
+({decl}`Composed.caller_totality`, {decl}`Composed.caller_finalization`).
 
 {contractFields Orchestrator}
 

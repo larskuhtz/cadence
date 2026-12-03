@@ -147,9 +147,10 @@ shown separately, by witness theorems the kernel checks
 proof term. A pin wraps that listing in `#guard_msgs`, which fails the build
 unless the output is exactly the expected text. Every end result is pinned in
 the audit root, [Cadence.lean](../../../../Cadence.lean), at Lean's three
-standard axioms; one of them:
+standard axioms or a subset of them (the batching lemma needs only
+`propext`); one of them:
 
-{pin "Cadence.lean" "#print axioms Cadence.system_positional_log_safety"}
+{pin "Cadence.lean" "#print axioms Cadence.system_run_positional_log_safety"}
 
 An unfinished proof (`sorry`) shows up as the extra axiom `sorryAx`, and a
 project-specific axiom shows up under its own name, so either fails the pin.

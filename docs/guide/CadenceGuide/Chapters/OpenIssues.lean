@@ -23,6 +23,15 @@ items are places where the development could go further. Their one home is
 
 # Open issues
 
+*The fixed schedule.* The composed witness is a run in which no correct
+validator declines, so the claims about declining hold there only
+vacuously. Two further runs would exercise them: a composed run with a
+stall before GST, during which the gate blocks and correct validators
+decline, and a run in which a validator declines a slot and later
+participates in it. The fixed schedule's own claims were checked for
+unused premises by reading; the transitive analysis the other claims had
+is open for them.
+
 *The paper.* The review of the paper produced findings for its authors,
 grouped and listed in [PaperAlignment.md](../../../PaperAlignment.md) §6;
 sending them is open, and each stays open on the paper side until the authors

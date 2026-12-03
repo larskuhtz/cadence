@@ -34,15 +34,55 @@ documentation (§5.10). What the paper side should look at is §6. The tag
 target, arXiv v2 with the MVBA from the supplement at `eb1bb51`, is tagged
 `paper-target/arxiv-v2`.
 
-**On the branch `fixed-schedule` the protocol is changed on purpose.**
-[FixedSchedule.md](FixedSchedule.md) is the specification of the change,
-and its §9 says which stages have reached the models. A model a stage has
-changed differs from the target in that stage's rules and in nothing else;
-for Chorus that is `record_chunk`'s participation guard (its §2.3). These
-differences are the branch's subject and are not findings of §6. From
-stage X1 on, the gate replaces the Conductor and its ACS in the models; the
-items below about the Conductor and the ACS review their models on
-`master`, where they are.
+**On the branch `fixed-schedule` the protocol is changed on purpose, and
+the development corresponds to two documents.** It corresponds to the
+target revision in everything the change does not touch, and to
+[FixedSchedule.md](FixedSchedule.md), the specification of the change, in
+what it does: the gate opens slots in place of the Conductor and its ACS,
+and a slot a validator has not opened by its deadline is declined rather
+than skipped. The differences are the branch's subject, not findings of §6.
+The items below about the Conductor and the ACS review their models on
+`master`, where they are. The paper's statements the change touches, each
+with the section of [FixedSchedule.md](FixedSchedule.md) that states its
+replacement:
+
+* **Replaced.** The Conductor, Algorithm 7 (`algorithm:conductor`), by the
+  gate (§2.1); its four parameter assumptions, Algorithm 7, lines 7–10
+  (`line:assumption-one`–`line:assumption-four`), by the one assumption
+  `Δ + Λ ≤ B·τ` (§3); window synchronization, Definition 6
+  (`def:window-synchronized`), by openings synchronized one slot at a time
+  (§4.3); and the Conductor's Lemma 14 (`lem:boundedness`), Lemma 15
+  (`lemma:conductor-totality`) and Lemma 16 (`lemma:conductor-recovery`)
+  by the gate's Boundedness at `B`, synchronized openings and Recovery at
+  `Λ` (§3).
+* **Dropped.** The ACS, Module 4 (`mod:acs`): no agreement is left beside
+  the per-slot consensus. The glue's skip bookkeeping, Algorithm 1, line 7
+  (`line:var-skipped`) and Algorithm 1, line 16 (`line:implicit-skip`): no
+  slot is skipped (§2.5).
+* **Restated.** Module 1 (`mod:slotconsensus`) gains the input `decline()`;
+  its Quiescence admits a declined validator, Proposition 4
+  (`prop:chorus-totality`) gains a caller premise on declining, and Empty
+  termination is new (§2.2). Recording a proposal needs participation, so
+  proposal inclusion, Lemma 10 (`lemma:chorus-proposal-inclusion`), gains
+  the premise that every correct validator participates by the slot's
+  starting time (§2.3). A vote that is `⊥` in every entry needs no
+  decryption share (§2.4). Module 2 (`mod:orchestrator_2`) gains "no slot
+  is skipped" (§3). The glue, Algorithm 1 (`algorithm:cadence`), declines a
+  slot it has not opened by its deadline (§2.5). Liveness, Definition 2
+  (`def:liveness`), holds for every slot by `T_s + Λ`; censorship
+  resistance, Definition 3 (`def:censorship-resistance`), with `c = Λ`;
+  bounded concurrency, Lemma 5 (`lemma:cadence-bounded-concurrency`), at
+  `B`; Corollary 4 (`cor:chorus-correctness-within-cadence`) with
+  declining among the caller's inputs (§3).
+* **Added.** Range messages (§2.6) and blocks (§2.7).
+
+Everything else is the target's, unchanged: Chorus's rules apart from the
+restatements above, Agreement (Lemma 9 (`lemma:chorus-agreement`)),
+Hiding (Lemma 7 (`lemma:chorus-hiding`)), Termination (Lemma 11
+(`lemma:chorus-termination`)), MCP Safety (Definition 1 (`def:safety`)),
+the MVBA (Module 3 (`mod:mvba`) and the supplement), and the receipt
+layer. [FixedSchedule.md](FixedSchedule.md) §3 compares each property
+with the paper's, and §9 there says which stages have reached the models.
 
 This section is the one home of the target revision. Model headers point
 here and name no revision, so a later re-pin edits this section, the label

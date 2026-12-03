@@ -43,10 +43,46 @@ each premise in plain words.
   * Premises
 *
   * MCP Safety: {cite}`def:safety`, {cite}`lemma:cadence-safety`
-  * {decl}`Cadence.system_positional_log_safety`, {decl}`Cadence.system_log_gapless`
-  * Two correct validators never hold different entries at one position of their logs, and no correct log has a gap, in every reachable state.
+  * {decl}`Cadence.system_run_positional_log_safety`, {decl}`Cadence.system_log_gapless`
+  * In one run, a correct validator's log at one time and another correct validator's log at any other time agree position by position, and no correct log has a gap.
   * —
   * No run premise. The modules' configurations, and `hbyz` (below).
+*
+  * Blocks agree ([FixedSchedule.md](../../../FixedSchedule.md) §2.7)
+  * {decl}`Cadence.system_run_positional_block_safety`
+  * Two correct validators' blocks, the slots whose vector holds a proposal, agree position by position, across two times of a run.
+  * —
+  * Those of MCP Safety.
+*
+  * {cite}`cor:chorus-correctness-within-cadence` on a fixed schedule
+  * {decl}`Composed.corollary4`
+  * Every slot's Chorus meets every condition its timed contract takes from its caller, so it finalizes, terminates and is total within its bounds.
+  * Finalization by `T_s + Λ`, with `T_s` the later of GST and the slot's deadline.
+  * [Premises.md](../../../Premises.md#0-the-composed-system-the-premises-of-the-end-claims) §0.
+*
+  * {cite}`lemma:cadence-bounded-concurrency`
+  * {decl}`Composed.boundedConcurrency`
+  * No correct validator participates in more than `B` slot instances it has not abandoned, at every reachable state.
+  * `𝓑 = B`.
+  * The gate's width.
+*
+  * Liveness: {cite}`def:liveness`
+  * {decl}`Composed.liveness`
+  * Every slot has a vector in every correct validator's log.
+  * By `T_s + Λ`.
+  * [Premises.md](../../../Premises.md#0-the-composed-system-the-premises-of-the-end-claims) §0.
+*
+  * `Λ`-Recovery, in place of {cite}`lemma:conductor-recovery`
+  * {decl}`Composed.recovery`
+  * Every slot starting at least `Λ` after GST is opened, and participated in, by every correct validator by its starting time.
+  * `Λ` after GST.
+  * [Premises.md](../../../Premises.md#0-the-composed-system-the-premises-of-the-end-claims) §0, with `Δ + Λ ≤ B • τ`.
+*
+  * Censorship resistance: {cite}`def:censorship-resistance`
+  * {decl}`Composed.censorship`, {decl}`Composed.block_censorship`
+  * From `GST + Λ`, a correct proposer's proposal is in every correct log, and its slot is a block there.
+  * `c = Λ`; by `T_s + Λ`.
+  * [Premises.md](../../../Premises.md#0-the-composed-system-the-premises-of-the-end-claims) §0, with (P-incl).
 *
   * {cite}`thm:chorus-correctness`: Chorus meets {cite}`mod:slotconsensus`
   * {decl}`Chorus.slotConsensusFull`, {decl}`Chorus.chorusWithTotality`
@@ -67,9 +103,9 @@ each premise in plain words.
   * [Premises.md](../../../Premises.md#1-the-claims-and-their-premises) §1, the Mvba rows.
 :::
 
-MCP Safety and its gapless logs hold in every reachable state and take no
-premise about runs. The modules' timed claims hold in every run that meets
-their premises.
+MCP Safety, its gapless logs and the agreement of blocks take no premise
+about runs, and neither does bounded concurrency beyond the gate's width.
+The other claims hold in every run that meets their premises.
 
 # The composed claims, as stated
 
@@ -88,19 +124,68 @@ system is filled by a model's proven instance.
 
 ## MCP Safety
 
-{claim Cadence.system_positional_log_safety}
+{claim Cadence.system_run_positional_log_safety}
 
 The statement takes the three modules' configurations and one hypothesis,
 `hbyz`: the gate and Chorus agree on which validators are Byzantine. It is a
-configuration fact, so the front page leaves it out.
+configuration fact, so the front page leaves it out. It compares the logs of
+two correct validators at two times of one run, as {cite}`def:safety` does,
+and follows from the same comparison at one state,
+{decl}`Cadence.system_positional_log_safety`, together with the fact that an
+appended vector stays appended.
 
 ## No gaps
 
 {claim Cadence.system_log_gapless}
 
-The composed timed claims on the fixed schedule, Corollary 4, bounded
-concurrency, Liveness and Censorship resistance, are established in the
-stages after X1 ([FixedSchedule.md](../../../FixedSchedule.md) §6).
+## Blocks
+
+A block is a slot whose vector holds at least one proposal; a slot every
+correct validator declined finalizes the empty vector, which is not a block.
+A validator's blocks are its log with the empty slots left out, numbered by
+position ([FixedSchedule.md](../../../FixedSchedule.md) §2.7).
+
+{claim Cadence.system_run_positional_block_safety}
+
+## Every slot's Chorus gets what it needs: Corollary 4
+
+Chorus's timed contract takes conditions from its caller: every correct
+validator participates or declines within `Δ` of the others, none abandons
+a slot before finalizing it, none starts before the deadline less `Δ`, and
+each has participated or declined by `T_s`, the later of GST and the slot's
+deadline. Here each of them is a theorem about the composed run, not a
+premise, and so is what the gate takes from its caller. The premises are the
+composed system's configuration and its run model, each in
+[Premises.md](../../../Premises.md#0-the-composed-system-the-premises-of-the-end-claims) §0.
+
+{claim Composed.corollary4}
+
+## Bounded concurrency: Lemma 5
+
+{claim Composed.boundedConcurrency}
+
+## Liveness
+
+{claim Composed.liveness}
+
+No parameter assumption is needed: a slot every correct validator declines
+still finalizes, with the empty vector.
+
+## Recovery
+
+{claim Composed.recovery}
+
+Recovery takes the one parameter assumption of the fixed schedule,
+`Δ + Λ ≤ B • τ`: the slot `B` below a slot is finalized, `Λ` after its
+deadline, by the time that slot starts, so from `GST + Λ` on the gate holds
+no slot back.
+
+## Censorship resistance
+
+{claim Composed.censorship}
+
+At the level of blocks, the same premises give that a correct proposer's
+slot is a block in every correct log: {decl}`Composed.block_censorship`.
 
 # Claim, premise, witness
 
@@ -121,6 +206,8 @@ the development settles three of them by machine:
   it, and [the premise ledger](../../../Premises.md) gives each premise a line on why it is
   plausible and which sentence of the paper it formalises.
 
+{figure "docs/diagrams/claim-premise-witness.svg" (caption := "Liveness of the composed system: the claim, its premises, where each is used, and the witness that meets them all.")}
+
 # How these premises differ from textbook partial synchrony
 
 Textbook partial synchrony bounds message delay after GST and says little
@@ -135,7 +222,8 @@ difference, with why it is plausible:
   synchronized clocks and one global timeline
   ({cite}`subsection:mcp-overview`). A deployment with skewed clocks meets
   it only up to the skew, which the development does not model.
-* *Local steps take no time* (`δ = 0`). The gate's bounds assume it.
+* *Local steps take no time* (`δ = 0`). The gate's bounds and the composed
+  claims assume it.
   Chorus's own bounds carry an explicit `δ` term, and the MVBA's hold for
   any `δ`.
   _Plausible_ where computation is fast against the network, and it is the
@@ -162,13 +250,23 @@ at once ({decl}`Chorus.termination_premises_satisfiable`,
 module's own witness can rest on inputs its caller never supplies, so
 non-vacuity does not compose the way safety does
 ([CompositionContracts.md](../../../CompositionContracts.md#vacuity-does-not-compose) §7, "Vacuity
-does not compose"); the witness of the composed system on the fixed
-schedule is stage X3 of [FixedSchedule.md](../../../FixedSchedule.md) §6.
+does not compose"), so the composed claims have a witness of their own:
+one model of the whole composed system and one run that meet every premise
+of each composed claim at once, and of the gate's claims on the gate's part
+of the same run ({decl}`Composed.Witness.corollary4_premises_satisfiable`,
+{decl}`Composed.Witness.liveness_premises_satisfiable`, and one for each of
+the others). Every slot of that run is opened at its start and finalized on
+the fast path, so no correct validator declines in it; declining is
+exercised slot by slot by Chorus's own witnesses
+([Premises.md](../../../Premises.md#05-the-composed-witness-every-line-at-once) §0.5).
 
 The second half is that each premise is used. A transitive analysis of the
-proof terms found every premise of every claim consumed by some step, with
-two kinds of exception
+proof terms found every premise of the modules' paper claims consumed by
+some step, with two kinds of exception
 ([Premises.md](../../../Premises.md#7-independence-every-premise-is-used) §7).
+The claims the fixed schedule adds, the gate's, Chorus's claims about
+declined slots, the composed claims and the batching lemma, were checked by
+reading, not by that analysis.
 The timed MVBA claim does not use its antecedent that every proposal is
 valid, because the model's `propose` checks validity itself; the antecedent
 stays, as the paper's caller condition of {cite}`mod:mvba`. And a slot's
@@ -184,8 +282,10 @@ ledger is written for that judgement.
 ## The target
 
 Every claim is about one revision of the paper, `48cac9a`, its main body
-together with the internal supplement; {chapter Approach}[chapter 1] says
-what that means and how the guide cites it.
+together with the internal supplement, changed to run on a fixed schedule;
+{chapter Approach}[chapter 1] says what that means and how the guide cites
+it, and [PaperAlignment.md](../../../PaperAlignment.md) §0 lists the
+paper's statements the change replaces, restates or drops.
 
 ## What to accept against the paper
 

@@ -106,10 +106,10 @@ plain-Lean / meta layer ([Composition.lean](Composition.lean)), never inside SMT
 * **Liveness** (Definition 2 (`def:liveness`), Lemma 2 (`lemma:cadence-liveness`)) — temporal
   (GST, `Λ`-recovery, Chorus's finalization bound); on a fixed schedule
   every slot `s` reaches every correct log by `T_s + Λ`
-  ([FixedSchedule.md](../docs/FixedSchedule.md) §3). The composed system's
-  timed claims are stage X2 of [FixedSchedule.md](../docs/FixedSchedule.md)
-  §6; the state-level content they use is the fair-progress section at the
-  end of this file.
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §3). It is a timed claim of
+  the composed system, `Composed.liveness`
+  ([Composed/Liveness.lean](Composed/Liveness.lean)); the state-level
+  content it uses is the fair-progress section at the end of this file.
 * **c-Censorship resistance** (Definition 3 (`def:censorship-resistance`)) — its
   protocol-level residue is `safety [inclusion_lift]`: every appended
   proposal vector contains the on-time proposal of a correct proposer for
@@ -117,8 +117,8 @@ plain-Lean / meta layer ([Composition.lean](Composition.lean)), never inside SMT
   `on_time` observable (for Chorus, `all_honest_recorded`), the conclusion
   the contract's `includes`. From `SlotConsensusSafety.proposal_inclusion`.
   The real-time trigger of the premise (`s.deadline − Δ ≥ GST + c`, on-time
-  opening via `R`-recovery) is a timed claim of the composed system (stage
-  X2).
+  opening via `Λ`-Recovery) is a timed claim of the composed system,
+  `Composed.censorship` ([Composed/Censorship.lean](Composed/Censorship.lean)).
 * **Hiding** (Definition 4 (`def:hiding`)) — the paper's composition lemma is one line
   ("proposal contents are observable only through the per-slot
   instances"); at this abstraction the module has *no other channel* by
@@ -655,8 +655,8 @@ The claim on a fixed schedule ([FixedSchedule.md](../docs/FixedSchedule.md)
 > local log by `T_s + Λ`, where `T_s = max(GST, s.deadline)`.
 
 It is a timed claim of the composed system, in plain Lean over its timed
-runs: stage X2 of [FixedSchedule.md](../docs/FixedSchedule.md) §6. This
-section holds the model's side: which actions the timed runs must schedule,
+runs: `Composed.liveness` ([Composed/Liveness.lean](Composed/Liveness.lean)).
+This section holds the model's side: which actions the timed runs must schedule,
 and the state-level content the proof uses.
 
 ### The rows
@@ -684,11 +684,13 @@ orchestrator's Totality and Recovery (`FixedSchedule.gateTemporal`,
 Termination and finalization bound (`Chorus.chorusTemporal`,
 `Chorus.chorusWithTotality`, [Chorus/Temporal.lean](Chorus/Temporal.lean)).
 Each takes conditions from its caller, which within Cadence are facts
-about the composed run (stage X2).
+about the composed run (`Composed.corollary4`, `Composed.caller_totality`,
+`Composed.caller_finalization`; [Composed/Corollary4.lean](Composed/Corollary4.lean)).
 
 ### The induction
 
-By Recovery every honest validator opens `s`, and since no slot is skipped
+By the gate's completion on the schedule every honest validator opens `s`,
+and since no slot is skipped
 (`[opened_prefix_closed]`) it has opened every slot below `s`. Every slot
 `s' ≤ s` is finalized at every honest validator by `T_{s'} + Λ`: a validator
 that has not opened `s'` by its deadline declines it (the `on_deadline`

@@ -29,6 +29,8 @@ evidence for the two properties the machine can check.
   plausible on its own, and names the paper's sentence it formalises, or
   says that it is a modelling choice and where the choice is justified.
 
+![One claim with its premises and its witness: Liveness of the composed system on a fixed schedule, Composed.liveness, proven from the configuration and the run premises listed, each with the proof step that uses it; whether each is plausible is the auditor's judgement; one model, Composed.Witness.liveness_premises_satisfiable, meets all of them at once.](diagrams/claim-premise-witness.svg)
+
 **How an entry reads.** The heading is the premise's Lean name and, where
 it has one, its tag. Then, one line each:
 
@@ -287,9 +289,14 @@ premise; their hypotheses are §2's and the trust items of
 | `Mvba.termination` — every correct validator decides | §2.1, §2.2, §2.3, §2.4; `Mvba.FJustice` §3.3, (A-viewsync) §3.4, (F-avail) §3.5; `AllPropose`, `NoEarlyAbandon`, (F-relay) §6.5 | `Mvba.termination_premises_satisfiable` |
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
+| `FixedSchedule.boundedness` — an opened, uncompleted slot of a correct validator has fewer than `B` opened slots above it, at every reachable state of the gate | `GateWidth` §10.2 | `FixedSchedule.Witness.premises_satisfiable` |
+| `FixedSchedule.totality` — once a correct validator opens slot `s` at `c`, every correct validator opens it by `max(c, GST) + d` | an ordered time, `GateWidth`, `1 ≤ B`, `0 ≤ d` §10.2; `Sync` §10.3; (R-tot) §10.4 | `FixedSchedule.Witness.premises_satisfiable` |
+| `FixedSchedule.completion` — every correct validator has opened and completed every slot `s` by `T_s + Λ` | Totality's, and `0 ≤ Δ + Λ`, `StartsMonotone`, `GenesisBeforeStart` §10.2; (R-fin) §10.4 | `FixedSchedule.Witness.premises_satisfiable` |
+| `FixedSchedule.recovery` — every slot starting at least `Λ` after GST is opened by every correct validator at its starting time | Totality's, and `StartTimes` with `0 ≤ τ`, `GenesisBeforeStart`, the parameter assumption §10.2; (R-fin) §10.4 | `FixedSchedule.Witness.premises_satisfiable` |
+| `FixedSchedule.gateTemporal`, `FixedSchedule.gateWithTotality`, `FixedSchedule.gateFull` — the gate ⊨ the full `Orchestrator` contract | the four rows above (`Admissible` is `Sync`), with `StartsUnbounded` and finitely many validators for the runs' existence (§10.6) | `FixedSchedule.admissible_exists` (every initial state) |
 | `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` — two correct validators never disagree on a log position, and no correct log has a gap, in the composed system at the gate | the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the gate and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (safety claims: they hold in every reachable state) |
 | `Cadence.system_positional_block_safety`, `Cadence.system_run_positional_log_safety`, `Cadence.system_run_positional_block_safety` — two correct validators' block lists agree position by position; logs and block lists agree across two times of one run, as Definition 1 (`def:safety`) states it ([FixedSchedule.md](FixedSchedule.md) §2.7) | those of the row above; the block forms and the run forms add none | — (safety claims: they hold in every reachable state, and in every run) |
-| `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | `Composed.Witness.corollary4_premises_satisfiable` and its siblings (§0.5) |
+| `Composed.corollary4` (with `Composed.corollary4_finalization`, `…_bounded_termination`, `…_totality`, `…_termination`), `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | `Composed.Witness.corollary4_premises_satisfiable` and its siblings (§0.5) |
 | `Composed.block_censorship` — from `GST + Λ`, every slot with a correct proposer is a block in every correct log by `T_s + Λ` | those of `Composed.censorship` (§0); it adds none | `Composed.Witness.censorship_premises_satisfiable` |
 | `Cadence.Batching.batching` — a receiver holds a per-slot message carried alone or in a range no earlier than it is sent and within `Δ` of the later of that time and GST | `Batching.Encodes` §11.1, `Batching.Network.causal` §11.2, `Batching.Network.timely` §11.3 | `Cadence.Batching.premises_satisfiable` |
 | `Composed.decline_window`, `Composed.decline_votes_delivered` — in a composed run, a correct validator's decline of `s` is recorded at a time in `[D_s, max(GST, D_s)]`, and a receiver holds its decline vote by `max(GST, D_s) + Δ` | `SysSync` §0.3; for the votes also §11.1–§11.3 | not exercised by the composed witness, which has no decline (§11) |
@@ -1038,8 +1045,9 @@ uses that theorem.
 
 Every premise in §2–§6 is consumed by a step of its claim's proof, with
 the exceptions below. The check was a transitive analysis of the proof
-terms, run over every claim of §1 but the composed claims at the gate,
-which were checked by reading (below): a hypothesis counts as used when the
+terms, run over every claim of §1 but those of the fixed schedule (the
+gate's, the composed claims at the gate, the batching lemma, and Chorus's
+claims about declined slots), which were checked by reading (below): a hypothesis counts as used when the
 proof mentions it in a position that is not discarded, where passing it to
 a lemma that does not use it is not a use, and an argument of a case split
 is a use only if a branch uses it. Anything the analysis cannot see
@@ -1068,6 +1076,11 @@ The composed claims at the gate (§0.1) were checked by reading their
 proofs, not by the analysis, which has not been run on them: §0.2 and §0.3
 name, for every premise, the lemma that consumes it, and the slot's
 proposer above is the one premise used only through the instance it forms.
+The gate's own claims (§10.1) were checked the same way: §10.2 to §10.4
+name the lemma that consumes each premise, and say which claims do not
+take one (`StartsUnbounded` is a premise of none). So was the batching
+lemma: each of its three premises is used for one of its two bounds
+(§11).
 
 Two hypotheses the analysis found redundant are not premises
 ([History.md](History.md) records the analysis):
@@ -1128,32 +1141,14 @@ Chorus model); the reasons for the fairness classes are
 
 ## 9. The Conductor's timed claims
 
-*On this branch the gate (§10) is the orchestrator in place of the
-Conductor, the paper's (Algorithm 7 (`algorithm:conductor`)). The
-Conductor's timed claims, their premises and its contract instance are
-proven on `master`, where this section lists them;
-[FixedSchedule.md](FixedSchedule.md) §6 (X1) says what this branch
-removed.*
-
-### 9.1 The claims
-
-On `master` (§9); the gate's counterpart is §10.1.
-
-### 9.2 The instance, the schedule and the assumed ACS
-
-On `master` (§9); the gate's counterpart is §10.2.
-
-### 9.3 The run: `Conductor.Sync`
-
-On `master` (§9); the gate's counterpart is §10.3.
-
-### 9.4 The caller's conditions
-
-On `master` (§9); the gate's counterpart is §10.4.
-
-### 9.5 The contract instance: the final ledger
-
-On `master` (§9); the gate's counterpart is §10.6.
+*The paper's orchestrator is the Conductor (Algorithm 7
+(`algorithm:conductor`)); on this branch the gate (§10) takes its place.
+The Conductor's timed claims, their premises and its contract instance are
+proven on `master`, whose copy of this page lists them in this section;
+[FixedSchedule.md](FixedSchedule.md) §6, "What X1 removes", says what this
+branch removed. The gate's counterparts are its claims (§10.1), its
+configuration (§10.2), its run (§10.3), its caller's conditions (§10.4)
+and its contract instance (§10.6).*
 
 ## 10. The gate's timed claims
 
