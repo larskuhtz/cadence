@@ -425,7 +425,7 @@ into `fixed-schedule` in order.
 |---|---|---|
 | O1 | `fixed-schedule-o1` | in review, pull request #109 |
 | O2 | `fixed-schedule-o2` | in review, pull request #110 |
-| C1 | | not started |
+| C1 | `fixed-schedule-c1` | in review, pull request #111 |
 | C2 | | not started |
 | C3 | | not started |
 | C4 | | not started |
