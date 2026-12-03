@@ -2341,7 +2341,7 @@ invariant [committed_participating_or_declined]
 commit certificate, which the validator re-broadcast in the same step
 (`commit_assign_neg_fast`; the fallback and MVBA routes need
 participation). -/
-invariant [committed_neg_cert]
+invariant [committed_neg_fast_cert]
   ∀ (I : node) (J : node),
     ¬ is_byz I ∧ local_committed_neg I J → participating I ∨ msg_commitqc_neg I J
 
