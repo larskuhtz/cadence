@@ -25,8 +25,8 @@ and the stages of the work; its §6 is the list of what is open.
   [PaperAlignment.md](PaperAlignment.md) §1 against it and list it in §9,
   so the development keeps saying which paper it verifies. The commit
   becomes the target only when a session moves it.
-* **Check the practical Conductor against the verified one, once it
-  stabilises** — the supplement's practical Conductor (Supplement,
+* **On `master`: check the practical Conductor against the verified one,
+  once it stabilises** — the supplement's practical Conductor (Supplement,
   Algorithm 2 (`alg:conductor-practical`)) is outside the verified surface
   ([PaperAlignment.md](PaperAlignment.md) §5.8, §9). If its behaviour is
   one the verified Conductor's contract (`OrchestratorSafety`,
@@ -42,15 +42,16 @@ and the stages of the work; its §6 is the list of what is open.
   item 1). The rules are stated for pattern matching over names, index
   positions and polarity, with the semantic steps marked; a meta-program
   applying them would make the audit a machine check (the V line).
-* **A protocol instance of the ACS** — a reference ACS built from the
-  MVBA (the A line), so that the one assumed module
-  ([Architecture.md](Architecture.md) §4) has a message-passing
-  implementation beside its ideal model.
+* **On `master`: a protocol instance of the ACS** — a reference ACS built
+  from the MVBA (the A line), so that the one assumed module of the paper's
+  protocol has a message-passing implementation beside its ideal model. On
+  this branch the gate replaces the ACS
+  ([FixedSchedule.md](FixedSchedule.md) §6 X1).
 * **Chorus-specific instruments** — a model instance of `ThresholdIBE`, the
   one primitive class with no instance, and an in-build `sat trace` for
   Chorus: [ChorusDesign.md](ChorusDesign.md) §9, items 1 and 4.
-* **A Chorus run through the MVBA arm** (optional) — the Chorus and
-  composed witnesses finalize on the fast path, so the proposal and handoff
+* **A Chorus run through the MVBA arm** (optional) — the Chorus witness
+  finalizes on the fast path, so the proposal and handoff
   families and `ValidBridge`'s completeness hold there vacuously. A second
   run through `mvba_propose` and a decision handler would show the MVBA
   certificate bridge satisfiable at the composed instance

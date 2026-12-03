@@ -10,10 +10,9 @@ states the **timing model** under which the gate
 ([FixedSchedule.lean](../FixedSchedule.lean), the orchestrator of Cadence on
 a fixed schedule) is to satisfy the timed fields of the orchestrator
 contract, Module 2 (`mod:orchestrator_2`) — every premise a named `Prop` —
-and the **four targets** as `Prop`-valued definitions, apart from any proof.
-[Conductor/Schedule.lean](../Conductor/Schedule.lean) is the template, kept
-for its reason: the premises are fixed, type-checked and citable on their
-own, so none can become a hypothesis because a proof needs it.
+and the **four targets** as `Prop`-valued definitions, apart from any proof:
+the premises are fixed, type-checked and citable on their own, so none can
+become a hypothesis because a proof needs it.
 
 `grep -nE '^(def|structure|abbrev|noncomputable def) ' Cadence/FixedSchedule/Schedule.lean`
 prints the whole list. [Premises.md](../../docs/Premises.md) §10 is the
@@ -34,7 +33,7 @@ ledger: each premise, its role, the claim that uses it, and the witness.
 * **The run does not begin after slot 1 starts** (`GenesisBeforeStart`):
   the configured genesis time is at most slot 1's starting time.
 * **Time** is linearly ordered with an ordered addition
-  (`IsOrderedAddMonoid`), the time theory the Conductor's claims use.
+  (`IsOrderedAddMonoid`).
 * **The constants** `d`, `Δ` and `Λ` are parameters of the claims. The
   claims take `0 ≤ d`, `0 ≤ Δ + Λ` where the completion bound is compared
   with a starting time, and for Recovery the one parameter assumption
@@ -65,8 +64,9 @@ Two rely conditions, each over the contract's own observables:
 * **(R-tot)** `OrchestratorSafety.CallerTotality`
   ([Interfaces.lean](../Interfaces.lean)): for every slot whose openings are
   synchronized within `d`, the completions are synchronized within `d` too.
-* **(R-fin)** `OrchestratorSafety.CallerFinalization`, stated in this file:
-  for every slot `s` whose openings are synchronized within `d`, a correct
+* **(R-fin)** `OrchestratorSafety.CallerFinalization`
+  ([Interfaces.lean](../Interfaces.lean)): for every slot `s` whose openings
+  are synchronized within `d`, a correct
   validator that has opened `s` at clock `c` has completed it by
   `max(c, T_s + Λ)`, where `T_s = max(GST, start(s) + Δ)`. Within the
   fixed-schedule protocol this is the caller finalizing every slot by
@@ -74,11 +74,10 @@ Two rely conditions, each over the contract's own observables:
   ([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3), and completing a
   slot once it is opened and finalized (§2.5).
 
-The contract's (R-term), `CallerTermination`, is a premise of no claim
-here. It bounds a completion from the time by which every correct validator
-has opened the slot. The constant recovery time comes from the caller
-finalizing an overdue slot before it is opened, which (R-fin) says: a slot
-opened after `T_s + Λ` is completed at its opening.
+They are the antecedents of the contract's `OrchestratorTemporal.totality`
+and `.recovery`. The constant recovery time comes from the caller finalizing
+an overdue slot before it is opened, which (R-fin) says: a slot opened after
+`T_s + Λ` is completed at its opening.
 
 ## What this file does not do
 
@@ -92,52 +91,15 @@ are [Boundedness.lean](Boundedness.lean) and
 open Cadence
 open scoped Cadence.Timed
 
-/-! ## (R-fin), the caller's rely for completions
+/-! ## (R-fin) over a linear order
 
-Stated over an arbitrary instance of the orchestrator contract's fragment,
-beside (R-tot) and (R-term) of [Interfaces.lean](../Interfaces.lean), in
-their vocabulary: the contract's time is a bare total order, so "the later
-of two times" is written as the least time at or after both, as
-`TimedRun.byGstBound` writes it. -/
+(R-fin), `OrchestratorSafety.CallerFinalization`, is stated in
+[Interfaces.lean](../Interfaces.lean) in the contract's vocabulary: the
+contract's time is a bare total order, so "the later of two times" is
+written as the least time at or after both (`OrchestratorSafety.IsLater`),
+as `TimedRun.byGstBound` writes it. Over a linear order it is `max`. -/
 
 namespace OrchestratorSafety
-
-section
-variable {time : Type} [TotalOrder time]
-
-/-- `u` is the later of `a` and `b`: the least time at or after both. It is
-`max a b` where the time has one (`isLater_iff`). -/
-def IsLater (a b u : time) : Prop :=
-  TotalOrder.le a u ∧ TotalOrder.le b u ∧
-    ∀ u', TotalOrder.le a u' → TotalOrder.le b u' → TotalOrder.le u u'
-
-end
-
-section
-variable {validator slot state time : Type} {ord : TotalOrder slot} [tord : TotalOrder time]
-  [Add time] {byz : validator → Prop}
-
-/-- **(R-fin), the caller's finalization on the schedule, at tolerance `d`
-and constants `Δ` and `Λ`**: for every slot `s` whose openings are
-synchronized within `d`, a correct validator that has opened `s`, at index
-`n`, has completed `s` by `max(clk n, T_s + Λ)`, where
-`T_s = max(GST, start_time s + Δ)`.
-
-`start_time s + Δ` is the slot's deadline and `T_s` the time from which the
-network is synchronous for it. The caller finalizes the slot by `T_s + Λ`
-whether or not the validator has opened it, and passes the finalization on
-once the slot is opened; so the completion is at the later of the two.
-Within Cadence on a fixed schedule, `Λ = 2Δ + d_tot + ℓ`
-([FixedSchedule.md](../../docs/FixedSchedule.md) §3, §4.3); the orchestrator
-needs only that it is one constant for every slot. -/
-def CallerFinalization (S : @OrchestratorSafety validator slot state time ord tord byz)
-    (r : TimedRun state time S.init S.trans) (d Δ Λ : time) : Prop :=
-  ∀ s, S.OpeningsSyncWithin r s d →
-    ∀ n i, ¬ byz i → S.opened (r.at' n) i s →
-      ∃ T u, IsLater r.gst (S.start_time s + Δ) T ∧ IsLater (r.clk n) (T + Λ) u ∧
-        r.byTime u (fun st => S.completed st i s)
-
-end
 
 section
 variable {time : Type} [LinearOrder time]
@@ -181,8 +143,8 @@ namespace FixedSchedule
 /-- **Slots are numbers**, `ℕ` with its order: `s : ℕ` is the paper's slot
 `s + 1` (Appendix A.1 (`subsection:mcp-preliminaries`) numbers slots from
 1), so the model's least slot is the paper's slot 1 and "the slot `B`
-below" is `- B`. The order is `(· ≤ ·)`, as for the Conductor's numbered
-slots and for Veil's own `total_order_nat`. -/
+below" is `- B`. The order is `(· ≤ ·)`, as for Veil's own
+`total_order_nat`. -/
 @[implicit_reducible]
 def natSlotOrder : TotalOrder ℕ := Cadence.totalOrderOfLinearOrder ℕ
 
@@ -335,8 +297,10 @@ Four `Prop`-valued definitions, asserted nowhere. Each conclusion is read at
 the gate's fragment (`gateSafety th`) in the contract's vocabulary:
 Boundedness is `OrchestratorTemporal.boundedness` at `bound := B`, Totality
 is `OrchestratorWithTotality.totality` at `d`, and Recovery's conclusion is
-`OrchestratorTemporal.recovery`'s at `recovery_time := Λ`. Completion on the
-schedule has no field in the contract. -/
+`OrchestratorTemporal.recovery`'s at `recovery_time := Λ`
+([Temporal.lean](Temporal.lean) instantiates the three). Completion on the
+schedule is stronger than any field of the contract and stays a theorem of
+its own. -/
 
 section Claims
 

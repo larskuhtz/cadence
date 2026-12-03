@@ -700,8 +700,9 @@ The phase markers are punctual timers. For each landmark `L`:
 
 The clocks are synchronized throughout, so the clause holds before GST too,
 as the MVBA's (T-timer) does. Termination uses only (P2). Censorship
-resistance uses (P1): the phase is `pre_deadline` until `D`
-(`Chorus.phase_pre_of_lt`, in `Composed.censorship`). The untimed claim keeps the markers
+resistance (stage X2 of [FixedSchedule.md](../../docs/FixedSchedule.md) §6) uses
+(P1): the phase is `pre_deadline` until `D` (`Chorus.phase_pre_of_lt`). The
+untimed claim keeps the markers
 weakly fair; the two classifications are separate. -/
 def PhasePunctual (sch : Schedule view time) (r : TChorusRun thS thM time) : Prop :=
   ∀ L : Landmark,

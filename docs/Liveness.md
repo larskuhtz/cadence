@@ -321,7 +321,8 @@ premises as hypotheses of the statement: `Chorus.termination` and
 `Mvba.termination`, and the timed claims over timed runs
 ([Bounds.md](Bounds.md) for Chorus and the MVBA,
 [ConductorBounds.md](ConductorBounds.md) for the Conductor and the
-composed system). The state-level content they use is proven inside the
+composed system on `master`, [Premises.md](Premises.md) §10 for the gate).
+The state-level content they use is proven inside the
 models, by the sweep (§1).
 
 A designed Veil extension would state and discharge such properties inside
@@ -708,7 +709,8 @@ instance `Chorus.chorusTemporal`
 `Chorus.termination` as its Termination, over runs whose labelling meets
 the three run premises; the caller's two are the field's own antecedents.
 Within Cadence the glue meets the caller's conditions, and the composed
-claims discharge them ([Premises.md](Premises.md) §0.4).
+claims discharge them: on `master` at the Conductor, on this branch at the
+gate in stage X2 ([Premises.md](Premises.md) §0.4).
 
 ### 4.8 Empty termination: `Chorus.empty_termination`
 

@@ -12,7 +12,7 @@ that breaks the conventions an inlined SVG depends on fails the build:
   `<style>` and ids belong to the whole page, so an unprefixed name could
   restyle the page around it, or collide with another figure's marker;
 * every declaration it names must exist. An element that shows a Lean name
-  carries it in `data-decl="Composed.liveness"` (a constant, resolved in the
+  carries it in `data-decl="Chorus.termination"` (a constant, resolved in the
   guide's environment) or `data-decl-veil="Chorus vote"` (an item of a Veil
   model that is not a constant, found in the rendered sources the way
   `{model}` finds one; an enum value is `"Chorus Phase.pre_deadline"`, and

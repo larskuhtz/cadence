@@ -17,18 +17,13 @@ import Cadence.Chorus.Witness
 import Cadence.Chorus.EmptyWitness
 import Cadence.Chorus.FinalizationWitness
 
--- The orchestration / pipelining leg, and the composed system.
+-- The orchestration / pipelining leg — the gate on a fixed schedule, its
+-- full contract and the model showing its claims' premises jointly
+-- satisfiable — and the composed system.
+import Cadence.FixedSchedule.Temporal
+import Cadence.FixedSchedule.Witness
 import Cadence.Composition
 import Cadence.System
-import Cadence.AcsMedian
-import Cadence.Conductor.Boundedness
-import Cadence.Conductor.Induction
-import Cadence.Conductor.Recovery
-import Cadence.Conductor.Temporal
-import Cadence.Composed.Concurrency
-import Cadence.Composed.Liveness
-import Cadence.Composed.Censorship
-import Cadence.Composed.Witness
 
 -- The fallback receipt/propose leg: the shipped design, verified.
 import Cadence.FallbackReceipt.Totality
@@ -360,157 +355,100 @@ Each entry is the result, the file its statement lives in, and what it says.
   proven (`Chorus.termination`, `Chorus.timed_termination_atMvba`,
   `Chorus.totality`), and the run is checked to be an instance of each.
   [docs/Premises.md](docs/Premises.md) lists the premises one by one
-* **`Conductor.orchestratorSafety`** ([Composition.lean](Cadence/Composition.lean)) — Conductor
-  ⊨ `OrchestratorSafety` — the state-level fragment of the paper's
-  slot-scheduling module contract (open-prefix agreement, Monotonicity,
-  Integrity's at-most-once half, the observables' monotonicity and frames),
-  every field proven from the Conductor's own transition system; the object
-  the glue consumes as its `orch` constraint
-* **`Conductor.orchestrator_of_temporal`** ([Composition.lean](Cadence/Composition.lean)) —
+* **`FixedSchedule.orchestratorSafety`** ([FixedSchedule/Compose.lean](Cadence/FixedSchedule/Compose.lean)) —
+  the gate ⊨ `OrchestratorSafety` — the state-level fragment of the
+  slot-scheduling module contract (no slot skipped, `no_skip`, from which
+  open-prefix agreement follows as a theorem of the class,
+  `OrchestratorSafety.open_prefix_agreement`; Monotonicity; Integrity's
+  at-most-once half and its timing half; the observables' monotonicity and
+  frames), every field proven from the gate model's own transition system
+  ([FixedSchedule.lean](Cadence/FixedSchedule.lean)), for every
+  configuration; the object the glue consumes as its `orch` constraint
+* **`FixedSchedule.orchestrator_of_temporal`** ([FixedSchedule/Compose.lean](Cadence/FixedSchedule/Compose.lean)) —
   given an instance of `OrchestratorTemporal` **at the proven fragment** —
-  Totality, `B`-Boundedness, `R`-Recovery and the admissible-run model — the
-  Conductor is a full `Orchestrator`. Integrity's timing half is
-  first-order and is proven in the fragment
-* **`Conductor.conductorFull`** ([Conductor/Temporal.lean](Cadence/Conductor/Temporal.lean)) —
-  **Conductor ⊨ `Orchestrator`, the whole contract**, for an arbitrary ACS
-  meeting its contract (an assumed module, P17): the proven temporal level
-  **`Conductor.conductorTemporal`** joined with the fragment, which comes
-  back out by `rfl` (`Conductor.conductorFull_toSafety`). Every field of
-  `OrchestratorTemporal` is proven: Totality from `Conductor.totality`,
-  `(2W − p)`-Boundedness from `Conductor.boundedness`, `(2Wτ)`-Recovery
-  from `Conductor.recovery`, the clock from `ClockAgrees`. Its `Admissible`
-  is `Sync`, the claims' run premises, by name; `admissible_exists` is the
-  idle run, in which the caller completes nothing and only the clock and
-  window 1's openings move (`Conductor.idleRun_sync`).
-  **`Conductor.conductorWithTotality`** adds `d_tot`-Totality, `d_tot`
-  pinned by `rfl` (`Conductor.conductorWithTotality_d_tot`) and the paper's
-  `Δ` at `δ = 0`; `𝓑 = 2W − p`, `𝓡 = 2Wτ` and the caller's constants are
-  pinned likewise (`Conductor.conductorTemporal_bound`,
-  `Conductor.conductorTemporal_recovery_time`,
-  `Conductor.conductorTemporal_caller`). Hypotheses: the claims'
-  configuration premises (τ-spaced starting times, the window shifts,
-  unbounded starting times, every window with a successor, the ACS's `Δ`
-  and `ℓ`). **`Conductor.conductorFullNat`** discharges two of
-  them at `window := ℕ` over an Archimedean time with slot 1 starting at or
-  after `0` (`Conductor.windowsUnbounded_nat`,
-  `Conductor.startsUnbounded_of_startTimes`)
-* **`Conductor.boundedness`** ([Conductor/Boundedness.lean](Cadence/Conductor/Boundedness.lean)) —
-  **`(2W − p)`-Boundedness**, Lemma 14 (`lem:boundedness`): at every
-  reachable state, an opened, uncompleted slot of a correct validator has
-  fewer than `2W − p` opened slots above it — the contract's `boundedness`
-  field at the Conductor's fragment (`BoundednessClaim`), the paper's bound
-  exactly. Its one premise is the window widths (`WindowShifts`); a state
-  property of the Conductor alone
-* **`Conductor.totality`** ([Conductor/Induction.lean](Cadence/Conductor/Induction.lean)) —
-  **`d_tot`-Totality**, Lemma 15 (`lemma:conductor-totality`)
-  (`TotalityClaim`): once a correct validator opens slot `s` at `t`, every
-  correct validator opens it by `max(t, GST) + d_tot`, `d_tot = Δ` at
-  `δ = 0`. The premises: the timing model (`Sync`: the Conductor's rows,
-  punctual openings, one clock, and each started window's ACS admissible for
-  its contract), unbounded starting times, the ACS's `Δ` the system's, and
-  the caller's (R-tot); over an ordered time. The ACS is an assumed module
-  (P17). The proof is the window induction, Proposition 13
-  (`prop:window-synchronization`), **`Conductor.window_synchronized`**, with
-  its corollaries `Conductor.entry_sync`, `Conductor.prop_sync` and
-  `Conductor.comp_sync`, each at `max(t, GST) + Δ`. It is the
-  contract's `totality` in `Conductor.conductorWithTotality`
-* **`Conductor.recovery`** ([Conductor/Recovery.lean](Cadence/Conductor/Recovery.lean)) —
-  **`(2Wτ)`-Recovery**, Lemma 16 (`lemma:conductor-recovery`)
-  (`RecoveryClaim`): every slot whose starting time is at least
-  `GST + 2Wτ` is opened by every correct validator by its starting time.
-  The premises: Totality's, the τ-spaced starting times and the window
-  shifts, every window having a successor, the ACS's `ℓ` the system's, the
-  caller's (R-term), and the four
-  parameter assumptions, which are the schedule's fields. The proof is
-  Propositions 14–19 (`Conductor.open_to_complete`,
-  `Conductor.enters_every_window`, `Conductor.window_open_time`,
-  `Conductor.window_progression`, `Conductor.smooth_windows`,
-  `Conductor.first_post_gst_window_time`); **`Conductor.recovery_sharp`**
-  proves the same at `(W + p − 1)τ ≤ 2Wτ`. It is the contract's
-  `recovery` in `Conductor.conductorTemporal`, at the paper's `2Wτ`
-* **`Cadence.acs_median_bracket`** ([AcsMedian.lean](Cadence/AcsMedian.lean)) — for
-  every ACS meeting the contract and at most `f` Byzantine validators, the
-  median of a correct decider's set lies between two of its correct pairs
-* **`Cadence.lowerMedian_first_assumptions`** ([AcsMedian.lean](Cadence/AcsMedian.lean)) —
-  the paper's first-slot rule meets the model's assumptions on it: the
-  lower median of a decided set (Algorithm 7, line 48
-  (`line:median-compute`)) is a function of the set alone
-  (`[acs_first_local]`) and, under the fault bound, is bracketed by two
-  correct pairs (`[acs_first_bracket]`). The Conductor's theorems hold for
-  every first-slot rule meeting both, so for the paper's median; the
-  composed witness uses it
+  Totality, `B`-Boundedness, `Λ`-Recovery and the admissible-run model —
+  the gate is a full `Orchestrator`
+* **`FixedSchedule.gateFull`** ([FixedSchedule/Temporal.lean](Cadence/FixedSchedule/Temporal.lean)) —
+  **the gate ⊨ `Orchestrator`, the whole contract**
+  ([FixedSchedule.md](docs/FixedSchedule.md) §3), at numbered slots: the
+  proven temporal level **`FixedSchedule.gateTemporal`** joined with the
+  fragment, which comes back out by `rfl`
+  (`FixedSchedule.gateFull_toSafety`). Every field of
+  `OrchestratorTemporal` is proven: Totality from
+  `FixedSchedule.totality_eventual`, `B`-Boundedness from
+  `FixedSchedule.boundedness`, `Λ`-Recovery from `FixedSchedule.recovery`,
+  the clock from `ClockAgrees`. Its `Admissible` is `Sync`, the claims' run
+  premises (punctual openings and one clock), by name; `admissible_exists`
+  is the eager run, in which every correct validator opens each slot at its
+  starting time and completes it at once. **`FixedSchedule.gateWithTotality`**
+  adds `d`-Totality from `FixedSchedule.totality`. The constants are pinned
+  by `rfl`: `𝓑 = B` (`FixedSchedule.gateTemporal_bound`), `𝓡 = Λ`
+  (`FixedSchedule.gateTemporal_recovery_time`), the caller's `d`, `Δ` and
+  `Λ` (`FixedSchedule.gateTemporal_caller`) and `d_tot = d`
+  (`FixedSchedule.gateWithTotality_d_tot`). Hypotheses, each by its name:
+  numbered slots, finitely many validators, a linearly ordered time with an
+  ordered addition, the gate `B` slots wide (`GateWidth B`) with `1 ≤ B`,
+  `0 ≤ d`, starting times `τ ≥ 0` apart from `start₀` (`StartTimes start₀
+  τ`), the run not beginning after slot 1 starts (`GenesisBeforeStart`),
+  unbounded starting times (`StartsUnbounded`) and the parameter
+  assumption `Δ + Λ ≤ B • τ`. **`FixedSchedule.gateFullArch`** discharges
+  `StartsUnbounded` over an Archimedean time with `τ > 0` and slot 1
+  starting at or after `0` (`FixedSchedule.startsUnbounded_of_startTimes`)
+* **`FixedSchedule.boundedness`** ([FixedSchedule/Boundedness.lean](Cadence/FixedSchedule/Boundedness.lean)) —
+  **`B`-Boundedness** ([FixedSchedule.md](docs/FixedSchedule.md) §4.2,
+  `BoundednessClaim`): at every reachable state, an opened, uncompleted slot
+  of a correct validator has fewer than `B` opened slots above it, for a
+  gate `B` slots wide. A state property of the gate alone
+* **`FixedSchedule.totality`** ([FixedSchedule/Induction.lean](Cadence/FixedSchedule/Induction.lean)) —
+  **`d`-synchronized openings** ([FixedSchedule.md](docs/FixedSchedule.md)
+  §4.3, `TotalityClaim`): once a correct validator opens slot `s` at `t`,
+  every correct validator opens it by `max(t, GST) + d`. The premises: the
+  run premises (`Sync`), the gate's width with `1 ≤ B`, `0 ≤ d`, and the
+  caller's (R-tot) at `d`. The proof is an induction on the slot number
+  (`FixedSchedule.open_sync`). It is the contract's `totality` in
+  `FixedSchedule.gateWithTotality`
+* **`FixedSchedule.completion`** ([FixedSchedule/Induction.lean](Cadence/FixedSchedule/Induction.lean)) —
+  **every slot is opened and completed on the schedule**
+  ([FixedSchedule.md](docs/FixedSchedule.md) §4.4, `CompletionClaim`): every
+  correct validator has opened and completed every slot `s` by `T_s + Λ`,
+  `T_s = max(GST, start(s) + Δ)`. The premises: Totality's, monotone
+  starting times, the run not beginning after slot 1 starts, and the
+  caller's (R-fin) at `d`, `Δ`, `Λ`. Stronger than any field of the
+  contract, so a theorem of its own
+* **`FixedSchedule.recovery`** ([FixedSchedule/Induction.lean](Cadence/FixedSchedule/Induction.lean)) —
+  **`Λ`-Recovery** ([FixedSchedule.md](docs/FixedSchedule.md) §4.4,
+  `RecoveryClaim`): every slot whose starting time is at least `GST + Λ` is
+  opened by every correct validator by its starting time. The premises:
+  Completion's, with τ-spaced starting times and the parameter assumption
+  `Δ + Λ ≤ B • τ`. From the opening bound for every slot,
+  `max(start(s), GST + Λ)` (`FixedSchedule.opened_by`). It is the contract's
+  `recovery` in `FixedSchedule.gateTemporal`
+* **`FixedSchedule.Witness.premises_satisfiable`** ([FixedSchedule/Witness.lean](Cadence/FixedSchedule/Witness.lean)) —
+  **the gate's claims are not vacuous**: one model (four validators, one
+  Byzantine, slot `s` starting at `5s`, a gate two slots wide, `GST = 3`)
+  and one run, the eager run, meet every premise of the four claims above
+  at once, the caller's (R-tot) and (R-fin) included
+  (`FixedSchedule.Witness.recovery_applies` shows Recovery's antecedent
+  holds in it). [docs/Premises.md](docs/Premises.md) lists the premises
 * **`Cadence.positional_log_safety`** ([Composition.lean](Cadence/Composition.lean)) — MCP
   Safety in the paper's positional form — two correct validators never
   disagree on the log entry at a given position — for the glue over *any*
   orchestrator and slot consensus satisfying the two `…Safety` contracts
 * **`Cadence.system_positional_log_safety`** ([System.lean](Cadence/System.lean)) — the
-  same, **for the composed system**: the glue running the Conductor's and
+  same, **for the composed system**: the glue running the gate's and
   Chorus's own transition systems, Chorus running the `Mvba` model's as its
   MVBA (`Mvba.mvbaSafety` fills Chorus's class constraint; its full
-  contract is proven, `Mvba.mvbaFull` below). The one contract hypothesis
-  left is `ACSSafety`, the ACS primitive the Conductor runs once per window;
-  beyond it, what is assumed is the three modules' configurations and that
-  the Conductor and Chorus agree on who is Byzantine
-* **`Composed.corollary4`** ([Composed/Corollary4.lean](Cadence/Composed/Corollary4.lean)) —
-  **Corollary 4 (`cor:chorus-correctness-within-cadence`)**,
-  `Corollary4Claim`: in every composed run meeting its timing model
-  (`SysSync`: the glue's rows, the Conductor's timing model on its part,
-  Chorus's on every started slot's part), every slot's Chorus part meets
-  every condition Chorus's timed contract takes from its caller —
-  Δ-synchronized participation, Δ-synchronized declining (met because no
-  correct validator declines a slot within Cadence, the glue's
-  `[never_declined]`), C1 and C2. So
-  **`Composed.corollary4_bounded_termination`**,
-  **`Composed.corollary4_totality`** and **`Composed.corollary4_termination`**
-  hold of every slot with no caller premise left. The other direction of the
-  loop is discharged too: the Conductor's (R-tot) and (R-term) from Chorus
-  (`Composed.caller_totality`, `Composed.caller_termination`), and with them
-  Lemma 15 within Cadence (`Composed.openings_sync`)
-* **`Composed.boundedConcurrency`** ([Composed/Concurrency.lean](Cadence/Composed/Concurrency.lean)) —
-  **Lemma 5 (`lemma:cadence-bounded-concurrency`)** at `𝓑 = 2W − p`
-  (`BoundedConcurrencyClaim`): at every reachable state of the composed
-  system, no correct validator actively participates in `𝓑 + 1` slot
-  instances. One premise, the windows' shape
-* **`Composed.liveness`** ([Composed/Liveness.lean](Cadence/Composed/Liveness.lean)) —
-  **`𝓡`-Liveness of the composed system** (Definition 2 (`def:liveness`),
-  Lemma 2 (`lemma:cadence-liveness`)) at the paper's `𝓡 = 2Wτ`
-  (`LivenessClaim`): every slot starting at least `2Wτ` after GST ends up,
-  as a vector of its slot, in every correct validator's local log. Through
-  Recovery within Cadence (`Composed.recovery_in`, Lemma 16 with its caller
-  conditions discharged). **`Composed.liveness_sharp`** proves the same at
-  `(W + p − 1)τ` (P18). The premises are the composed run's timing model,
-  the Conductor's configuration premises and the ACS's constants
-  ([docs/Premises.md](docs/Premises.md) §0)
-* **`Composed.censorship`** ([Composed/Censorship.lean](Cadence/Composed/Censorship.lean)) —
-  **`𝓡`-Censorship resistance of the composed system** (Definition 3
-  (`def:censorship-resistance`)) at the paper's `𝓡 = 2Wτ`
-  (`CensorshipClaim`): for every slot starting at least `2Wτ` after GST and
-  every correct proposer of it, every correct validator appends a vector
-  for the slot that holds that proposer's proposal.
-  **`Composed.censorship_sharp`** proves the same at `(W + p − 1)τ`. Its
-  premises are Liveness's, (P-incl) on every started slot (a chunk
-  delivered by the deadline to a participating validator is recorded, F31)
-  and a well-encoded root for
-  the proposer; the glue's proposers are Chorus's by construction
-* **`Composed.Witness.corollary4_premises_satisfiable`,
-  `Composed.Witness.boundedConcurrency_premises_satisfiable`,
-  `Composed.Witness.liveness_premises_satisfiable`,
-  `Composed.Witness.censorship_premises_satisfiable`,
-  `Composed.Witness.conductor_premises_satisfiable`**
-  ([Composed/Witness.lean](Cadence/Composed/Witness.lean)) — **the composed
-  claims are not vacuous**: one model of the whole composed system (four
-  validators, one Byzantine and silent, `Δ = τ = 1`, `δ = 0`, `p = 4`,
-  `W = p + Φ_oc + ℓ_ACS = 36`, the ideal ACS) and one infinite run, in which
-  every slot takes the fast path one clock after it opens and every window
-  repeats the first, meet every premise of the four composed claims at
-  once: the timing model `SysSync` (the glue's rows, the Conductor's
-  timing model on its part with every window's ACS meeting its module,
-  Chorus's on every slot's part), (P-incl) on every slot, the
-  configuration premises and the ACS's constants. The
-  orchestrator's part of the same run meets every premise of the
-  Conductor's three timed claims, the caller's (R-tot) and (R-term)
-  included. Each proven claim is checked to apply to the model.
-  [docs/Premises.md](docs/Premises.md) §0 has the ledger
+  contract is proven, `Mvba.mvbaFull` below). No contract hypothesis is
+  left: what is assumed is the three modules' configurations and that the
+  gate and Chorus agree on who is Byzantine
+* **`Cadence.system_log_gapless`** ([System.lean](Cadence/System.lean)) —
+  **no gap in a correct log, for the composed system**, under the same
+  hypotheses: a correct validator whose log holds slot `s` holds every slot
+  below it (the glue's `safety [log_gapless]`). With the row above, MCP
+  Safety on a fixed schedule ([FixedSchedule.md](docs/FixedSchedule.md) §3):
+  two correct logs agree position by position, and neither skips a slot.
+  The composed system's timed claims on the fixed schedule are stage X2 of
+  [FixedSchedule.md](docs/FixedSchedule.md) §6
 * **`FallbackReceipt.invariants_of_reachable`**
   ([FallbackReceipt/Certify.lean](Cadence/FallbackReceipt/Certify.lean)) — every reachable state of the
   fallback receipt/propose layer satisfies its declared invariants
@@ -960,254 +898,140 @@ info: 'Chorus.totality_premises_satisfiable' depends on axioms: [propext, Classi
 #print axioms Chorus.totality_premises_satisfiable
 
 /--
-info: 'Conductor.orchestratorSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.orchestratorSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.orchestratorSafety
+#print axioms FixedSchedule.orchestratorSafety
 
 /--
-info: 'Conductor.orchestrator_of_temporal' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.orchestrator_of_temporal' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.orchestrator_of_temporal
+#print axioms FixedSchedule.orchestrator_of_temporal
 
 /--
-info: 'Conductor.boundedness' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.orchestrator_of_temporal_toSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.boundedness
+#print axioms FixedSchedule.orchestrator_of_temporal_toSafety
 
 /--
-info: 'Conductor.window_synchronized' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.boundedness' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.window_synchronized
+#print axioms FixedSchedule.boundedness
 
 /--
-info: 'Conductor.totality' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.open_sync' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.totality
+#print axioms FixedSchedule.open_sync
 
 /--
-info: 'Conductor.recovery' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.totality' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.recovery
+#print axioms FixedSchedule.totality
 
 /--
-info: 'Conductor.recovery_sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.totality_eventual' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.recovery_sharp
+#print axioms FixedSchedule.totality_eventual
 
 /--
-info: 'Conductor.idleRun_sync' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.completion' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.idleRun_sync
+#print axioms FixedSchedule.completion
 
 /--
-info: 'Conductor.admissible_exists' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.opened_by' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.admissible_exists
+#print axioms FixedSchedule.opened_by
 
 /--
-info: 'Conductor.conductorTemporal' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.recovery' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorTemporal
+#print axioms FixedSchedule.recovery
 
 /--
-info: 'Conductor.conductorWithTotality' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.admissible_exists' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorWithTotality
+#print axioms FixedSchedule.admissible_exists
+
+/-- info: 'FixedSchedule.startsUnbounded_of_startTimes' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms FixedSchedule.startsUnbounded_of_startTimes
 
 /--
-info: 'Conductor.conductorFull' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateTemporal' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorFull
+#print axioms FixedSchedule.gateTemporal
 
 /--
-info: 'Conductor.conductorFull_toSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateWithTotality' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorFull_toSafety
+#print axioms FixedSchedule.gateWithTotality
 
 /--
-info: 'Conductor.conductorTemporal_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateFull' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorTemporal_bound
+#print axioms FixedSchedule.gateFull
 
 /--
-info: 'Conductor.conductorTemporal_recovery_time' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateFull_toSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorTemporal_recovery_time
+#print axioms FixedSchedule.gateFull_toSafety
 
 /--
-info: 'Conductor.conductorTemporal_caller' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateTemporal_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorTemporal_caller
+#print axioms FixedSchedule.gateTemporal_bound
 
 /--
-info: 'Conductor.conductorWithTotality_d_tot' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateTemporal_recovery_time' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorWithTotality_d_tot
+#print axioms FixedSchedule.gateTemporal_recovery_time
 
 /--
-info: 'Conductor.conductorWithTotality_d_tot_paper' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateTemporal_caller' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorWithTotality_d_tot_paper
+#print axioms FixedSchedule.gateTemporal_caller
 
 /--
-info: 'Conductor.windowsUnbounded_nat' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateWithTotality_d_tot' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.windowsUnbounded_nat
+#print axioms FixedSchedule.gateWithTotality_d_tot
 
 /--
-info: 'Conductor.conductorFullNat' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.gateFullArch' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Conductor.conductorFullNat
-
-/-- info: 'Conductor.startsUnbounded_of_startTimes' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms Conductor.startsUnbounded_of_startTimes
+#print axioms FixedSchedule.gateFullArch
 
 /--
-info: 'Composed.caller_totality' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.Witness.premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Composed.caller_totality
+#print axioms FixedSchedule.Witness.premises_satisfiable
 
 /--
-info: 'Composed.caller_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'FixedSchedule.Witness.recovery_applies' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Composed.caller_termination
-
-/--
-info: 'Composed.openings_sync' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.openings_sync
-
-/--
-info: 'Composed.corollary4' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.corollary4
-
-/--
-info: 'Composed.corollary4_bounded_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.corollary4_bounded_termination
-
-/--
-info: 'Composed.corollary4_totality' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.corollary4_totality
-
-/--
-info: 'Composed.corollary4_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.corollary4_termination
-
-/--
-info: 'Composed.boundedConcurrency' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.boundedConcurrency
-
-/--
-info: 'Composed.recovery_in' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.recovery_in
-
-/--
-info: 'Composed.recovery_sharp_in' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.recovery_sharp_in
-
-/--
-info: 'Composed.liveness' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.liveness
-
-/--
-info: 'Composed.liveness_sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.liveness_sharp
-
-/--
-info: 'Composed.censorship' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.censorship
-
-/--
-info: 'Composed.censorship_sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.censorship_sharp
-
-/--
-info: 'Composed.Witness.corollary4_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.Witness.corollary4_premises_satisfiable
-
-/--
-info: 'Composed.Witness.boundedConcurrency_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.Witness.boundedConcurrency_premises_satisfiable
-
-/--
-info: 'Composed.Witness.liveness_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.Witness.liveness_premises_satisfiable
-
-/--
-info: 'Composed.Witness.censorship_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.Witness.censorship_premises_satisfiable
-
-/--
-info: 'Composed.Witness.conductor_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Composed.Witness.conductor_premises_satisfiable
-
-/--
-info: 'Cadence.acs_median_bracket' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cadence.acs_median_bracket
-
-/--
-info: 'Cadence.lowerMedian_first_assumptions' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cadence.lowerMedian_first_assumptions
+#print axioms FixedSchedule.Witness.recovery_applies
 
 /--
 info: 'Cadence.positional_log_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1220,6 +1044,12 @@ info: 'Cadence.system_positional_log_safety' depends on axioms: [propext, Classi
 -/
 #guard_msgs in
 #print axioms Cadence.system_positional_log_safety
+
+/--
+info: 'Cadence.system_log_gapless' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_log_gapless
 
 /--
 info: 'FallbackReceipt.invariants_of_reachable' depends on axioms: [propext, Classical.choice, Quot.sound]

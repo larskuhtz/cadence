@@ -3,10 +3,14 @@
 A formal verification of the [Cadence](https://www.category.xyz/cadence)
 BFT consensus protocol (arXiv:[2607.02275](https://arxiv.org/abs/2607.02275))
 in [Veil](https://github.com/larskuhtz/veil) on Lean 4: the per-slot
-consensus Chorus, the leader-based MVBA inside it, the window-based
-orchestrator Conductor, the extreme-pipelining layer that composes them, and
-the fallback receipt layer. The development corresponds to revision
-`48cac9a` of the paper repository ([§ The protocol paper](#the-protocol-paper)).
+consensus Chorus, the leader-based MVBA inside it, the orchestrator, the
+extreme-pipelining layer that composes them, and the fallback receipt layer.
+The development corresponds to revision `48cac9a` of the paper repository
+([§ The protocol paper](#the-protocol-paper)). This branch, `fixed-schedule`,
+changes the protocol: the gate, which opens slots on a fixed schedule,
+replaces the paper's window-based orchestrator, the Conductor, and its ACS
+([docs/FixedSchedule.md](docs/FixedSchedule.md)); `master` keeps the paper's
+protocol.
 
 Every theorem is checked by Lean's kernel from Lean's three standard
 axioms. SMT solver results are rebuilt as Lean proofs and checked by the
@@ -22,11 +26,10 @@ axiom pin.
 **To work on the models**, see [Working on the models](#working-on-the-models)
 and [CLAUDE.md](CLAUDE.md).
 
-![The modules and their contracts: the composed claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the Conductor, which meets Orchestrator and consumes the assumed ACS; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](docs/diagrams/modules-contracts.svg)
+![The modules and their contracts: the composed safety claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](docs/diagrams/modules-contracts.svg)
 
 Each arrow is a Lean instance filling a contract, a type class in
-[Interfaces.lean](Cadence/Interfaces.lean); the dashed box is the ACS, an
-assumed module ([the guide, chapter 1](https://larskuhtz.github.io/cadence/guide/approach/)).
+[Interfaces.lean](Cadence/Interfaces.lean) ([the guide, chapter 1](https://larskuhtz.github.io/cadence/guide/approach/)).
 
 This page is for building, developing and maintaining the development:
 
@@ -143,7 +146,7 @@ lake build Cadence.Chorus                    # the per-slot consensus MODEL (no 
 lake build Cadence.Chorus.Proofs.Vote        # one Chorus action's proof cells
 lake build Cadence.Chorus.Certify            # composition certificate + the #veil_status audit pin
 lake build Cadence.Mvba Cadence.Mvba.Certify # the MVBA model and its certificate
-lake build Cadence.Cadence Cadence.Conductor # the two small models, sweeps included
+lake build Cadence.Cadence Cadence.FixedSchedule # the two small models, sweeps included
 lake build Cadence.FallbackReceipt           # receipt model + its n=4 exhaustive model check
 lake build Cadence                           # the audit root: every axiom pin, re-derived
 ```
@@ -191,7 +194,7 @@ The per-action file layer keeps every `lean` process small: a module's proofs
 would otherwise all sit in one process's environment to be persisted. Those
 files are ordinary hand-owned Lean files, scaffolded once by
 `#gen_proof_files`. [Cadence/Cadence.lean](Cadence/Cadence.lean) and
-[Cadence/Conductor.lean](Cadence/Conductor.lean) are small enough to persist
+[Cadence/FixedSchedule.lean](Cadence/FixedSchedule.lean) are small enough to persist
 their proofs directly.
 
 ### What depends on what
@@ -200,36 +203,35 @@ The import graph runs opposite to the logical composition. A model that
 *consumes* a contract does not import the module that implements it — it
 imports only [Interfaces.lean](Cadence/Interfaces.lean). The instances are
 joined up afterwards, in [System.lean](Cadence/System.lean), the one file
-that imports all three legs; the composed system's timed claims build on it.
+that imports all three legs.
 
 ```mermaid
 flowchart TD
     IF["Interfaces.lean<br/>the module contracts"]
 
     IF --> GLUE["Cadence.lean<br/>the glue"]
-    IF --> COND["Conductor.lean"]
+    IF --> GATE["FixedSchedule.lean<br/>the gate"]
     IF --> CHOR["Chorus.lean"]
     IF --> CCOMP["Chorus/Compose.lean<br/>Chorus ⊨ SlotConsensusSafety"]
     IF --> MCOMP["Mvba/Compose.lean<br/>Mvba ⊨ MVBASafety"]
 
-    GLUE --> COMP["Composition.lean<br/>Conductor ⊨ OrchestratorSafety<br/>positional MCP Safety"]
-    COND --> COMP
+    GLUE --> COMP["Composition.lean<br/>positional MCP Safety"]
+    GATE --> GCOMP["FixedSchedule/Compose.lean<br/>the gate ⊨ OrchestratorSafety"]
 
     CHOR --> CPROOFS["Chorus/Proofs/"] --> CCERT["Chorus/Certify.lean"] --> CCOMP
 
     MVBA["Mvba.lean"] --> MPROOFS["Mvba/Proofs/"] --> MCERT["Mvba/Certify.lean"] --> MCOMP
 
     COMP --> SYS["System.lean<br/>the glue's MCP Safety<br/>at all three instances"]
+    GCOMP --> SYS
     CCOMP --> SYS
     MCOMP --> SYS
 
-    COMP --> CTEMP["Conductor/Temporal.lean<br/>the full Orchestrator"]
-    SYS --> COMPOSED["Composed/<br/>the composed system's timed claims"]
-    CTEMP --> COMPOSED
+    GCOMP --> GTEMP["FixedSchedule/Temporal.lean<br/>the full Orchestrator"]
 ```
 
 So editing [Cadence/Cadence.lean](Cadence/Cadence.lean) or
-[Cadence/Conductor.lean](Cadence/Conductor.lean) never re-runs the Chorus
+[Cadence/FixedSchedule.lean](Cadence/FixedSchedule.lean) never re-runs the Chorus
 family, and editing a contract re-runs everything. The receipt layer imports
 none of this and is verified on its own terms.
 
@@ -240,8 +242,8 @@ none of this and is verified on its own terms.
 ```
 Cadence.lean                       AUDIT ROOT: every end theorem, every axiom pin
 Cadence/
-  Interfaces.lean                  the module contracts — SlotConsensus / Orchestrator / ACS /
-                                    MVBA as two-level type classes over explicit state
+  Interfaces.lean                  the module contracts — SlotConsensus / Orchestrator / MVBA
+                                    as two-level type classes over explicit state
   Chorus.lean                      per-slot consensus MODEL — no sweep; consumes the MVBA as
                                     a class constraint; persists the VC registry
   Chorus/Proofs/                    one proof file per action (#prove_action); the manual
@@ -283,25 +285,23 @@ Cadence/
   Mvba/Temporal.lean               Mvba ⊨ MVBA in full
   Mvba/Witness.lean                one model meeting every premise of both termination
                                     claims (non-vacuity)
-  Conductor.lean                   window-based orchestrator MODEL (+ sweep, traces, theorems)
-  Conductor/Schedule.lean          its timing model and its three timed claims, stated
-  Conductor/Induction.lean, Conductor/Boundedness.lean, Conductor/Recovery.lean
-                                   Totality, (2W − p)-Boundedness, (2Wτ)-Recovery
-  Conductor/Temporal.lean          Conductor ⊨ Orchestrator in full, for any ACS meeting
-                                    its contract
-  Conductor/IdealAcs.lean          the ACS contract's ideal model, a consistency witness
+  FixedSchedule.lean               the gate, the orchestrator on a fixed schedule: MODEL
+                                    (+ sweep, traces, theorems)
+  FixedSchedule/Compose.lean       the gate ⊨ OrchestratorSafety, and the join toward the
+                                    full Orchestrator
+  FixedSchedule/Schedule.lean      its timing model and its four timed claims, stated
+  FixedSchedule/Actions.lean, FixedSchedule/Boundedness.lean, FixedSchedule/Induction.lean
+                                   B-Boundedness, synchronized openings, completion on the
+                                    schedule, Λ-Recovery
+  FixedSchedule/EagerRun.lean      a run meeting every premise, from every initial state
+  FixedSchedule/Temporal.lean      the gate ⊨ Orchestrator in full
+  FixedSchedule/Witness.lean       one model meeting every premise of the gate's claims
+                                    (non-vacuity)
   Cadence.lean                     extreme-pipelining MODEL, the glue (+ sweep, traces,
                                     theorems)
-  Composition.lean                 the glue's and the Conductor's reachability inductions,
-                                    Conductor ⊨ OrchestratorSafety, positional MCP Safety
-  System.lean                      MCP Safety for the composed system: the glue at the
-                                    Conductor, Chorus and Mvba instances
-  Composed/                        the composed system's timed run, its premises and its
-                                    claims: Corollary 4, Lemma 5, Liveness, censorship
-                                    resistance
-  Composed/Witness.lean, Composed/Witness/
-                                   one model meeting every premise of the composed claims
-                                    (non-vacuity)
+  Composition.lean                 the glue's reachability induction, positional MCP Safety
+  System.lean                      MCP Safety and gapless logs for the composed system: the
+                                    glue at the gate, Chorus and Mvba instances
   FallbackReceipt.lean             fallback receipt/propose MODEL (+ the n=4 exhaustive
                                     model check)
   FallbackReceipt/Proofs/, FallbackReceipt/Certify.lean
@@ -310,8 +310,6 @@ Cadence/
   Primitives.lean                  cryptographic primitive classes (ThresholdIBE, …)
   QuorumCounting.lean              the quorum counting facts beyond intersection
   ByzQuorum.lean                   Byzantine-quorum instances, non-vacuity witnesses
-  Windows.lean                     slot/window theory and the ACS median lemma
-  AcsMedian.lean                   the ACS median bracket, from the contract
   ViewOrder.lean                   what a view counter needs beyond a total order
   Fairness.lean, Timed.lean        runs, enabledness and fairness; timed runs and bounded
                                     fairness after GST

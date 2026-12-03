@@ -17,7 +17,7 @@ file := "components"
 _One section per model: what it covers, what it abstracts, its results, and where its details are._
 
 The development follows the paper's decomposition: five models, one per
-algorithm of the paper it verifies, and a composition layer that joins them
+algorithm it verifies, and a composition layer that joins them
 into the system the composed claims are about. This chapter is the
 reference for each part. A section says what the paper specifies, what the
 model covers and what it leaves out, the end results as the development
@@ -44,11 +44,11 @@ shows how the parts fit together.
   * {cite}`mod:mvba`
   * —
 *
-  * The Conductor
-  * {cite}`algorithm:conductor`
-  * [Conductor.lean](../../../../Cadence/Conductor.lean)
+  * The gate
+  * [FixedSchedule.md](../../../FixedSchedule.md) §2.1
+  * [FixedSchedule.lean](../../../../Cadence/FixedSchedule.lean)
   * {cite}`mod:orchestrator_2`
-  * the ACS's contract, {cite}`mod:acs`
+  * —
 *
   * The glue
   * {cite}`algorithm:cadence`
@@ -64,7 +64,7 @@ shows how the parts fit together.
 *
   * The composition
   * {cite}`subsection:correctness_cadence`
-  * [System.lean](../../../../Cadence/System.lean), [Composed](../../../../Cadence/Composed/Schedule.lean)
+  * [System.lean](../../../../Cadence/System.lean)
   * the composed claims
   * the instances above
 :::
@@ -159,50 +159,15 @@ check they rest on is needed.
 the supplement's lemmas to the invariants), [Bounds.md](../../../Bounds.md)
 §6.2 (the bound on termination).
 
-# The Conductor
+# The gate
 
-*The paper.* The Conductor is the orchestrator, {cite}`algorithm:conductor`,
-in the ACS-based formal version of {cite}`section:conductor-formal`, which is
-the one the paper proves. Slots are scheduled in windows of `W` slots; a
-validator that has completed the earlier slots proposes a first slot for the
-next window to that window's ACS instance, and the median of the decided
-proposals becomes the window's first slot. {cite}`mod:orchestrator_2` is its
-specification.
-
-*The model.* Windows, the readiness check, the ACS proposals and the first
-slot each validator computes from its own decided set, with the slot
-openings at their starting times. It abstracts:
-
-* the ACS, which enters as its contract, one abstract instance per window;
-  the ACS is an assumed module ({chapter Contracts}[chapter 5]);
-* time, as an abstract clock that only makes "not before the starting time"
-  expressible; the timing lives in the timed claims, over runs;
-* punctual opening: the model lets an enabled opening wait, which only adds
-  behaviours, and requires openings in slot order where the paper's argument
-  uses punctuality;
-* counting, replaced by intervals of slots;
-* the median, as a first-slot function with two model assumptions: it
-  depends on the decided set alone, and two correct validators' pairs
-  bracket it. The lower median meets both
-  ({decl}`Cadence.lowerMedian_first_assumptions`).
-
-Byzantine validators act on the Conductor only through their ACS
-proposals.
-
-*The end result.* The Conductor meets the whole of
-{cite}`mod:orchestrator_2`, for every ACS that meets its contract:
-
-{claim Conductor.conductorFull}
-
-The fragment is {decl}`Conductor.orchestratorSafety`; the timed fields are
-{decl}`Conductor.totality` ({cite}`lemma:conductor-totality`),
-{decl}`Conductor.boundedness` ({cite}`lem:boundedness`) and
-{decl}`Conductor.recovery` ({cite}`lemma:conductor-recovery`).
-
-*Further detail:* [ConductorDesign.md](../../../ConductorDesign.md) (the
-module decomposition and the modelling choices),
-[ConductorBounds.md](../../../ConductorBounds.md) (the timed claims and their
-proofs).
+On this branch the gate of a fixed schedule is the orchestrator, in place of
+the paper's Conductor ([FixedSchedule.md](../../../FixedSchedule.md) §2.1):
+a validator opens a slot at its starting time, or later, once it has opened
+every smaller slot and completed every slot up to `B` below it. It meets the
+whole of {cite}`mod:orchestrator_2`, {decl}`FixedSchedule.gateFull`; its
+timed claims and their premises are
+[Premises.md](../../../Premises.md#10-the-gates-timed-claims) §10.
 
 # The glue
 
@@ -229,7 +194,7 @@ slot consensus that meet the two contracts:
 {claim Cadence.positional_log_safety}
 
 It rests on two slot-indexed properties of the model, `log_agreement` and
-`skip_agreement`, which are {cite}`lemma:cadence-safety`'s two cases.
+`log_gapless`, which are {cite}`lemma:cadence-safety`'s two cases.
 
 *Further detail:* the [model's header](../../../../Cadence/Cadence.lean),
 [CompositionContracts.md](../../../CompositionContracts.md) (how a model
@@ -274,34 +239,18 @@ claims through {cite}`cor:chorus-correctness-within-cadence`, which says that
 within Cadence every slot's Chorus instance gets what it needs from its
 caller.
 
-*The model.* Two files join the parts. [System.lean](../../../../Cadence/System.lean)
-instantiates the glue's theorem at the Conductor's and Chorus's own transition
-systems, with the MVBA model inside Chorus. The files under
-[Composed](../../../../Cadence/Composed/Schedule.lean) run the glue, the
-Conductor and Chorus on one clock and prove every condition each module
-takes from its caller as a theorem about the composed run. The ACS stays an
-assumed module throughout.
+*The model.* [System.lean](../../../../Cadence/System.lean) instantiates
+the glue's theorem at the gate's and Chorus's own transition systems, with
+the MVBA model inside Chorus.
 
-*The end results* are the composed claims, which
-{chapter Claims}[chapter 2] shows in full, each with its premises:
+*The end results.* MCP Safety for the composed system, with no timing
+premise, {decl}`Cadence.system_positional_log_safety`, and no gap in a
+correct log, {decl}`Cadence.system_log_gapless`;
+{chapter Claims}[chapter 2] shows both in full. The composed timed claims
+on the fixed schedule are established in the stages after X1
+([FixedSchedule.md](../../../FixedSchedule.md) §6).
 
-* MCP Safety for the composed system, with no timing premise,
-  {decl}`Cadence.system_positional_log_safety`;
-* Corollary 4, {decl}`Composed.corollary4`, from which the timed claims
-  follow;
-* bounded concurrency, {decl}`Composed.boundedConcurrency`
-  ({cite}`lemma:cadence-bounded-concurrency`);
-* liveness and censorship resistance, {decl}`Composed.liveness`
-  ({cite}`lemma:cadence-liveness`) and {decl}`Composed.censorship`
-  ({cite}`def:censorship-resistance`), each also at the sharper recovery
-  time ({decl}`Composed.liveness_sharp`, {decl}`Composed.censorship_sharp`).
-
-The witness model, {decl}`Composed.Witness.liveness_premises_satisfiable`
-and its siblings, meets all the premises at once.
-
-*Further detail:* [Premises.md](../../../Premises.md) §0 (the premises of
-the composed claims), [CompositionContracts.md](../../../CompositionContracts.md)
-§6–§7 (the composed system, and the seams that remain),
-[ConductorBounds.md](../../../ConductorBounds.md) §4 and §6 (the composition
-of the timed claims, and the timing model). [Cadence.lean](../../../../Cadence.lean) lists every end result of
+*Further detail:* [CompositionContracts.md](../../../CompositionContracts.md)
+§6–§7 (the composed system, and the seams that remain).
+[Cadence.lean](../../../../Cadence.lean) lists every end result of
 the development with its axiom pin.

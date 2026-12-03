@@ -40,22 +40,16 @@ def endResults : IO (List Name) := do
 full contract instance with Chorus's termination. Each must also be pinned in
 [Cadence.lean](../Cadence.lean), or the page is not built. -/
 def headlineResults : List Name :=
-  [``Cadence.system_positional_log_safety,
-   ``Composed.corollary4, ``Composed.corollary4_bounded_termination,
-   ``Composed.corollary4_totality,
-   ``Composed.boundedConcurrency,
-   ``Composed.liveness, ``Composed.liveness_sharp,
-   ``Composed.censorship, ``Composed.censorship_sharp,
+  [``Cadence.system_positional_log_safety, ``Cadence.system_log_gapless,
    ``Chorus.slotConsensusFull, ``Chorus.termination,
-   ``Conductor.conductorFull, ``Mvba.mvbaFull]
+   ``FixedSchedule.gateFull, ``Mvba.mvbaFull]
 
 /-- Contract classes to report on: the state-level fragment and the temporal
 level of each paper module. -/
 def contractClasses : List Name :=
   [``SlotConsensusSafety, ``SlotConsensusTemporal,
    ``OrchestratorSafety, ``OrchestratorTemporal,
-   ``MVBASafety, ``MVBATemporal,
-   ``ACSSafety, ``ACSTemporal]
+   ``MVBASafety, ``MVBATemporal]
 
 def esc (s : String) : String :=
   s.replace "&" "&amp;" |>.replace "<" "&lt;" |>.replace ">" "&gt;"
@@ -64,15 +58,13 @@ def esc (s : String) : String :=
 def isOwnModule (m : Name) : Bool := m == `Cadence || (`Cadence).isPrefixOf m
 
 /-- The modules whose contract instances are **consistency witnesses**, not
-implementations: the ideal ACS, a model of the class with global knowledge
-and no adversary, and the concrete models that show each claim's premises
-hold together. An instance there shows a contract can be met; it does not
+implementations: the concrete models that show each claim's premises hold
+together. An instance there shows a contract can be met; it does not
 discharge it. Matched by prefix, so a witness module's submodules count too.
 The guide's [Audit.lean](../docs/guide/CadenceGuide/Audit.lean) keeps the
 same list. -/
 def witnessModules : List Name :=
-  [`Cadence.Conductor.IdealAcs, `Cadence.Composed.Witness,
-   `Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness,
+  [`Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness,
    `Cadence.Chorus.FinalizationWitness, `Cadence.Mvba.Witness]
 
 def isWitnessModule (m : Name) : Bool := witnessModules.any (·.isPrefixOf m)
@@ -171,13 +163,12 @@ conclusion:
 * **Parent projections.** `extends` generates `X.toXSafety`, whose type has
   `XSafety` at the head for *every* `X`. It witnesses nothing, so projections
   are dropped (`getProjectionFnInfo?`).
-* **Conditional joins.** `Conductor.orchestratorSafety` produces
-  `OrchestratorSafety`, but only when handed an `ACSSafety`. Recorded
+* **Conditional joins.** `Chorus.slotConsensusSafety` produces
+  `SlotConsensusSafety`, but only when handed an `MVBASafety`. Recorded
   separately rather than counted as a proof.
-* **Consistency witnesses.** The ideal ACS produces `ACSSafety` and
-  `ACSTemporal` with no requirement, and the composed witness instantiates
-  the Conductor at it. Both are models that show the premises can be met
-  (`witnessModules`), so they are reported apart and prove no contract.
+* **Consistency witnesses.** A concrete model that shows a claim's premises
+  can be met may build a contract instance with no requirement
+  (`witnessModules`); it is reported apart and proves no contract.
 
 Two kinds of declaration have a contract at the head without building an
 instance of their own, and are left out (`ownInstances`):
@@ -188,8 +179,8 @@ instance of their own, and are left out (`ownInstances`):
 * a *derived* instance, whose definition uses another provider of the same
   class: a real one, or, for a witness, any (`Cadence.chorusInstance` is
   `Chorus.slotConsensusSafety` at one configuration, and
-  `Composed.Witness.OSI` is `Composed.OS`, itself
-  `Conductor.orchestratorSafety`, at the ideal ACS).
+  `FixedSchedule.gateSafety` is `FixedSchedule.orchestratorSafety` at
+  numbered slots).
 
 Neither rule hides the last real provider of a class. A transport needs an
 instance from elsewhere, so it never is the only source of one. A real
@@ -344,9 +335,8 @@ run_cmd liftTermElabM do
     Because every field of a temporal class is stated over the proven
     fragment's own transitions, that is the complete statement of what is owed;
     there is no second place where these obligations are written down.
-    A <strong>consistency witness</strong> is a model that meets the contract —
-    the ideal ACS, or one of the concrete models that show a claim's premises
-    hold together. It shows the contract can be met, and proves nothing about a
+    A <strong>consistency witness</strong> is a model that meets the contract:
+    one of the concrete models that show a claim's premises hold together. It shows the contract can be met, and proves nothing about a
     protocol, so it never makes a contract proven.</p>" o
   o := p "<table><tr><th>Contract</th><th>Unconditional instance</th>\
     <th>Conditional join</th><th>Consistency witness</th><th>Status</th></tr>" o
@@ -379,11 +369,6 @@ run_cmd liftTermElabM do
       o := p s!"<tr><td>{declLink env anchors cls}</td><td>{fmt direct false}</td>\
         <td>{fmt joins true}</td><td>{fmt witnesses false}</td><td>{status}</td></tr>" o
   o := p "</table>" o
-  o := p "<p>The ACS is an assumed module: the paper leaves its protocol open, so
-    <code>ACSSafety</code> and <code>ACSTemporal</code> have no protocol
-    instance, and every contract proven from them is proven relative to them.
-    The ideal ACS (<code>Cadence.IdealAcs</code>) is their consistency witness:
-    it shows the two classes can be met together.</p>" o
   o := p "<p><code>MVBATemporal</code>'s instance, <code>Mvba.mvbaTemporal</code>, is
     proven from named hypotheses that are classes and a schedule, not
     contracts: finitely many validators, an honest supermajority, the view
@@ -408,10 +393,9 @@ run_cmd liftTermElabM do
       name. Veil does not enforce this, and a violation would not fail the
       build; every action is checked against the rules by hand
       (<code>docs/Locality.md</code>).</li>
-    <li><strong>The two bridges</strong>, the MVBA certificate bridge and the
-      ACS median bridge, each interpreting a contract's parameter in the
-      consumer's own vocabulary (<code>docs/CompositionContracts.md</code>
-      §7).</li>
+    <li><strong>The MVBA certificate bridge</strong>, which interprets a
+      contract's parameter in the consumer's own vocabulary
+      (<code>docs/CompositionContracts.md</code> §7).</li>
     <li><strong>The tooling</strong>: Lean's kernel, Veil's verification-condition
       generation, and the model checker where it is used. The solver's
       <code>sat</code> verdicts are taken as given too, and only in the

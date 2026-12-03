@@ -34,13 +34,14 @@ contract, so its proofs hold for any implementation of it; a model that
 implements a module proves its contract.
 
 Plain Lean then joins the pieces
-into statements about the whole system, the timed ones included, which are
-proven over runs of the composed system.
+into statements about the whole system.
 
 # Modules and contracts
 
-The paper names four modules, and the development has one model for each
-module it implements, plus the glue that composes them. The diagram shows
+The paper names four modules. On this branch the gate of a fixed schedule
+takes the place of the Conductor and of the ACS it runs
+([FixedSchedule.md](../../../FixedSchedule.md)), and the development has one
+model for each module it implements, plus the glue that composes them. The diagram shows
 how they fit:
 
 {figure "docs/diagrams/modules-contracts.svg" (caption := "The modules, the contracts between them, and the composed claims.")}
@@ -50,8 +51,7 @@ it, and each arrow labelled _fills_ is a Lean instance: the proof that one
 model meets a contract, plugged into the model above that consumes it. The
 glue consumes two contracts, the orchestrator's and the slot consensus's,
 and the composed claims at the top are proven about the glue running the
-Conductor and Chorus. The ACS, drawn dashed, is the one module the
-development assumes.
+gate and Chorus.
 
 :::table +header
 *
@@ -67,18 +67,13 @@ development assumes.
 *
   * {cite}`mod:orchestrator_2`, slot scheduling
   * {decl}`OrchestratorSafety`, {decl}`Orchestrator`
-  * the Conductor, {cite}`algorithm:conductor`, [Conductor.lean](../../../../Cadence/Conductor.lean)
-  * {decl}`Conductor.orchestratorSafety`, {decl}`Conductor.conductorFull`
+  * the gate of the fixed schedule, [FixedSchedule.lean](../../../../Cadence/FixedSchedule.lean)
+  * {decl}`FixedSchedule.orchestratorSafety`, {decl}`FixedSchedule.gateFull`
 *
   * {cite}`mod:mvba`, multi-valued Byzantine agreement
   * {decl}`MVBASafety`, {decl}`MVBA`
   * the supplement's leader-based MVBA, [Mvba.lean](../../../../Cadence/Mvba.lean)
   * {decl}`Mvba.mvbaSafety`, {decl}`Mvba.mvbaFull`
-*
-  * {cite}`mod:acs`, agreement on a core set
-  * {decl}`ACSSafety`, {decl}`ACS`
-  * none: an assumed module
-  * consistency witness only: {decl}`Cadence.IdealAcs.acsSafety`, {decl}`Cadence.IdealAcs.acsTemporal`
 :::
 
 Two models implement no contract. The _glue_,
@@ -90,9 +85,6 @@ one step of Chorus's fallback path, {cite}`alg:fallback`: how a validator
 turns the receipts it has received into a valid proposal. It is verified on
 its own terms, at a finer grain than the Chorus model.
 
-The ACS's instance is an idealized one: a model with global knowledge and
-no adversary. It shows that {cite}`mod:acs` can be met, so the claims that
-assume it are not vacuous; it is not a protocol a validator could run.
 {chapter Contracts}[Chapter 5] reviews every contract field by field, and
 says what checking that a real protocol meets them involves.
 
@@ -108,19 +100,19 @@ abstract type, and assumes only that this state behaves as
 {decl}`SlotConsensusSafety` says. Every property of the contract becomes a
 hypothesis of every proof about the glue, and the glue changes that state
 only through the operations the contract declares: its inputs (participate,
-propose and abandon; the glue never gives the fourth, decline) and an
+propose, decline and abandon) and an
 internal step. So the glue cannot depend on how
 Chorus works inside, and no guard or invariant of the glue restates a
 property of the contract. Chorus consumes the MVBA's contract in the same
-way, and the Conductor the ACS's.
+way.
 
 *Each contract has two levels.* The models' proofs are discharged by an SMT
 solver, which works with first-order facts: properties of one state, or of
 one step. So each contract is split. The _safety fragment_
-({decl}`SlotConsensusSafety`, {decl}`OrchestratorSafety`, {decl}`MVBASafety`,
-{decl}`ACSSafety`) holds the first-order properties, and is what the models
+({decl}`SlotConsensusSafety`, {decl}`OrchestratorSafety`, {decl}`MVBASafety`)
+holds the first-order properties, and is what the models
 consume. The _temporal level_ ({decl}`SlotConsensusTemporal`,
-{decl}`OrchestratorTemporal`, {decl}`MVBATemporal`, {decl}`ACSTemporal`)
+{decl}`OrchestratorTemporal`, {decl}`MVBATemporal`)
 holds the properties over runs, termination and the timing bounds, stated
 over the fragment's own states and steps. The full contract, such as
 {decl}`SlotConsensus`, contains both levels.
@@ -130,25 +122,22 @@ fragment from its own transition system ({decl}`Chorus.slotConsensusSafety`
 for Chorus) and its temporal level from named premises about its runs
 ({decl}`Chorus.chorusTemporal`), and the two are joined into the full
 contract ({decl}`Chorus.slotConsensusFull`). The composed system is the
-glue with its two contracts filled by the Conductor's and Chorus's
+glue with its two contracts filled by the gate's and Chorus's
 instances, and Chorus's own MVBA contract filled by {decl}`Mvba.mvbaSafety`.
 
 *The composed claims* are proven about that system. MCP Safety is the
 glue's safety theorem with the instances plugged in:
-{decl}`Cadence.system_positional_log_safety` holds for every ACS meeting
-its contract. The timed claims run the glue, the Conductor and Chorus on
-one clock. A module's guarantees hold only if its caller behaves in certain
-ways, and inside the composed system each of these caller conditions is
-proven: Chorus's from the glue and the Conductor ({decl}`Composed.corollary4`),
-and the Conductor's from Chorus ({decl}`Composed.caller_totality`,
-{decl}`Composed.caller_termination`).
+{decl}`Cadence.system_positional_log_safety`, with
+{decl}`Cadence.system_log_gapless` for logs without gaps; neither has a
+contract hypothesis left. The composed timed claims on the fixed schedule
+are established in the stages after X1
+([FixedSchedule.md](../../../FixedSchedule.md) §6).
 
 Where a consumer has to interpret a contract's parameter in its own
 vocabulary, the development writes the interpretation down as a _bridge_
-and justifies it separately. There are two: Chorus's check of a decided
-MVBA value's certificates against its own network, and the Conductor's
-bracket on the first slot of a window, which stands in for the ACS's
-median. {chapter Contracts}[Chapter 5] reads both.
+and justifies it separately. There is one: Chorus's check of a decided
+MVBA value's certificates against its own network.
+{chapter Contracts}[Chapter 5] reads it.
 
 # Where the paper fits
 
@@ -200,8 +189,9 @@ evidence. In each, the final check is Lean's kernel.
   * Plain Lean over the runs of a model, with a clock: liveness and the
     timing bounds. Each premise is a named hypothesis, and one model and run
     meeting all of a claim's premises at once shows they are consistent.
-    Used for {decl}`Chorus.termination` and {decl}`Composed.liveness`, with
-    the witness {decl}`Composed.Witness.liveness_premises_satisfiable`.
+    Used for {decl}`Chorus.termination` and the gate's
+    {decl}`FixedSchedule.recovery`; the gate's witness is
+    {decl}`FixedSchedule.Witness.premises_satisfiable`.
 *
   * The model checker
   * Exhaustive search of a small instance, used where a found
@@ -214,7 +204,7 @@ evidence. In each, the final check is Lean's kernel.
 Each establishes that a statement holds. Whether it is the right statement,
 and whether its premises are plausible, is what a reader checks, and the
 next chapters show how:
-{chapter Claims}[chapter 2] lists each claim's premises in plain words,
+{chapter Claims}[chapter 2] lists each claim with where its premises are stated,
 {chapter ReadingModel}[chapter 3] and {chapter ModelIdioms}[chapter 4]
 teach how to read a model and what it asks you to accept, and
 {chapter Contracts}[chapter 5] reviews the contracts.

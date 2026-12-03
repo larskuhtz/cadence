@@ -139,8 +139,7 @@ classes carry the timing and liveness obligations. -/
 def contractClasses : List Name :=
   [`SlotConsensusSafety, `SlotConsensusTemporal,
    `OrchestratorSafety, `OrchestratorTemporal,
-   `MVBASafety, `MVBATemporal,
-   `ACSSafety, `ACSTemporal]
+   `MVBASafety, `MVBATemporal]
 
 /-- Classes stating an assumption about the environment rather than a
 protocol property: the cryptographic primitives. -/
@@ -151,23 +150,22 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def isOwnModule (m : Name) : Bool := m == `Cadence || (`Cadence).isPrefixOf m
 
 /-- The modules whose contract instances are consistency witnesses, not
-implementations: the ideal ACS, and the concrete models that show each
-claim's premises hold together. An instance there shows a contract can be met
+implementations: the concrete models that show each claim's premises hold
+together. An instance there shows a contract can be met
 and discharges nothing. Matched by prefix. The trust boundary page,
 [TrustSurface.lean](../../../scripts/TrustSurface.lean), keeps the same
 list. -/
 def witnessModules : List Name :=
-  [`Cadence.Conductor.IdealAcs, `Cadence.Composed.Witness,
-   `Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness,
+  [`Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness,
    `Cadence.Chorus.FinalizationWitness, `Cadence.Mvba.Witness]
 
 def isWitnessModule (m : Name) : Bool := witnessModules.any (·.isPrefixOf m)
 
-/-- The contracts this development takes as assumed modules: the paper
-leaves the ACS protocol open, so the Conductor and the composed system are
-proven for every ACS meeting Module 4. A contract here may have no protocol
-instance; any other contract without one fails `{contractFields}`. -/
-def assumedContracts : List Name := [`ACSSafety, `ACSTemporal, `ACS]
+/-- The contracts this development takes as assumed modules: none, since
+every contract of the composed system has a protocol model behind it. A
+contract here may have no protocol instance; any other contract without one
+fails `{contractFields}`. -/
+def assumedContracts : List Name := []
 
 /-- Head constant of a type after stripping `∀` binders syntactically — no
 `whnf`, which over proof-sized types overruns the heartbeat budget. -/
@@ -216,8 +214,8 @@ instance of their own, and are left out:
 * a *derived* instance, whose definition uses another provider of the same
   class: a real one, or, for a witness, any (`Cadence.chorusInstance` is
   `Chorus.slotConsensusSafety` at one configuration, and
-  `Composed.Witness.OSI` is `Composed.OS`, itself
-  `Conductor.orchestratorSafety`, at the ideal ACS).
+  `FixedSchedule.gateSafety` is `FixedSchedule.orchestratorSafety` at
+  numbered slots).
 
 Neither rule hides the last real provider of a class. A transport needs an
 instance from elsewhere, so it never is the only source of one. A real

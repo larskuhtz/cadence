@@ -202,8 +202,9 @@ consequence of it.
 
 * **`#gen_theorems`** persists each discharged VC as a named theorem in the
   module's `.olean`, with its real reconstructed proof. The two small models
-  ([Cadence/Cadence.lean](../Cadence/Cadence.lean), [Cadence/Conductor.lean](../Cadence/Conductor.lean)) use it directly; their
-  compositions in [Cadence/Composition.lean](../Cadence/Composition.lean) are plain Lean over those
+  ([Cadence/Cadence.lean](../Cadence/Cadence.lean), [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean)) use it directly; their
+  compositions in [Cadence/Composition.lean](../Cadence/Composition.lean) and
+  [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean) are plain Lean over those
   theorems. (The large models use the registry route of group 1 instead.)
 * **Per-action preservation lemmas and `#gen_composition`** — the step from
   per-VC theorems to "every reachable state satisfies the invariants" is

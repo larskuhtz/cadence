@@ -121,7 +121,7 @@ That guard is a **bridge, not a restatement**: the class's
 objects; the guard says what a valid certificate *means* in a model where
 signatures are network relations. It is the analogue of the
 Conductor's median bridge, justified by an upper-level class field through
-[Windows.lean](../Cadence/Windows.lean)
+`Windows.lean`
 ([CompositionContracts.md](CompositionContracts.md) §7 item 3). It is
 sound in both directions that matter: it removes no real behaviour (public
 verifiability means the receiver *can* re-check, and `external_validity`

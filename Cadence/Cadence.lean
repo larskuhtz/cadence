@@ -29,9 +29,17 @@ every verification condition below is discharged from the contract as
 written in [Interfaces.lean](Interfaces.lean) — the same mechanism by which
 [Chorus.lean](Chorus.lean) consumes `ByzNodeSet`. `Chorus`
 (⊨ `SlotConsensusSafety`, [Chorus/Compose.lean](Chorus/Compose.lean)) and
-`Conductor` (⊨ `OrchestratorSafety`, [Composition.lean](Composition.lean))
-discharge the constraints independently, and [System.lean](System.lean)
-instantiates the end theorems at those instances. See
+the gate (⊨ `OrchestratorSafety`,
+[FixedSchedule/Compose.lean](FixedSchedule/Compose.lean)) discharge the
+constraints independently, and [System.lean](System.lean) instantiates the
+end theorems at those instances.
+
+**On a fixed schedule** ([FixedSchedule.md](../docs/FixedSchedule.md) §2.5)
+the glue has one rule more than Algorithm 1 and loses one: once the
+deadline of `s` has passed and a validator has not opened `s`, it calls
+`S[s].decline()` (`on_deadline`); and since the orchestrator skips no slot
+(`OrchestratorSafety.no_skip`), there is no skip bookkeeping, and a log is
+the vectors of consecutive slots with no gaps (`safety [log_gapless]`). See
 [ConductorDesign.md](../docs/ConductorDesign.md) §2 and §4 for the
 architecture, [CompositionContracts.md](../docs/CompositionContracts.md) for
 this encoding, and the paper's Appendix B (`section:framework`) for the
@@ -49,16 +57,17 @@ Each sub-protocol is a transition system the glue does not see inside:
 * the glue's **inputs** to a sub-protocol are its input transitions, driven
   by the glue's handlers: `on_open` performs `S[s].participate()` through
   `sc.participate`, `on_propose` performs `S[s].propose(P)` through
-  `sc.propose`, and `on_finalize` performs `O.complete(s)` through
+  `sc.propose`, `on_deadline` performs `S[s].decline()` through
+  `sc.decline`, and `on_finalize` performs `O.complete(s)` through
   `orch.complete` and `S[s].abandon()` through `sc.abandon`, in one step;
 * the glue **reads** the sub-protocols' outputs as observables of the
   abstract state (`orch.opened os i s`, `sc.finalized (sc_state s) i v`)
   and reacts to them in **handlers** (`on_open`, `on_propose`,
-  `on_finalize`, and the bookkeeping actions `record_skip`, `append`). The
+  `on_deadline`, `on_finalize`, and the bookkeeping action `append`). The
   records of its own inputs are the instances' (`participating`,
-  `abandoned`, `proposed` below read `sc.participating`, `sc.abandoned`
-  and `sc.proposed`), so there is no glue-side copy that could disagree
-  with what the instance received.
+  `abandoned`, `proposed`, `declined` below read `sc.participating`,
+  `sc.abandoned`, `sc.proposed` and `sc.declined`), so there is no
+  glue-side copy that could disagree with what the instance received.
 
 The paper runs each handler atomically *upon* the output event; here the
 event is the oracle step and the handler a later, separate action. That
@@ -69,7 +78,12 @@ liveness section). One statement had to follow the relaxation:
 `[bounded_concurrency_interval]` is the direction Lemma 5
 (`lemma:cadence-bounded-concurrency`) needs (an active instance is opened
 and not completed), since a validator that has opened `s` and not yet run
-`on_open` is not participating — see the note there.
+`on_open` is not participating — see the note there. The same relaxation
+lets a slot that finalized while its validator had declined it be opened,
+completed and participated in by two handlers in either order, where an
+implementation takes the three calls as one step
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.5); the properties hold
+either way.
 
 ## Property coverage (top-level MCP properties)
 
@@ -79,21 +93,23 @@ and wall-clock-parameterised formulations are derived on top at the
 plain-Lean / meta layer ([Composition.lean](Composition.lean)), never inside SMT:
 
 * **Safety** (Definition 1 (`def:safety`), prefix consistency of local logs;
-  Lemma 1 (`lemma:cadence-safety`)) — decomposed exactly as the paper's two proof
+  Lemma 1 (`lemma:cadence-safety`)) — decomposed as the paper's two proof
   cases: `safety [log_agreement]` (same slot: two honest appends for slot
   `s` agree — from `SlotConsensusSafety.agreement`) and
-  `safety [skip_agreement]` (different slots: no slot is opened by one
-  honest validator and skipped by another — from
-  `OrchestratorSafety.open_prefix_agreement` and `.monotonicity`). The
-  positional statement (`local_log(p,t)` prefix consistency as ordered
-  lists) follows from these two by the paper's own case split — a list
+  `safety [log_gapless]` (different slots: below an appended slot every
+  slot is appended, so two logs hold the same slots up to the shorter one's
+  last — from `append`'s guard; [FixedSchedule.md](../docs/FixedSchedule.md)
+  §3, "logs have no gaps"). The positional statement (`local_log(p,t)`
+  prefix consistency as ordered lists) follows from these two — a list
   lemma over the slot-indexed relations, deferred to the composition layer
   because list positions are arithmetic the Veil layer deliberately avoids.
-* **ℓ-Liveness** (Definition 2 (`def:liveness`), Lemma 2 (`lemma:cadence-liveness`)) — temporal
-  (GST, `R`-recovery, ℓ-termination): proven for the composed system over
-  its timed runs, `Composed.liveness`
-  ([Composed/Liveness.lean](Composed/Liveness.lean)); the state-level
-  content it uses is the fair-progress section at the end of this file.
+* **Liveness** (Definition 2 (`def:liveness`), Lemma 2 (`lemma:cadence-liveness`)) — temporal
+  (GST, `Λ`-recovery, Chorus's finalization bound); on a fixed schedule
+  every slot `s` reaches every correct log by `T_s + Λ`
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §3). The composed system's
+  timed claims are stage X2 of [FixedSchedule.md](../docs/FixedSchedule.md)
+  §6; the state-level content they use is the fair-progress section at the
+  end of this file.
 * **c-Censorship resistance** (Definition 3 (`def:censorship-resistance`)) — its
   protocol-level residue is `safety [inclusion_lift]`: every appended
   proposal vector contains the on-time proposal of a correct proposer for
@@ -101,8 +117,8 @@ plain-Lean / meta layer ([Composition.lean](Composition.lean)), never inside SMT
   `on_time` observable (for Chorus, `all_honest_recorded`), the conclusion
   the contract's `includes`. From `SlotConsensusSafety.proposal_inclusion`.
   The real-time trigger of the premise (`s.deadline − Δ ≥ GST + c`, on-time
-  opening via `R`-recovery) is proven for the composed system,
-  `Composed.censorship` ([Composed/Censorship.lean](Composed/Censorship.lean)).
+  opening via `R`-recovery) is a timed claim of the composed system (stage
+  X2).
 * **Hiding** (Definition 4 (`def:hiding`)) — the paper's composition lemma is one line
   ("proposal contents are observable only through the per-slot
   instances"); at this abstraction the module has *no other channel* by
@@ -119,9 +135,7 @@ plain-Lean / meta layer ([Composition.lean](Composition.lean)), never inside SMT
   *orchestrator's own* `completed` observable — so the orchestrator's
   `Orchestrator.boundedness` obligation applies to it directly, with no
   bridge between two notions of "completed". The numeric bound
-  (`B = 2W − p` for Conductor) is that obligation's `bound`; for the
-  composed system the lemma is `Composed.boundedConcurrency`
-  ([Composed/Concurrency.lean](Composed/Concurrency.lean)).
+  (`B`, the gate's width) is that obligation's `bound`.
 
 ## State locality contract (glue edition)
 
@@ -130,12 +144,12 @@ network relations in this module — validators do not exchange messages at
 the glue level; **all** cross-validator interaction is inside the two
 sub-protocols. Every state item is either
 
-* **(L) per-validator local state** — `skipped`, `resolved`, `delivered`,
+* **(L) per-validator local state** — `resolved`, `delivered`,
   `appended`. Handlers and protocol actions read and write only rows of the
   acting validator, plus the sub-protocol observables they react to.
 * **(A) sub-protocol state** — `os` and `sc_state s`, advanced by the oracle
   steps (any contract-legal internal transition) and by the glue's input
-  transitions, each of which is the acting validator's own input. Cross-validator facts (agreement, open-prefix agreement) are
+  transitions, each of which is the acting validator's own input. Cross-validator facts (agreement) are
   facts *about* these states, supplied by the contracts' axioms at reachable
   states — never read by a glue action as a guard.
 
@@ -188,7 +202,7 @@ type scstate
 /-- The orchestrator contract's time. This module never reasons about time and
 never mentions this sort again: it is here because Integrity's second half
 ("no slot is opened before its starting time") is a first-order fact about
-a reachable state that the Conductor *proves*, so it belongs to
+a reachable state that the gate *proves*, so it belongs to
 `OrchestratorSafety` rather than to the temporal level
 ([Interfaces.lean](Interfaces.lean), the placement rule). The paper's
 orchestrator interface does speak of starting times, so the sort is honest;
@@ -234,16 +248,15 @@ function sc_state (s : slot) : scstate
 
 /-! ### (L) Per-validator local state -/
 
-/-- `skipped_i` (Algorithm 1, line 7 (`line:var-skipped`)): slots `i` recorded as implicitly
-skipped (Algorithm 1, line 16 (`line:implicit-skip`)). -/
-relation skipped (i : node) (s : slot)
-/-- Materialised "slot resolved" marker: `s` is skipped or appended
-(the two disjuncts of `ready_to_append`, Algorithm 1, line 11 (`line:func-ready-to-append-return`)).
-Kept as a real relation updated alongside `skipped`/`appended` so the
-append guard is a single positive quantifier-free-per-instance lookup
-instead of a `∀∃` alternation: materialising the marker keeps the deep
-reasoning at the action that establishes it, rather than making every
-consumer re-derive it. -/
+/-- Materialised "slot resolved" marker: `s` is appended. In Algorithm 1
+(Algorithm 1, line 11 (`line:func-ready-to-append-return`)) a slot is
+resolved when it is skipped or appended; on a fixed schedule no slot is
+skipped ([FixedSchedule.md](../docs/FixedSchedule.md) §2.5), so the second
+disjunct is the whole of it. Kept as a real relation updated alongside
+`appended` so the append guard is a single positive
+quantifier-free-per-instance lookup instead of a `∀∃` alternation:
+materialising the marker keeps the deep reasoning at the action that
+establishes it, rather than making every consumer re-derive it. -/
 relation resolved (i : node) (s : slot)
 /-- `S[s].finalize(v)` has been *delivered* to `i`'s handler
 (Algorithm 1, line 20 (`line:upon-finalize`)): `v` entered `pending_i`. The paper's `pending_i`
@@ -295,8 +308,7 @@ the instance's own record of the input. -/
 ghost relation abandoned (i : node) (s : slot) := sc.abandoned (sc_state s) i
 /-- `i` has invoked `S[s].decline()`
 ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2): the instance's own
-record of the input. No handler of Algorithm 1 invokes it
-(`[never_declined]`). -/
+record of the input, given by `on_deadline`. -/
 ghost relation declined (i : node) (s : slot) := sc.declined (sc_state s) i
 /-- `i` has invoked `S[s].propose(·)` (Algorithm 1, line 19
 (`line:propose`)): the instance's own record of the input. -/
@@ -314,7 +326,7 @@ ghost relation actively_participating (i : node) (s : slot) :=
   participating i s ∧ ¬ abandoned i s
 
 /-- `ready_to_append` for slot `s` (Algorithm 1, line 11 (`line:func-ready-to-append-return`)):
-every strictly smaller slot is resolved. -/
+every strictly smaller slot is resolved, that is appended. -/
 ghost relation ready_to_append (i : node) (s : slot) :=
   ∀ s', slot_lt s' s → resolved i s'
 
@@ -323,7 +335,6 @@ empty. -/
 after_init {
   os := orch_init_state
   sc_state S := sc_init_state S
-  skipped I S := false
   resolved I S := false
   delivered I S V := false
   appended I S V := false
@@ -336,7 +347,8 @@ that output `open(s)` at some validators. What the glue knows about the new
 state is exactly the contract: reachability is preserved, opened slots stay
 opened, `completed` is unchanged (internal steps do not fabricate inputs),
 a slot below an opened slot that was not opened stays unopened
-(`monotonicity`), and open-prefix agreement holds at every reachable state. -/
+(`monotonicity`), and no slot is skipped at any reachable state
+(`no_skip`). -/
 action orch_step (os_next : ostate) {
   require orch.step os os_next
   os := os_next
@@ -386,22 +398,26 @@ action on_propose (i : node) (s : slot) (p : proposal) (sc_next : scstate) {
   sc_state s := sc_next
 }
 
-/-! ## Protocol: record an implicitly skipped slot (Algorithm 1, line 16 (`line:implicit-skip`)) -/
+/-! ## Handler: the deadline has passed and the slot is not opened
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.5) -/
 
-/-- When `i` has opened a slot `s_wit` and a smaller slot `s` was never opened
-at `i`, the paper records `s` as skipped in the same handler that opened
-`s_wit`. Decomposed here into a per-slot action. The guards make the
-recording sound rather than merely timely: `s` is genuinely below an opened
-slot — so, by the orchestrator's `monotonicity`, it can never be opened at
-`i` any more — and not opened at `i` (Algorithm 1, line 16 (`line:implicit-skip`)'s set
-comprehension). -/
-action record_skip (i : node) (s : slot) (s_wit : slot) {
+/-- The decline rule ([FixedSchedule.md](../docs/FixedSchedule.md) §2.5):
+once the deadline of `s` has passed and `i` has not opened `s`, `i` invokes
+`S[s].decline()`, the input transition `sc.decline`, whose post-state the
+action picks. "The deadline has passed" is the instance's own observable
+`sc.deadline_passed` (for Chorus, the phase has left `pre_deadline`), so the
+glue holds no time arithmetic and the action is enabled only when the
+instance accepts the input. Once per slot, as the handler of the one
+deadline event. A validator that declines may open the slot later, and then
+participates (`on_open`). -/
+action on_deadline (i : node) (s : slot) (sc_next : scstate) {
   require ¬ fm.byz i
-  require opened i s_wit
-  require slot_lt s s_wit
   require ¬ opened i s
-  skipped i s := true
-  resolved i s := true
+  require sc.deadline_passed (sc_state s)
+  require ¬ declined i s
+  -- `S[s].decline()`.
+  require sc.decline (sc_state s) i sc_next
+  sc_state s := sc_next
 }
 
 /-! ## Handler: a slot-consensus instance has finalized (Algorithm 1, line 20 (`line:upon-finalize`)) -/
@@ -434,9 +450,9 @@ action on_finalize (i : node) (s : slot) (v : pvector) (os_next : ostate) (sc_ne
 /-! ## Protocol: append a pending vector (Algorithm 1, line 24 (`line:upon-ready-to-append`)) -/
 
 /-- The only genuine protocol action of the glue: a pending proposal vector is
-appended to the local log once every smaller slot is resolved
-(skipped-or-appended), which keeps the log's slot numbers strictly
-increasing. Purely local. -/
+appended to the local log once every smaller slot is resolved (appended),
+which keeps the log's slots consecutive and strictly increasing. Purely
+local. -/
 action append (i : node) (s : slot) (v : pvector) {
   require ¬ fm.byz i
   -- `v ∈ pending_i` for slot `s` ...
@@ -459,14 +475,17 @@ safety [log_agreement]
     ¬ fm.byz i ∧ ¬ fm.byz j ∧ appended i s v ∧ appended j s v' → v = v'
 
 /-- MCP Safety, cross-slot case (Lemma 1 (`lemma:cadence-safety`), case
-`V₁.slot ≠ V₂.slot`): no slot is opened by one honest validator and
-skipped by another — the state-level content of "the two validators
-resolved all preceding slots identically". From the orchestrator contract's
-open-prefix agreement and monotonicity. With `[log_agreement]` this
-yields prefix consistency of the ordered logs (the composition layer's list lemma). -/
-safety [skip_agreement]
-  ∀ (i j : node) (s : slot),
-    ¬ fm.byz i ∧ ¬ fm.byz j ∧ opened i s → ¬ skipped j s
+`V₁.slot ≠ V₂.slot`), on a fixed schedule: an honest log has no gaps —
+below an appended slot every slot is appended
+([FixedSchedule.md](../docs/FixedSchedule.md) §3). The state-level content
+of "the two validators resolved all preceding slots identically": there is
+one way to resolve a slot, appending its vector. From `append`'s guard,
+through `[appended_prefix_resolved]` and `[resolved_backed]`. With
+`[log_agreement]` this yields prefix consistency of the ordered logs (the
+composition layer's list lemma). -/
+safety [log_gapless]
+  ∀ (i : node) (s s' : slot) (v : pvector),
+    ¬ fm.byz i ∧ appended i s v ∧ slot_lt s' s → ∃ v', appended i s' v'
 
 /-- Censorship-resistance residue (Definition 3 (`def:censorship-resistance`),
 slot-indexed): an appended proposal vector contains the on-time proposal
@@ -537,48 +556,29 @@ invariant [finalized_inclusion]
     ¬ fm.byz i ∧ finalized i s v ∧ sc.on_time (sc_state s) j p →
     sc.includes v j p
 
-/-- `OrchestratorSafety.open_prefix_agreement` at `os`. -/
-invariant [opened_prefix_agreement]
-  ∀ (i j : node) (s s' : slot),
-    ¬ fm.byz i ∧ ¬ fm.byz j ∧ opened i s' ∧ opened j s ∧ slot_lt s' s →
-    opened j s'
+/-- `OrchestratorSafety.no_skip` at `os`: a correct validator that has
+opened a slot has opened every smaller one. -/
+invariant [opened_prefix_closed]
+  ∀ (i : node) (s s' : slot),
+    ¬ fm.byz i ∧ opened i s ∧ slot_lt s' s → opened i s'
 
 /-! ## Invariants — local structure -/
 
-/-- A skipped slot has a higher opened slot behind it (`record_skip`'s
-witness guard — the paper's Algorithm 1, line 16 (`line:implicit-skip`) fires only inside an
-`open` handler). -/
-invariant [skipped_witness]
-  ∀ (i : node) (s : slot),
-    ¬ fm.byz i ∧ skipped i s → ∃ s', slot_lt s s' ∧ opened i s'
-
-/-- A validator never both opens and skips a slot (integrity across the
-two fates; the paper's "either recorded as skipped or finalized"). Preserved
-across orchestrator steps by the contract's `monotonicity`. -/
-invariant [opened_skipped_excl]
-  ∀ (i : node) (s : slot),
-    ¬ fm.byz i → ¬ (opened i s ∧ skipped i s)
-
-/-! `resolved` soundness: three invariants tying the materialised marker to
-its definition `skipped ∨ appended` (split for e-matching friendliness). -/
-
-/-- A skipped slot is resolved. -/
-invariant [skipped_resolved]
-  ∀ (i : node) (s : slot), ¬ fm.byz i ∧ skipped i s → resolved i s
+/-! `resolved` soundness: two invariants tying the materialised marker to
+its definition, `appended` (split for e-matching friendliness). -/
 
 /-- An appended slot is resolved. -/
 invariant [appended_resolved]
   ∀ (i : node) (s : slot) (v : pvector),
     ¬ fm.byz i ∧ appended i s v → resolved i s
 
-/-- A resolved slot is skipped or appended. -/
+/-- A resolved slot is appended. -/
 invariant [resolved_backed]
   ∀ (i : node) (s : slot),
-    ¬ fm.byz i ∧ resolved i s → skipped i s ∨ ∃ v, appended i s v
+    ¬ fm.byz i ∧ resolved i s → ∃ v, appended i s v
 
 /-- Log structure: below an appended slot everything is resolved (the
-persistent residue of the `ready_to_append` guard) — the log has no holes
-that are neither skipped nor appended. -/
+persistent residue of the `ready_to_append` guard). -/
 invariant [appended_prefix_resolved]
   ∀ (i : node) (s s' : slot) (v : pvector),
     ¬ fm.byz i ∧ appended i s v ∧ slot_lt s' s → resolved i s'
@@ -640,22 +640,6 @@ invariant [participating_opened]
   ∀ (i : node) (s : slot),
     ¬ fm.byz i ∧ participating i s → opened i s
 
-/-- **No correct validator declines a slot**: Algorithm 1 has no handler
-that invokes `S[s].decline()`
-([FixedSchedule.md](../docs/FixedSchedule.md) §2.2), and the contract's
-frames keep the instance's record still under its internal steps and under
-the three inputs the handlers do give. So the caller condition Chorus's
-totality takes for declining (`SyncDeclining`) holds of every slot's
-instance with nothing to synchronize.
-
-The invariant belongs to this glue, which has no gate. The glue of the
-fixed schedule invokes `decline()` from its gate, and this invariant goes
-with the stage that brings the gate here
-([FixedSchedule.md](../docs/FixedSchedule.md) §6, stage X1). -/
-invariant [never_declined]
-  ∀ (i : node) (s : slot),
-    ¬ fm.byz i → ¬ declined i s
-
 /-- Proposals are submitted by designated proposers, upon opening
 (Algorithm 1, lines 18–19 (`line:proposer-check`–`line:propose`)). -/
 invariant [proposed_proposer_opened]
@@ -664,53 +648,53 @@ invariant [proposed_proposer_opened]
 
 /-! ## Liveness — the rows and the fair-progress invariants
 
-The claim is Lemma 2 (`lemma:cadence-liveness`):
+The claim on a fixed schedule ([FixedSchedule.md](../docs/FixedSchedule.md)
+§3; the paper's is Lemma 2 (`lemma:cadence-liveness`)):
 
-> **(ℓ-Liveness)** for every slot `s` with `s.deadline − Δ ≥ GST + R`,
-> every honest validator eventually appends a proposal vector for `s`.
+> **(Liveness)** every slot `s` has its vector in every honest validator's
+> local log by `T_s + Λ`, where `T_s = max(GST, s.deadline)`.
 
-It is proven for the composed system, in plain Lean over its timed runs:
-`Composed.liveness` ([Composed/Liveness.lean](Composed/Liveness.lean)),
-with its premises in [Premises.md](../docs/Premises.md) §0. This section
-holds the model's side: which actions the timed runs must schedule, and
-the state-level content the proof uses.
+It is a timed claim of the composed system, in plain Lean over its timed
+runs: stage X2 of [FixedSchedule.md](../docs/FixedSchedule.md) §6. This
+section holds the model's side: which actions the timed runs must schedule,
+and the state-level content the proof uses.
 
 ### The rows
 
-The handler and protocol actions `on_open`, `on_finalize`, `on_propose`,
-`record_skip` and `append` fire within their bound once enabled, per
-honest validator: the glue's rows of the composed run's timing model
-(`Composed.GlueRows`, [Composed/Schedule.lean](Composed/Schedule.lean)).
-Their enabledness is stable: their guards are positive observables and
-local relations, except the once-guards (`¬ participating`, `¬ delivered`,
-`¬ proposed`, `¬ opened i s` in `record_skip`), each of which is *stable*
-— the first three because the action itself is what falsifies them (the
-contract's frames keep every other step from doing so), the last by the
-orchestrator's `monotonicity` once the witness exists. The handlers that
-drive an input are enabled only when the instance accepts it (a
-post-state exists): for Chorus, `participate` and `propose` have such a
-state whenever the glue's own guards hold, and `abandon` whenever the
-MVBA's `abandon()` has one. The handler relaxation (module header) is
-what puts the handlers on this list; in the paper they are atomic with
-the output.
+The handler and protocol actions `on_open`, `on_deadline`, `on_finalize`,
+`on_propose` and `append` fire within their bound once enabled, per honest
+validator: the glue's rows of the composed run's timing model. The
+enabledness of `on_open`, `on_finalize`, `on_propose` and `append` is
+stable: their guards are positive observables and local relations, except
+the once-guards (`¬ participating`, `¬ delivered`, `¬ proposed`), each of
+which only the action itself falsifies (the contract's frames keep every
+other step from doing so). The enabledness of `on_deadline` is not: an
+opening of `s` falsifies its guard `¬ opened i s`, so its row concludes
+"declined or opened". The handlers that drive an input are enabled only
+when the instance accepts it (a post-state exists): for Chorus,
+`participate` and `propose` have such a state whenever the glue's own
+guards hold, and `abandon` whenever the MVBA's `abandon()` has one; the
+deadline marker `on_deadline` reads is what Chorus's `decline` requires.
+The handler relaxation (module header) is what puts the handlers on this
+list; in the paper they are atomic with the output.
 
 The sub-protocols' temporal levels are proven instances: the
-orchestrator's Totality and Recovery (`Conductor.conductorTemporal`,
-[Conductor/Temporal.lean](Conductor/Temporal.lean)) and Chorus's
-Termination (`Chorus.chorusTemporal`,
-[Chorus/Temporal.lean](Chorus/Temporal.lean)). Each takes conditions
-from its caller, and within Cadence those are theorems about the composed
-run (`Composed.corollary4`, `Composed.caller_totality`,
-`Composed.caller_termination`).
+orchestrator's Totality and Recovery (`FixedSchedule.gateTemporal`,
+[FixedSchedule/Temporal.lean](FixedSchedule/Temporal.lean)) and Chorus's
+Termination and finalization bound (`Chorus.chorusTemporal`,
+`Chorus.chorusWithTotality`, [Chorus/Temporal.lean](Chorus/Temporal.lean)).
+Each takes conditions from its caller, which within Cadence are facts
+about the composed run (stage X2).
 
-### The induction (the paper's proof of Lemma 2 (`lemma:cadence-liveness`))
+### The induction
 
-By Recovery every honest validator opens `s`; by open-prefix agreement and
-Totality, for every `s' ≤ s` either all honest validators open `s'` — then
-all participate (the `on_open` row) and Chorus's Termination finalizes it
-everywhere, and the `on_finalize` row delivers it — or none does, and each
-records it skipped once it opens anything higher (`record_skip`, enabled
-from that point on and fired by its row). Either way `s'` is resolved at
+By Recovery every honest validator opens `s`, and since no slot is skipped
+(`[opened_prefix_closed]`) it has opened every slot below `s`. Every slot
+`s' ≤ s` is finalized at every honest validator by `T_{s'} + Λ`: a validator
+that has not opened `s'` by its deadline declines it (the `on_deadline`
+row), one that has participates (the `on_open` row), and Chorus's
+finalization bound applies either way; the `on_finalize` row delivers the
+vector once the slot is opened. So every slot below `s` is resolved at
 every honest validator; induction on slot order (well-founded: only
 finitely many slots below `s`) then satisfies `ready_to_append`, and the
 `append` row appends `s`. The per-step state content is
@@ -788,9 +772,11 @@ some* pair of sub-protocols satisfying the contracts — the solver
 constructs the abstract states. The first trace exercises the full happy
 path of one slot (the orchestrator opens → the validator participates →
 the instance finalizes → the handler delivers, completes and abandons →
-append); the second reaches a skip (open a slot, then record a smaller
-never-opened slot as skipped); the third reaches a participating proposer
-that has proposed. -/
+append); the second reaches a decline (the deadline passes, and a
+validator that has not opened the slot declines it); the third a slot that
+finalized while its validator had declined it, and that the validator then
+opens, completes, participates in and appends; the fourth reaches a
+participating proposer that has proposed. -/
 
 -- No `set_option … in` directly after a trace: see [CLAUDE.md](../CLAUDE.md),
 -- "Hard rules".
@@ -805,9 +791,20 @@ sat trace {
 }
 
 sat trace {
+  sc_step
+  on_deadline
+  assert (∃ i s, declined i s ∧ ¬ opened i s)
+}
+
+sat trace {
+  sc_step
+  on_deadline
+  sc_step
   orch_step
-  record_skip
-  assert (∃ i s, skipped i s)
+  on_finalize
+  on_open
+  append
+  assert (∃ i s v, declined i s ∧ participating i s ∧ abandoned i s ∧ appended i s v)
 }
 
 sat trace {

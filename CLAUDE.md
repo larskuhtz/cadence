@@ -51,17 +51,20 @@ Four Veil models plus support files, mirroring the paper's architecture:
   constraints** over abstract sub-protocol states it holds (`instantiate …`;
   no contract property is restated as a guard); slot-indexed MCP safety.
   Its handlers drive every input Algorithm 1 gives (`on_open` →
-  `sc.participate`, `on_propose` → `sc.propose`, `on_finalize` →
+  `sc.participate`, `on_propose` → `sc.propose`, `on_deadline` →
+  `sc.decline` for a slot not opened by its deadline, `on_finalize` →
   `orch.complete` and `sc.abandon` in one step), so the records of its
   calls are the instances' own and the composed system's Chorus is not
   inert. Small and fast (~1 min cold, sweep included).
-* **`Cadence/Conductor.lean`** — the window-based orchestrator: `ACSSafety` as
-  a class constraint (one abstract ACS state per window, driven through its
-  `propose` and `abandon` inputs), abstract clock, window structure. Each validator
-  computes its window bounds from its own ACS decision (`acs_first`); the
-  median bracket is the model assumption `[acs_first_bracket]`, which the
-  lower median meets (`Cadence.lowerMedian_first_assumptions`,
-  `AcsMedian.lean`). Fast (~1 min cold).
+* **`Cadence/FixedSchedule.lean`** (+ `FixedSchedule/`) — the gate, the
+  orchestrator on this branch ([docs/FixedSchedule.md](./docs/FixedSchedule.md) §2.1): an abstract
+  clock, opening and completing, the gate as an immutable relation; it
+  consumes no contract. `FixedSchedule/Compose.lean` holds
+  `FixedSchedule.orchestratorSafety` and the join
+  `FixedSchedule.orchestrator_of_temporal`; the timed claims are plain Lean
+  over timed runs (`Schedule.lean`, `Boundedness.lean`, `Induction.lean`),
+  `Temporal.lean` the temporal instance and the full `FixedSchedule.gateFull`,
+  `Witness.lean` their non-vacuity model. Small and fast.
 * **`Cadence/FallbackReceipt.lean`** (+ `Totality.lean`) — the
   per-validator fallback receipt/propose layer (`docs/ChorusDesign.md`
   §7.2 explains its rules). Same family shape as Chorus at a small fraction of the scale,
@@ -103,41 +106,34 @@ Four Veil models plus support files, mirroring the paper's architecture:
 * Support: `QuorumCounting.lean` (`ByzNodeSetCounting`, the three
   quorum counting facts beyond `ByzNodeSet`'s intersection axioms, proven
   for the concrete families in `ByzQuorum.lean`), `Interfaces.lean` (the module contracts — `SlotConsensus`,
-  `Orchestrator`, `ACS`, `MVBA` as two-level type classes over explicit
+  `Orchestrator`, `MVBA` as two-level type classes over explicit
   state: a first-order `…Safety` fragment the models instantiate, and the
   full class with every temporal obligation; `docs/CompositionContracts.md`),
   `Primitives.lean` (cryptographic primitive classes), `ByzQuorum.lean`
-  (quorum instances and non-vacuity witnesses), `AcsMedian.lean` (the
-  median bracket from the ACS contract), `Windows.lean` (the ACS median
-  lemma), `Tooling.lean` (targeted check commands).
-* Composition: `Composition.lean` (`#gen_composition` for the two small
-  models — the reachability inductions and the named `reachable_<property>`
-  projections — `Conductor ⊨ OrchestratorSafety`, its join with a temporal
-  level toward the full `Orchestrator`, positional MCP Safety),
-  `Chorus/Compose.lean` (`Chorus ⊨ SlotConsensusSafety` and the same join),
+  (quorum instances and non-vacuity witnesses), `Tooling.lean` (targeted
+  check commands).
+* Composition: `Composition.lean` (`#gen_composition` for the glue — the
+  reachability induction and the named `reachable_<property>` projections —
+  positional MCP Safety),
+  `Chorus/Compose.lean` (`Chorus ⊨ SlotConsensusSafety` and its join with a
+  temporal level toward the full `SlotConsensus`),
   `Chorus/Liveness.lean` (the run-level liveness target for Chorus at the
   `Mvba` instance: the label classes, the named premises that retired
   (A-mvba), the MVBA-as-component instance; `docs/Liveness.md` §4),
   `Chorus/Termination.lean` (its proof, `Chorus.termination`: the commit
   route and the MVBA arm, the latter consuming `Mvba.termination` through
   the projection; `docs/Liveness.md` §4.5–§4.7),
-  `System.lean` (the
-  glue's end theorem at both instances — the composed system, no contract
-  hypothesis left), and `Composed/` (the composed system's timed claims:
-  the composed run and its premises in `Schedule.lean`, every caller
-  condition of either side discharged and Corollary 4 in
-  `Corollary4.lean`, Lemma 5 in `Concurrency.lean`, `𝓡`-Liveness in
-  `Liveness.lean`, censorship resistance in `Censorship.lean`; plain Lean, premises [docs/Premises.md](./docs/Premises.md)
-  §0). `Composed/Witness.lean` (over `Composed/Witness/`) is their
-  non-vacuity model: one composed run meeting every premise of §0 at once,
-  built one 56-step clock plateau at a time (`Cadence.plateauRun`), its
-  states closed formulas in the index, every row holding because no gate is
-  open when the clock moves ([docs/Premises.md](./docs/Premises.md) §0.5).
+  and `System.lean` (the
+  glue's end theorems at the gate and Chorus instances — positional MCP
+  safety and gapless logs for the composed system, no contract hypothesis
+  left). The composed system's timed claims on the fixed schedule are stage
+  X2 of [docs/FixedSchedule.md](./docs/FixedSchedule.md) §6; `master` holds
+  them at the Conductor.
 * `Cadence/Monitor/` — the model-conformance monitor. Not part of any
   theorem's trust base; see [docs/Monitor.md](./docs/Monitor.md).
 
 The models are **build-independent**: none imports `Chorus.lean`, and
-`Cadence`/`Conductor` import only `Interfaces`/`Windows`/`Tooling`. Editing
+`Cadence`/`FixedSchedule` import only `Interfaces`/`Tooling`. Editing
 the small models never re-runs the Chorus family — keep it that way (it is why
 the contract classes live in `Interfaces.lean` and not `Primitives.lean`).
 
@@ -147,7 +143,8 @@ the meta-assumption inventory) → [docs/ChorusDesign.md](./docs/ChorusDesign.md
 (Chorus modelling choices, the network abstraction and its soundness contract,
 the receipt rules §7.2, open items §9) →
 [docs/ConductorDesign.md](./docs/ConductorDesign.md) (the module decomposition
-behind Cadence/Conductor; those two models' own headers carry the detail) →
+behind the glue and the paper's Conductor, which this branch replaces by the
+gate; the glue's and the gate's own headers carry the detail) →
 [docs/CompositionContracts.md](./docs/CompositionContracts.md) (how the
 modules are composed through the contract classes, what is proven about the
 composition and what the remaining seams are).
@@ -270,8 +267,9 @@ A green build also prints `info:` lines, which are not warnings and are
 expected: the VC-registry and sweep summaries, `#gen_composition`'s
 projection count (now with "+ N step propert(y/ies)" where a module has
 them), `#gen_theorems`' preservation-lemma list, and — since the 2026-09-10
-bump — its **step-lemma summary** (`emitted 3 step lemma(s) … ` in
-`Conductor.lean`). M13's per-action frame and monotonicity lemmas are silent
+bump — its **step-lemma summary** (`emitted N step lemma(s) … `) in a
+swept model that declares step properties, which on this branch none does.
+M13's per-action frame and monotonicity lemmas are silent
 on success; `set_option trace.veil.stepLemmas true` shows their verdicts.
 
 ### Building natively, and building in a container
@@ -400,8 +398,8 @@ measurements and the audit ladder:
   get) trace queries: `decide` over order atoms elaborates to
   `Classical.propDecidable`, which the trace pipeline cannot translate. The
   failure is silent until a trace is added. Decompose bulk conditional updates
-  into per-tuple actions instead (the `record_skip` pattern in
-  `Cadence/Cadence.lean`).
+  into per-tuple actions instead (the pattern of the glue's `record_skip`,
+  in `Cadence/Cadence.lean` on `master`).
 * **Keep action parameter lists ≤ 10.** The enumeration derivation over the
   action label sum blows up in parameter arity.
 * **Do not `open Veil` in a file that writes a `SlotConsensusSafety`
@@ -424,7 +422,7 @@ measurements and the audit ladder:
   module, so the trust statement stays one line. `spikes/03_*.lean` is the
   reproduction.
 * **Contract properties are never restated in a consumer.** The glue and
-  the Conductor take the contracts as class constraints; a `require` or
+  Chorus take the contracts as class constraints; a `require` or
   `invariant` that spells out a contract property again is the seam this
   design removed. If a consumer needs something the class does not say, add
   the field to the class (and prove it in the instances).
@@ -441,7 +439,7 @@ measurements and the audit ladder:
   need, not for every monotone relation. (3) **By hand from the transition
   bodies**, only for what neither covers (a single-action effect, a pointwise
   frame): dispatch the label, expose the body with `simp only [trSimp]`, and
-  simplify the field-representation `get`/`set` pair (the `conductor_tr` and
+  simplify the field-representation `get`/`set` pair (the `gate_tr` and
   `mvba_tr` macros — `Chorus/Compose.lean` needs none any more, every one of
   its step facts having moved to source (1) or (2)). Do *not* reach for `actSimp`/`nextSimp`
   there: they unfold the action bodies first and defeat the rewrite. Adding
@@ -483,7 +481,7 @@ is a change to what this project *claims*, not a refactor.
   `{ theSafetyInstance, temporalInstance with }` and nothing more. Two kinds
   of join exist:
   * **Conditional joins**, given an instance of the matching `…Temporal`
-    class at the proven fragment: `Conductor.orchestrator_of_temporal`,
+    class at the proven fragment: `FixedSchedule.orchestrator_of_temporal`,
     `Chorus.slotConsensus_of_temporal`, `Mvba.mvba_of_temporal`. Each is
     used only with a proven temporal instance below.
   * **Three proven temporal instances**, each from named hypotheses, never
@@ -498,22 +496,21 @@ is a change to what this project *claims*, not a refactor.
       by `slotConsensus_of_temporal` into `Chorus.slotConsensusFull`: the
       MVBA's hypotheses at the concrete quorum family, and a non-empty
       proposer set;
-    * `Conductor.conductorTemporal` (with `Conductor.conductorWithTotality`
-      on top), at `Conductor.orchestratorSafety`, joined by
-      `orchestrator_of_temporal` into `Conductor.conductorFull`: an
-      arbitrary ACS meeting `ACSSafety` and `ACSTemporal` (an assumed
-      module, P17), the claims' configuration premises (`StartTimes`,
-      `WindowShifts`, `StartsUnbounded`, `WindowsUnbounded`, the ACS's
-      `Δ` and `ℓ`), finitely many validators and an ordered
-      time. `Conductor.conductorFullNat` discharges `WindowsUnbounded` and
-      `StartsUnbounded` at `window := ℕ` over an Archimedean time.
+    * `FixedSchedule.gateTemporal` (with `FixedSchedule.gateWithTotality`
+      on top), at `FixedSchedule.gateSafety` (the gate's
+      `FixedSchedule.orchestratorSafety` at numbered slots), joined by
+      `orchestrator_of_temporal` into `FixedSchedule.gateFull`: numbered
+      slots, finitely many validators, a linearly ordered time with an
+      ordered addition, the gate `B` slots wide (`GateWidth B`) with
+      `1 ≤ B`, `0 ≤ d`, `0 ≤ τ`, `StartTimes start₀ τ`,
+      `GenesisBeforeStart`, `StartsUnbounded` and the parameter assumption
+      `Δ + Λ ≤ B • τ`. `FixedSchedule.gateFullArch` discharges
+      `StartsUnbounded` over an Archimedean time with `0 < τ` and
+      `0 ≤ start₀`.
 
-    The **`ACS`** full class has no join and no instance of the full class
-    in this development: no protocol implements it (the target leaves the
-    ACS unspecified), and the Conductor consumes its two levels as an
-    assumed module. `Cadence.IdealAcs.acsSafety` and `acsTemporal` are a
-    plain-Lean model of both levels, the consistency witness of that
-    assumption, not a protocol and not a proof of it.
+    The `ACS` classes are not part of this branch: the gate replaces the
+    ACS ([docs/FixedSchedule.md](./docs/FixedSchedule.md) §6, X1), and
+    `master` keeps them.
 
     A new temporal instance takes the same form, with its hypotheses listed
     in `Cadence.lean`'s row, and its `Admissible` is a run model defined

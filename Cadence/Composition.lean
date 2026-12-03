@@ -1,16 +1,14 @@
 import Cadence.Cadence
-import Cadence.Conductor
 import Mathlib.Data.Nat.Init
 
 /-! # Composition layer
 
-Plain-Lean theorems connecting the verified Veil modules to the module
-contracts of [Interfaces.lean](Interfaces.lean), per
-[ConductorDesign.md](../docs/ConductorDesign.md) §5.2 and
+Plain-Lean theorems about the glue ([Cadence.lean](Cadence.lean)) over the
+module contracts of [Interfaces.lean](Interfaces.lean), per
 [CompositionContracts.md](../docs/CompositionContracts.md).
 Everything here rests on the per-VC theorems persisted by the `#gen_theorems`
-commands in the module files (named `<Module>.<action>_<property>` /
-`<Module>.initializer_<property>`), composed by ordinary induction over the
+command in the glue's model file (named `Cadence.<action>_<property>` /
+`Cadence.initializer_<property>`), composed by ordinary induction over the
 generated `RelationalTransitionSystem.reachable` relation into
 
 > **`<Module>.invariants_of_reachable`** — every reachable state of the
@@ -22,7 +20,7 @@ preservation lemmas the same `#gen_theorems` commands emit, so no consumer
 indexes the `Invariants` conjunction positionally — a property that is
 renamed or reordered fails loudly by name. The contract instances and
 corollaries below are projected from those. The trust base is exactly that
-of the `#check_invariants` sweeps — and since both modules run with proof
+of the `#check_invariants` sweep — and since the glue runs with proof
 reconstruction, that base is the standard
 `propext`/`Classical.choice`/`Quot.sound` trio alone: the persisted VC
 theorems are kernel-checked proofs with **no `sorryAx`**, pinned by the
@@ -31,40 +29,24 @@ are introduced here.
 
 ## What is established
 
-* **`Conductor.orchestratorSafety`** — `Conductor ⊨ OrchestratorSafety`: for
-  every Conductor theory, the Conductor's own transition system (its `init`,
-  its `next`, its `reachable`, the `complete_slot` action as the
-  `complete(s)` input) is an instance of the state-level orchestrator
-  contract, with *every* field proven: the closure axioms are the
-  reachability constructors; the observables' monotonicity, the frame of
-  `completed` under internal steps and the effect of `complete` are proven
-  from Veil's generated step lemmas and, for `complete_slot`, from its
-  transition body; the paper's Monotonicity from the checked
-  `step_property [monotonicity]`; open-prefix agreement from
-  `safety [open_prefix_agreement]`; and Integrity's timing half, which is
-  first-order, from `safety [opened_after_start]`. The instance is stated
-  for every ACS satisfying `ACSSafety`, which the Conductor consumes as a
-  class constraint. This is the object the `Cadence` glue module consumes as
-  its `orch` constraint — nothing is restated between the two.
-* **`Conductor.orchestrator_of_temporal`** — that the *only* thing between
-  the proven fragment and the full `Orchestrator` contract is an instance of
-  `OrchestratorTemporal` at that fragment. Totality, `B`-Boundedness,
-  `R`-Recovery and the admissible-run model are that class's fields,
-  already stated over `(orchestratorSafety th)`'s own relations. The
-  instance is proven, `Conductor.conductorTemporal`
-  ([Conductor/Temporal.lean](Conductor/Temporal.lean)), and
-  `Conductor.conductorFull` is the join.
+* **`Cadence.invariants_of_reachable`** and the `Cadence.reachable_<property>`
+  projections — every reachable state of the glue satisfies its declared
+  safety properties and invariants, for *any* instances of the two
+  contracts.
 * **`Cadence.positional_log_safety`** — the paper's MCP Safety over
   positional logs, for the glue at *any* instances of the two contracts;
-  [System.lean](System.lean) instantiates it at the Conductor and Chorus
+  [System.lean](System.lean) instantiates it at the gate and Chorus
   instances.
-* The `Chorus ⊨ SlotConsensusSafety` instance lives in
-  [Chorus/Compose.lean](Chorus/Compose.lean), so that this file does not
-  depend on the Chorus build.
+* The contract instances live beside their models: `FixedSchedule ⊨
+  OrchestratorSafety` in [FixedSchedule/Compose.lean](FixedSchedule/Compose.lean)
+  and `Chorus ⊨ SlotConsensusSafety` in
+  [Chorus/Compose.lean](Chorus/Compose.lean), so that this file depends on
+  neither model's build.
 
 The glue drives every input it gives through the contracts' input
-transitions (`orch.complete`, `sc.participate`, `sc.propose`, `sc.abandon`),
-so the records it reads of its own calls are the instances'. Out of scope
+transitions (`orch.complete`, `sc.participate`, `sc.propose`, `sc.decline`,
+`sc.abandon`), so the records it reads of its own calls are the
+instances'. Out of scope
 ([CompositionContracts.md](../docs/CompositionContracts.md) §7): that the
 modules' runs implement the glue's oracle steps — trace-level refinement,
 named in [System.lean](System.lean)'s header. -/
@@ -75,14 +57,8 @@ decidability instance in them is `Classical.propDecidable`. This file works in
 the same instance regime, and never applies a generated VC theorem by hand:
 `#gen_composition` extracts the canonical instantiation from the module's own
 `relationalTransitionSystem` (see [CLAUDE.md](../CLAUDE.md), "Hard rules").
-The two-state contract fields come from Veil's generated step lemmas
-(`<relation>.mono`, `<action>.frame_<f>`, `<f>.init`) and the
-`step_property [monotonicity]` of [Conductor.lean](Conductor.lean); the two
-facts about the single action `complete_slot` (`complete_effect_tr`,
-`complete_frame_other`) unfold its transition body with the `conductor_tr`
-and `conductor_field_simp` macros, neither of which names an action.
 [CompositionContracts.md](../docs/CompositionContracts.md) §4 has the three
-sources and when each applies. -/
+sources of a two-state contract fact and when each applies. -/
 
 open Veil
 
@@ -213,10 +189,10 @@ this is the glue's claim *as a function of its assumptions*. -/
 
 The paper's top-level safety property over ordered local logs, derived
 from the SMT-checked slot-indexed residues: `log_agreement` gives
-same-slot agreement, and `skip_agreement` + `appended_prefix_resolved` +
-`resolved_backed` (+ the `appended → delivered → opened` chain) give
-mutual downward closure; `sorted_prefix_agreement` lifts the two to
-positional prefix consistency. A validator's *local log* is any list
+same-slot agreement, and `log_gapless` gives mutual downward closure (below
+a slot in one correct log, every slot is in that log, so a slot of one log
+below a slot of the other is in the other); `sorted_prefix_agreement` lifts
+the two to positional prefix consistency. A validator's *local log* is any list
 enumerating its `appended` relation in strictly increasing slot order
 (`IsLog`) — existence of such a list for a reachable state is a
 finiteness fact (each action appends at most one entry) deliberately not
@@ -256,11 +232,7 @@ theorem positional_log_safety
     {Li Lj : List (slot × pvector)} (hLi : IsLog st i Li) (hLj : IsLog st j Lj) :
     ∀ k (h₁ : k < Li.length) (h₂ : k < Lj.length), Li[k]'h₁ = Lj[k]'h₂ := by
   have hla := reachable_log_agreement hreach
-  have hsa := reachable_skip_agreement hreach
-  have hrb := reachable_resolved_backed hreach
-  have hapr := reachable_appended_prefix_resolved hreach
-  have had := reachable_appended_delivered hreach
-  have hdo := reachable_delivered_opened hreach
+  have hgl := reachable_log_gapless hreach
   apply sorted_prefix_agreement (r := fun a b : slot => TotalOrder.le a b ∧ a ≠ b)
   · intro a ⟨_, hne⟩; exact hne rfl
   · intro a b ⟨hab, hne⟩ ⟨hba, _⟩; exact hne (TotalOrder.le_antisymm _ _ hab hba)
@@ -277,298 +249,17 @@ theorem positional_log_safety
     have hai := (hLi.2 s v).mp hv
     have haj := (hLj.2 s v').mp hv'
     exact hla i j s v v' ⟨hi, hj, hai, haj⟩
-  · -- downward closure Li → Lj
-    intro s v s' v' hv hv' hr
-    have hai := (hLi.2 s v).mp hv
-    have haj := (hLj.2 s' v').mp hv'
-    -- below an appended slot, everything is resolved at j
-    have hres := hapr j s' s v' ⟨hj, haj, hr⟩
-    rcases hrb j s ⟨hj, hres⟩ with hskip | ⟨u, hu⟩
-    · -- skipped at j contradicts i having opened s
-      exfalso
-      have hdel := had i s v ⟨hi, hai⟩
-      have hop := hdo i s v ⟨hi, hdel⟩
-      exact hsa i j s ⟨hi, hj, hop⟩ hskip
-    · exact ⟨u, (hLj.2 s u).mpr hu⟩
-  · -- downward closure Lj → Li
-    intro s v s' v' hv hv' hr
-    have hai := (hLj.2 s v).mp hv
-    have haj := (hLi.2 s' v').mp hv'
-    have hres := hapr i s' s v' ⟨hi, haj, hr⟩
-    rcases hrb i s ⟨hi, hres⟩ with hskip | ⟨u, hu⟩
-    · exfalso
-      have hdel := had j s v ⟨hj, hai⟩
-      have hop := hdo j s v ⟨hj, hdel⟩
-      exact hsa j i s ⟨hj, hi, hop⟩ hskip
-    · exact ⟨u, (hLi.2 s u).mpr hu⟩
+  · -- downward closure Li → Lj: below an appended slot of j's log, every
+    -- slot is in j's log
+    intro s _ s' v' _ hv' hr
+    obtain ⟨u, hu⟩ := hgl j s' s v' ⟨hj, (hLj.2 s' v').mp hv', hr⟩
+    exact ⟨u, (hLj.2 s u).mpr hu⟩
+  · -- downward closure Lj → Li, symmetrically
+    intro s _ s' v' _ hv' hr
+    obtain ⟨u, hu⟩ := hgl i s' s v' ⟨hi, (hLi.2 s' v').mp hv', hr⟩
+    exact ⟨u, (hLi.2 s u).mpr hu⟩
 
 end Cadence
-
-/-! ## Conductor: `Invariants` hold in every reachable state -/
-
-namespace Conductor
-open Classical
-
-variable {slot window time node acsstate : Type}
-  [Inhabited slot] [Inhabited window] [Inhabited time] [Inhabited node] [Inhabited acsstate]
-  [TotalOrderWithMinimum slot] [TotalOrderWithMinimum window] [TotalOrder time]
-  [fm : FaultModel node] [acs : ACSSafety node slot acsstate fm.byz]
-
-/-! Every reachable state of the Conductor satisfies the assembled invariant
-clump — for every fault model and every ACS instance satisfying the
-contract's state-level fragment — plus one named `reachable_<property>`
-projection per conjunct. Emitted by Veil from the per-action preservation
-lemmas `#gen_theorems` persisted in [Conductor.lean](Conductor.lean),
-as in the `Cadence` namespace above. -/
-#gen_composition Conductor
-
-/-! ### Conductor ⊨ OrchestratorSafety
-
-The instance theorem of [CompositionContracts.md](../docs/CompositionContracts.md) §4: the Conductor's own
-transition system, packaged as the state-level orchestrator contract that
-the `Cadence` glue module consumes. Every field is proven; the temporal
-fields of the full `Orchestrator` are the `OrchestratorTemporal` class,
-instantiated by `Conductor.conductorTemporal`
-([Conductor/Temporal.lean](Conductor/Temporal.lean)). -/
-
-/-- The `TotalOrder` a `TotalOrderWithMinimum` carries: the contract classes
-are stated over Veil's plain `TotalOrder`, the Conductor over the richer
-class. Scoped, so the glue-side `slot_ord` and this bridge are the same
-instance wherever the Conductor's instance is used. -/
-@[implicit_reducible]
-scoped instance _root_.TotalOrderWithMinimum.toTotalOrder {t : Type} [ord : TotalOrderWithMinimum t] :
-    TotalOrder t where
-  le := ord.le
-  le_refl := ord.le_refl
-  le_trans := ord.le_trans
-  le_antisymm := ord.le_antisymm
-  le_total := ord.le_total
-
-/-- The abstract field representation of the Conductor state, at the
-canonical `Classical` instances. -/
-local macro "afr%" f:ident : term =>
-  `(@Conductor.instAbstractFieldRepresentation slot window time node acsstate
-    (fun a b => Classical.propDecidable (a = b)) (fun a b => Classical.propDecidable (a = b))
-    (fun a b => Classical.propDecidable (a = b)) (fun a b => Classical.propDecidable (a = b))
-    (fun a b => Classical.propDecidable (a = b))
-    $f)
-
-/-- The Conductor's `opened` relation, read at the canonical representation:
-the contract's `open(s)` observable. -/
-noncomputable abbrev Opened (st : Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
-    (i : node) (s : slot) : Prop :=
-  @Veil.FieldRepresentation.get _ _ _ (afr% Conductor.State.Label.opened) st.opened i s = true
-
-/-- The Conductor's `completed` relation: the contract's record of the
-`complete(s)` input. -/
-noncomputable abbrev Completed (st : Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
-    (i : node) (s : slot) : Prop :=
-  @Veil.FieldRepresentation.get _ _ _ (afr% Conductor.State.Label.completed) st.completed i s = true
-
-/-- The Conductor's clock `now`: the contract's `clock`. -/
-noncomputable abbrev Clock (st : Conductor.State (Conductor.FieldAbstractType slot window time node acsstate)) : time :=
-  @Veil.FieldRepresentation.get _ _ _ (afr% Conductor.State.Label.now) st.now
-
-/-- The labels of the `complete(s)` input; every other label is an internal
-step of the orchestrator. -/
-def Label.isComplete : Conductor.Label slot window time node acsstate → Prop
-  | .complete_slot _ _ => True
-  | _ => False
-
-/-- Expose one action's pre-computed transition body: dispatch the label,
-then rewrite the derived transition to `<action>.ext.tr` and unfold it with
-Veil's `trSimp` set (exactly the `derived_eq` theorems and the `tr`
-definitions, for every action of every module in scope). -/
-local macro "conductor_tr" h:ident : tactic =>
-  `(tactic| (simp only [Conductor.relationalTransitionSystem, Conductor.Next, Conductor.NextAct] at $h:ident
-             simp only [trSimp] at $h:ident))
-
-/-- Evaluate the field-representation `get`/`set` pair at the canonical
-(functional) representation, in every hypothesis and the goal. -/
-local macro "conductor_field_simp" : tactic =>
-  `(tactic| simp +unfoldPartialApp [Opened, Completed, Clock,
-      Veil.FieldRepresentation.set, Veil.FieldRepresentation.get,
-      Veil.CanonicalField.set, Veil.FieldUpdateDescr.fieldUpdate, Veil.FieldUpdatePat.match,
-      Veil.IteratedArrow.curry, Veil.IteratedArrow.uncurry, Veil.IteratedProd.patCmp,
-      instIsSubStateOfRefl.setIn_overwrite, instIsSubStateOfRefl.getFrom_id] at *)
-
-section StepFacts
-variable {th : Conductor.Theory slot window time node acsstate}
-  {st st' : Conductor.State (Conductor.FieldAbstractType slot window time node acsstate)}
-
-/-- An `open(s)` output stands across every action: the generated
-whole-system monotonicity lemma of `opened`. -/
-theorem opened_mono_tr {l : Conductor.Label slot window time node acsstate}
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st l st')
-    (j : node) (s0 : slot) (h : Opened st j s0) : Opened st' j s0 :=
-  Conductor.opened.mono htr j s0 h
-
-/-- A `complete(s)` record stands across every action: the generated
-whole-system monotonicity lemma of `completed`. -/
-theorem completed_mono_tr {l : Conductor.Label slot window time node acsstate}
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st l st')
-    (j : node) (s0 : slot) (h : Completed st j s0) : Completed st' j s0 :=
-  Conductor.completed.mono htr j s0 h
-
-/-- Internal steps leave `completed` untouched: the generated per-action
-frame lemma of each internal action. -/
-theorem completed_frame_internal {l : Conductor.Label slot window time node acsstate}
-    (hl : ¬ Label.isComplete l)
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st l st')
-    (j : node) (s0 : slot) : Completed st' j s0 ↔ Completed st j s0 := by
-  cases l with
-  | complete_slot => exact (hl trivial).elim
-  | tick => simp only [Completed, Conductor.tick.frame_completed htr]
-  | acs_propose => simp only [Completed, Conductor.acs_propose.frame_completed htr]
-  | acs_step => simp only [Completed, Conductor.acs_step.frame_completed htr]
-  | enter_window => simp only [Completed, Conductor.enter_window.frame_completed htr]
-  | open_slot => simp only [Completed, Conductor.open_slot.frame_completed htr]
-
-set_option maxHeartbeats 2000000 in
-/-- `complete(s)` at `i` records nothing but `(i, s)`. -/
-theorem complete_frame_other {i : node} {s : slot}
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st (.complete_slot i s) st')
-    (j : node) (s0 : slot) (hne : j ≠ i ∨ s0 ≠ s) : Completed st' j s0 ↔ Completed st j s0 := by
-  conductor_tr htr; (repeat (obtain ⟨_, htr⟩ := htr)); conductor_field_simp
-  intro hij hs
-  subst hij; subst hs
-  rcases hne with h | h <;> exact absurd rfl h
-
-/-- `complete(s)` at `i` records `(i, s)`. -/
-theorem complete_effect_tr {i : node} {s : slot}
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st (.complete_slot i s) st') :
-    Completed st' i s := by
-  conductor_tr htr; (repeat (obtain ⟨_, htr⟩ := htr)); conductor_field_simp
-
-/-- Initially nothing is opened: the generated initial-value lemma. -/
-theorem init_not_opened
-    (hinit : (Conductor.relationalTransitionSystem slot window time node acsstate).init th st)
-    (i : node) (s : slot) : ¬ Opened st i s :=
-  fun h => Bool.false_ne_true ((Conductor.opened.init hinit i s).symm.trans h)
-
-/-- Initially nothing is completed: the generated initial-value lemma. -/
-theorem init_not_completed
-    (hinit : (Conductor.relationalTransitionSystem slot window time node acsstate).init th st)
-    (i : node) (s : slot) : ¬ Completed st i s :=
-  fun h => Bool.false_ne_true ((Conductor.completed.init hinit i s).symm.trans h)
-
-/-- The paper's Monotonicity, in the contract's step form, from the checked
-`step_property [monotonicity]` cells: `Conductor.monotonicity_step` is the
-property over every label, from the assumptions and the invariants at the
-pre-state. -/
-theorem monotonicity_tr {l : Conductor.Label slot window time node acsstate}
-    (hassu : (Conductor.relationalTransitionSystem slot window time node acsstate).assumptions th)
-    (hinv : Conductor.Invariants (Conductor.Theory slot window time node acsstate)
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
-      slot window time node acsstate (Conductor.FieldAbstractType slot window time node acsstate) th st)
-    (htr : (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st l st')
-    (i : node) (s s' : slot) (hi : ¬ fm.byz i)
-    (hs' : Opened st i s') (hle : TotalOrderWithMinimum.le s s') (hne : s ≠ s')
-    (hns : ¬ Opened st i s) : ¬ Opened st' i s :=
-  Conductor.monotonicity_step hassu hinv htr i s s' ⟨hi, hs', hle, hne, hns⟩
-
-end StepFacts
-
-set_option maxHeartbeats 1000000 in
-/-- **`Conductor ⊨ OrchestratorSafety`.** For every Conductor theory `th`
-(its immutable configuration: the slots' starting times, window 1, the ACS
-instances' initial states), fault model `fm` and ACS satisfying `ACSSafety`
-— the one contract the Conductor consumes — the Conductor's transition system
-is an instance of the state-level orchestrator contract. `init` is the Conductor's initial-state
-relation together with its theory assumptions, `step` its transitions other
-than `complete_slot`, `complete` the `complete_slot` action, `trans` any
-transition, `reachable` its reachable set; `opened` and `completed` are the
-relations of those names. Every property field is proven — the closure
-fields by the reachability constructors, the step fields by
-`opened_mono_tr` and its siblings, Monotonicity by `monotonicity_tr`, and
-open-prefix agreement by projecting `safety [open_prefix_agreement]` out of
-`invariants_of_reachable`. -/
-@[implicit_reducible]
-noncomputable def orchestratorSafety (th : Conductor.Theory slot window time node acsstate) :
-    OrchestratorSafety node slot (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
-      time fm.byz where
-  init st := (Conductor.relationalTransitionSystem slot window time node acsstate).assumptions th ∧
-    (Conductor.relationalTransitionSystem slot window time node acsstate).init th st
-  step st st' := ∃ l, ¬ Label.isComplete l ∧
-    (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st l st'
-  complete st i s st' :=
-    (Conductor.relationalTransitionSystem slot window time node acsstate).tr th st (.complete_slot i s) st'
-  trans st st' := (Conductor.relationalTransitionSystem slot window time node acsstate).next th st st'
-  reachable st := (Conductor.relationalTransitionSystem slot window time node acsstate).reachable th st
-  step_trans _ _ h := ⟨h.choose, h.choose_spec.2⟩
-  complete_trans _ _ _ _ h := ⟨_, h⟩
-  reachable_init st h := Veil.RelationalTransitionSystem.reachable.init st h.1 h.2
-  reachable_trans st st' hr hn := Veil.RelationalTransitionSystem.reachable.step st st' hr hn
-  opened := Opened
-  completed := Completed
-  clock := Clock
-  start_time := th.start_time
-  opened_mono _ _ i s _ hn h := opened_mono_tr hn.choose_spec i s h
-  completed_mono _ _ i s _ hn h := completed_mono_tr hn.choose_spec i s h
-  complete_effect _ _ _ _ h := complete_effect_tr h
-  complete_frame _ _ _ _ j s' h _ hne := complete_frame_other h j s' hne
-  completed_step_frame _ _ i s h _ := completed_frame_internal h.choose_spec.1 h.choose_spec.2 i s
-  init_opened _ i s h := init_not_opened h.2 i s
-  init_completed _ i s h := init_not_completed h.2 i s
-  integrity_timing _ hr i s hi hop := reachable_opened_after_start hr i s ⟨hi, hop⟩
-  monotonicity _ _ i s s' hr hn hi hs' hle hne hns :=
-    monotonicity_tr (Veil.RelationalTransitionSystem.reachable_assumptions _ th _ hr)
-      (invariants_of_reachable hr) hn.choose_spec i s s' hi hs' hle hne hns
-  open_prefix_agreement _ hr i j s s' hi hj his hjs hle hne :=
-    reachable_open_prefix_agreement hr i j s s'
-      ⟨hi, hj, his, hjs, (TotalOrderWithMinimum.le_lt s' s).mpr ⟨hle, hne⟩⟩
-
-/-! ### The full `Orchestrator`
-
-`OrchestratorSafety` above is proven. What lies between it and the full
-`Orchestrator` (the paper's Module 2 (`mod:orchestrator_2`),
-[Interfaces.lean](Interfaces.lean)) is an instance of
-**`OrchestratorTemporal … (S := orchestratorSafety th)`**, a class whose
-every field is already stated over `(orchestratorSafety th).init`,
-`.trans`, `.reachable` and `.opened`, so nothing is restated at the
-Conductor's types.
-
-Its fields are the formal counterparts of the paper's Totality
-(Lemma 15 (`lemma:conductor-totality`)), `B`-Boundedness (Lemma 14 (`lem:boundedness`),
-`B = 2W − p`) and `R`-Recovery (Lemma 16 (`lemma:conductor-recovery`),
-`R = 2Wτ`), together with the admissible execution model they are stated
-for. The instance is proven, for an arbitrary ACS meeting its contract:
-`Conductor.conductorTemporal` ([Conductor/Temporal.lean](Conductor/Temporal.lean)),
-from `Conductor.totality`, `Conductor.boundedness` and `Conductor.recovery`,
-with `Admissible` the timing model of
-[Conductor/Schedule.lean](Conductor/Schedule.lean). `Conductor.conductorFull`
-joins it with the fragment below.
-
-Integrity's timing half is proven: it is a first-order fact about a
-reachable state, so it sits in the fragment above (`integrity_timing`, from
-`safety [opened_after_start]`) and the glue may use it. -/
-
-/-- Given a temporal level **at this fragment**, the Conductor is a full
-`Orchestrator`. Nothing is restated to join them: the safety fields come
-from `orchestratorSafety th`, the rest from `h`, and
-`(orchestrator_of_temporal h).toOrchestratorSafety` is `orchestratorSafety
-th` by `rfl` — so the composition consumes exactly what was proven. -/
-@[implicit_reducible]
-noncomputable def orchestrator_of_temporal [Add time]
-    {th : Conductor.Theory slot window time node acsstate}
-    (h : OrchestratorTemporal node slot
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate)) time
-      fm.byz (S := orchestratorSafety th)) :
-    Orchestrator node slot
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate)) time
-      fm.byz :=
-  { orchestratorSafety th, h with }
-
-/-- The fragment the composition consumes is exactly the one that was
-proven — the join drops nothing. -/
-theorem orchestrator_of_temporal_toSafety [Add time]
-    {th : Conductor.Theory slot window time node acsstate}
-    (h : OrchestratorTemporal node slot
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate)) time
-      fm.byz (S := orchestratorSafety th)) :
-    (orchestrator_of_temporal h).toOrchestratorSafety = orchestratorSafety th := rfl
-
-end Conductor
 
 /-! ## The pinned trust base
 
@@ -577,24 +268,10 @@ persisted VC theorems this file composes are kernel-checked reconstructed
 proofs, with **no `sorryAx`**, and the step-level contract fields are proven
 by unfolding Veil's own transition definitions. A regression that
 reintroduces trusted SMT anywhere below these theorems (e.g. a module sweep
-silently falling back to `veil.smt.trust true`) fails these guards. The
-temporal-conditioned full instance is pinned too: its extra assumptions
-enter as a *hypothesis*, never as an axiom. -/
+silently falling back to `veil.smt.trust true`) fails these guards. -/
 
 /--
 info: 'Cadence.positional_log_safety' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms Cadence.positional_log_safety
-
-/--
-info: 'Conductor.orchestratorSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Conductor.orchestratorSafety
-
-/--
-info: 'Conductor.orchestrator_of_temporal' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Conductor.orchestrator_of_temporal

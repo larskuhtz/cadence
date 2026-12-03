@@ -14,6 +14,8 @@ otherwise verbatim.*
 
 *Maintainers' note (2026-09-30): `Cadence/FallbackReceipt/PreFix.lean`, cited below, has left the working tree; it is kept at the tag `v1-receipt-refutation`.*
 
+*Maintainers' note (2026-12-03): on the branch `fixed-schedule` the Conductor model (`Cadence/Conductor.lean`), cited below, and its ACS median lemmas are removed; `master` keeps them ([FixedSchedule.md](FixedSchedule.md) §6 X1).*
+
 Three questions were asked:
 
 1. Does the model **faithfully implement** the protocol as described in the paper?

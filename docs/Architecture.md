@@ -15,8 +15,9 @@ theorems and their trust base are on one page,
 level down: [ChorusDesign.md](ChorusDesign.md) for the Chorus model, and
 [ConductorDesign.md](ConductorDesign.md) plus the module headers of
 [Cadence/Cadence.lean](../Cadence/Cadence.lean) and
-[Cadence/Conductor.lean](../Cadence/Conductor.lean) for the
-composition-layer models.
+[Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean) for the
+composition-layer models, and [FixedSchedule.md](FixedSchedule.md) for the
+fixed schedule this branch carries.
 
 ## 1. What is being verified
 
@@ -29,9 +30,11 @@ formalisation mirrors that decomposition one-to-one:
   consensus: `k` concurrent proposers, a two-round fast path, and a
   fallback path (fallback voting → MVBA → a final commit round).
   Modelled in [Cadence/Chorus.lean](../Cadence/Chorus.lean).
-* **Conductor** (Appendix D (`section:conductor-formal`), the ACS version) — the
-  window-based orchestrator that schedules slots. Modelled in
-  [Cadence/Conductor.lean](../Cadence/Conductor.lean).
+* **The gate** ([FixedSchedule.md](FixedSchedule.md) §2.1) — the
+  orchestrator that schedules slots on this branch, in place of the paper's
+  window-based Conductor (Appendix D (`section:conductor-formal`)), whose
+  model and proofs are on `master`. Modelled in
+  [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean).
 * **Cadence** (Appendix B (`section:framework`)) — the extreme-pipelining glue that
   runs one slot-consensus instance per slot under the orchestrator and
   assembles the MCP log. Modelled in [Cadence/Cadence.lean](../Cadence/Cadence.lean).
@@ -59,16 +62,15 @@ Each paper module is a type class in
 protocol is a Veil model that *implements* one contract and *consumes* the
 contracts below it. Each arrow reads "fills the contract constraint above
 it", and each is a Lean instance rather than a correspondence argued in
-prose. The dashed box is the ACS, an assumed module (§4 item 3).
+prose.
 
-![The modules and their contracts: the composed claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the Conductor, which meets Orchestrator and consumes the assumed ACS; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](diagrams/modules-contracts.svg)
+![The modules and their contracts: the composed safety claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](diagrams/modules-contracts.svg)
 
 | Paper module | Contract class | Implementation | Instances |
 |---|---|---|---|
 | Module 1 (`mod:slotconsensus`) | `SlotConsensusSafety` / `SlotConsensus` | [Cadence/Chorus.lean](../Cadence/Chorus.lean) | `Chorus.slotConsensusSafety`, `Chorus.chorusTemporal`, the full `Chorus.slotConsensusFull` |
-| Module 2 (`mod:orchestrator_2`) | `OrchestratorSafety` / `Orchestrator` | [Cadence/Conductor.lean](../Cadence/Conductor.lean) | `Conductor.orchestratorSafety`, `Conductor.conductorTemporal`, the full `Conductor.conductorFull`, for every ACS meeting its contract |
+| Module 2 (`mod:orchestrator_2`) | `OrchestratorSafety` / `Orchestrator` | [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean), the gate | `FixedSchedule.orchestratorSafety`, `FixedSchedule.gateTemporal`, the full `FixedSchedule.gateFull` |
 | Module 3 (`mod:mvba`) | `MVBASafety` / `MVBA` | [Cadence/Mvba.lean](../Cadence/Mvba.lean) | `Mvba.mvbaSafety`, `Mvba.mvbaTemporal`, the full `Mvba.mvbaFull` |
-| Module 4 (`mod:acs`) | `ACSSafety` / `ACS` | assumed module | the ideal model `Cadence.IdealAcs.acsSafety`, `Cadence.IdealAcs.acsTemporal` ([IdealAcs.lean](../Cadence/Conductor/IdealAcs.lean)), a consistency witness |
 
 The fallback receipt/propose layer
 ([Cadence/FallbackReceipt.lean](../Cadence/FallbackReceipt.lean)) implements
@@ -100,25 +102,24 @@ here rather than repeating them.
 | [Cadence/Chorus.lean](../Cadence/Chorus.lean) | 57 | 9 safety + 114 invariants + 1 step property | pinned: `#veil_status Chorus` in [Chorus/Certify.lean](../Cadence/Chorus/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked), + 66 manual Lean proofs for e-matching-divergent or near-budget cells (six of them the Byzantine assembly actions' copies of the collector's cells), and one cell that runs the automatic solver step with the Bool-atom fold off rather than a hand proof (`vote × fastqc_complete_implies_mvba_evidence`; [Dependencies.md](Dependencies.md) § "Native shared libraries"); the MVBA enters as a class constraint, so its axioms are hypotheses of every cell |
 | [Cadence/Mvba.lean](../Cadence/Mvba.lean) | 29 | 3 safety + 50 invariants + 1 step property | pinned: `#veil_status Mvba` in [Mvba/Certify.lean](../Cadence/Mvba/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked), + 9 manual Lean proofs: 5 for the argument-carrying cells (the lock-persistence step, at both actions that create a prepare certificate; cross-view certificate agreement, at both actions that create a commit certificate; and agreement at the decision `form_own_commitqc` makes), and 4 frame cells at the two timeout actions that the solver found too slowly for a CI runner |
 | [Cadence/FallbackReceipt.lean](../Cadence/FallbackReceipt.lean) | 9 | 1 safety + 20 invariants | pinned: `#veil_status FallbackReceipt` in [FallbackReceipt/Certify.lean](../Cadence/FallbackReceipt/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked, no trusted step) |
-| [Cadence/Conductor.lean](../Cadence/Conductor.lean) | 6 | 5 safety + 20 invariants + 3 step properties | 200 | cvc5, **proof-reconstructed** (kernel-checked); the ACS enters as a class constraint |
-| [Cadence/Cadence.lean](../Cadence/Cadence.lean) | 7 | 4 safety + 23 invariants | 224 | cvc5, **proof-reconstructed** (kernel-checked); the sub-protocols enter as class constraints, so the contract axioms are hypotheses of every cell |
+| [Cadence/Cadence.lean](../Cadence/Cadence.lean) | 7 | 4 safety + 19 invariants | 192 | cvc5, **proof-reconstructed** (kernel-checked); the sub-protocols enter as class constraints, so the contract axioms are hypotheses of every cell |
 | [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean) | 3 | 3 safety + 1 invariant | 20 | cvc5, **proof-reconstructed** (kernel-checked); it consumes no contract and has no assumption |
 
 The last row is the gate of the fixed-schedule protocol
-([FixedSchedule.md](FixedSchedule.md) §2.1), a model beside the Conductor;
-the other rows are the paper's protocol.
+([FixedSchedule.md](FixedSchedule.md) §2.1), the orchestrator on this
+branch.
 
 The VC count is not arbitrary and can be recomputed from the model: one
 condition per (label × safety-or-invariant), where the labels are the actions
 plus the initializer; one per (action × step property); and one does-not-throw
 condition per label. For the first three modules the total is pinned in the
-build by `#veil_status` (§6); for the other three it is reported by the
+build by `#veil_status` (§6); for the other two it is reported by the
 in-file sweep.
 
-**All six modules run with proof reconstruction** (`veil.smt.trust
+**All five modules run with proof reconstruction** (`veil.smt.trust
 false`): every ✅ is a proof re-checked by Lean's kernel, not a trusted
 solver verdict. Where the VCs are discharged differs by module size:
-[Cadence/Cadence.lean](../Cadence/Cadence.lean)/[Conductor.lean](../Cadence/Conductor.lean)/[FixedSchedule.lean](../Cadence/FixedSchedule.lean) run an in-file sweep
+[Cadence/Cadence.lean](../Cadence/Cadence.lean)/[FixedSchedule.lean](../Cadence/FixedSchedule.lean) run an in-file sweep
 (`#check_invariants`); [Cadence/Chorus.lean](../Cadence/Chorus.lean)/[FallbackReceipt.lean](../Cadence/FallbackReceipt.lean)/[Mvba.lean](../Cadence/Mvba.lean)
 only *state* their VCs (a persistent registry) and the per-action proof
 files discharge them (§6). A per-cell fallback ladder (seed retries → the
@@ -150,9 +151,9 @@ proof-file families), and inductions over the generated `reachable`
 relation assemble them into "every reachable state satisfies the
 invariant clump" (`invariants_of_reachable`, plus one named
 `reachable_<property>` projection per conjunct — emitted by
-`#gen_composition` for all six verified modules: in the families'
-`Certify.lean` files, in [Cadence/Composition.lean](../Cadence/Composition.lean) for the Conductor
-and the glue, and in [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)
+`#gen_composition` for all five verified modules: in the families'
+`Certify.lean` files, in [Cadence/Composition.lean](../Cadence/Composition.lean) for
+the glue, and in [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)
 for the gate), from which the paper's
 *module contracts* ([Cadence/Interfaces.lean](../Cadence/Interfaces.lean)) are
 instantiated. The contracts are type classes over an explicit abstract
@@ -162,32 +163,28 @@ hypotheses, never restated), and the full class with every temporal and
 quantitative obligation over explicit runs
 ([CompositionContracts.md](CompositionContracts.md)):
 
-* `Conductor ⊨ OrchestratorSafety` (`Conductor.orchestratorSafety`, every
-  field proven — the two-state fields from Veil's transition bodies) and
-  the paper's **positional MCP Safety** (Definition 1 (`def:safety`) over ordered logs) —
+* the paper's **positional MCP Safety** (Definition 1 (`def:safety`) over
+  ordered logs) for the glue over any contract instances, and that a
+  correct log has no gap (`Cadence.reachable_log_gapless`) —
   [Cadence/Composition.lean](../Cadence/Composition.lean);
 * `FixedSchedule ⊨ OrchestratorSafety`
   (`FixedSchedule.orchestratorSafety`, every field proven, for every gate
   relation) — the gate of the fixed-schedule protocol as an instance of the
-  same contract,
+  contract,
   [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean);
   and over that fragment the gate's four timed claims at numbered slots,
-  each in rely form, with the run model `FixedSchedule.Admissible` and its
-  two contract fields (`FixedSchedule.admissible_exists`,
-  `FixedSchedule.clock_agrees`). The contract instance of the temporal
-  level is a later stage ([FixedSchedule.md](FixedSchedule.md) §6);
+  each in rely form, with the run model `FixedSchedule.Admissible`;
 * `Chorus ⊨ SlotConsensusSafety` (`Chorus.slotConsensusSafety`) —
   [Cadence/Chorus/Compose.lean](../Cadence/Chorus/Compose.lean), over the composed
   certificate and named per-property projections of
   [Cadence/Chorus/Certify.lean](../Cadence/Chorus/Certify.lean);
-* the **composed system** — the glue's MCP Safety instantiated at those two
-  instances, conditional only on the Conductor's ACS contract `ACSSafety`
-  (`Cadence.system_positional_log_safety`,
+* the **composed system** — the glue's MCP Safety and its gapless logs
+  instantiated at those two instances, with no contract hypothesis left
+  (`Cadence.system_positional_log_safety`, `Cadence.system_log_gapless`,
   [Cadence/System.lean](../Cadence/System.lean));
-* the Conductor's and Chorus's temporal levels **are** instantiated:
-  `Conductor.conductorTemporal` at `Conductor.orchestratorSafety`, for an
-  arbitrary ACS meeting its contract
-  ([Cadence/Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)),
+* the gate's and Chorus's temporal levels **are** instantiated:
+  `FixedSchedule.gateTemporal` at the gate's fragment, at numbered slots
+  ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)),
   and `Chorus.chorusTemporal` at `Chorus.slotConsensusSafety`
   ([Cadence/Chorus/Temporal.lean](../Cadence/Chorus/Temporal.lean)), each
   joined into its full contract by the definition (`…_of_temporal`) that
@@ -228,23 +225,15 @@ quantitative obligation over explicit runs
   premises (`Chorus.timed_termination_tight`), under the timing model of
   [Cadence/Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean); they
   are the timing fields of `Chorus.chorusWithTotality`;
-* **the Conductor's timed claims over timed runs**: `d_tot`-Totality
-  (`Conductor.totality`), `(2W − p)`-Boundedness (`Conductor.boundedness`)
-  and `(2Wτ)`-Recovery (`Conductor.recovery`), under the timing model of
-  [Cadence/Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean),
-  for an arbitrary ACS meeting its contract;
-* **the composed system's timed claims**: Corollary 4, Lemma 5,
-  `𝓡`-Liveness and censorship resistance (`Composed.corollary4`,
-  `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.censorship`,
-  [Cadence/Composed/](../Cadence/Composed/Schedule.lean)), with every
-  condition each module takes from its caller discharged as a theorem
-  about the composed run;
+* **the composed system's timed claims** on the fixed schedule (Corollary
+  4, bounded concurrency, Liveness, censorship resistance) are established
+  in the stages after X1 ([FixedSchedule.md](FixedSchedule.md) §6);
 * **non-vacuity of every liveness claim**: one model and run per leg
   meeting all of a claim's premises at once — the MVBA's
   ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean)), Chorus's
   ([Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean)) and the
-  composed system's, which covers the Conductor's claims too
-  ([Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean));
+  gate's
+  ([Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean));
   [Premises.md](Premises.md) has the ledgers.
 
 **Method 4 — documented meta-theory.** What is deliberately *not*
@@ -271,12 +260,10 @@ The paper's headline properties and their formal counterparts:
 | Certificate formation (`FBCert`/`fbCommitQC` from all-correct participation; a per-proposer commitQC from any supermajority of correct fast commit votes — the counting steps of Lemma 11 (`lemma:chorus-termination`)'s other branches) | `fbcert_of_honest_fallback_votes`, `fbcommitqc_of_honest_commit_votes`, `commitqc_of_honest_fast_dominant` ([Cadence/Chorus/Counting.lean](../Cadence/Chorus/Counting.lean)), all `n = 3f+1` | Lean (commitQC leg: sweep + Lean) |
 | Progress dichotomy (Lemma 11 (`lemma:chorus-termination`)'s case split as one statement: saturated reachable state ⇒ per-proposer commitQCs from correct votes alone, or MVBA invoked with per-proposer decide evidence) | `progress_dichotomy_of_saturation` ([Cadence/Chorus/Progress.lean](../Cadence/Chorus/Progress.lean)), all `n = 3f+1` | sweep + Lean |
 | The MVBA's lock check is load-bearing (Supplement, Lemma 8 (`lem:lock-persistence`)'s premise; the mutation test of [docs/MvbaPlan.md](MvbaPlan.md) §4): without it, two correct validators decide differently | pinned model-checker violation, [Cadence/Mvba/NoLock.lean](../Cadence/Mvba/NoLock.lean) | model check |
-| Conductor as the paper's orchestrator, state-level: open-prefix agreement, Monotonicity, Integrity (at most once), the observables' monotonicity and frames; boundedness in interval form | Conductor sweep + `Conductor.orchestratorSafety` ([Cadence/Composition.lean](../Cadence/Composition.lean)) | sweep + composition |
-| MCP Safety, positional form (Definition 1 (`def:safety`)) — for the glue over any contract instances, and for the composed system | `positional_log_safety` ([Cadence/Composition.lean](../Cadence/Composition.lean)); `system_positional_log_safety` ([Cadence/System.lean](../Cadence/System.lean)) | composition |
-| Conductor temporal claims (Totality, `d_tot`-Totality, `(2W − p)`-Boundedness, `(2Wτ)`-Recovery; Lemmas 14–16) | `Conductor.totality`, `Conductor.boundedness`, `Conductor.recovery` ([Cadence/Conductor/Induction.lean](../Cadence/Conductor/Induction.lean), [Boundedness.lean](../Cadence/Conductor/Boundedness.lean), [Recovery.lean](../Cadence/Conductor/Recovery.lean)); the contract fields in `Conductor.conductorTemporal` and `Conductor.conductorWithTotality` ([Cadence/Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)), for an arbitrary ACS meeting its contract, under the timing model of §4 item 4 | Lean over timed runs |
-| The gate's timed claims ([FixedSchedule.md](FixedSchedule.md) §3; the fixed-schedule protocol's counterparts of Lemmas 14–16): `B`-Boundedness, Totality and `d`-synchronized openings, completion of every slot by `T_s + Λ`, `Λ`-Recovery | `FixedSchedule.boundedness` ([Cadence/FixedSchedule/Boundedness.lean](../Cadence/FixedSchedule/Boundedness.lean)); `FixedSchedule.totality`, `FixedSchedule.totality_eventual`, `FixedSchedule.completion`, `FixedSchedule.recovery` ([Cadence/FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)), at `slot := ℕ`, under the premises of [Premises.md](Premises.md) §10 | Lean over timed runs |
-| The composed system's timed claims: Corollary 4 (`cor:chorus-correctness-within-cadence`), bounded concurrency (Lemma 5 (`lemma:cadence-bounded-concurrency`)), `𝓡`-Liveness (Lemma 2 (`lemma:cadence-liveness`)) and `𝓡`-censorship resistance (Definition 3 (`def:censorship-resistance`)) | `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.censorship` and the `_sharp` forms ([Cadence/Composed/](../Cadence/Composed/Schedule.lean)), under the premises of [Premises.md](Premises.md) §0 | Lean over timed runs |
-| Non-vacuity: every premise of a liveness claim holds together with the others | `Mvba.*_premises_satisfiable`, `Chorus.*_premises_satisfiable`, `Composed.Witness.*_premises_satisfiable`, `FixedSchedule.Witness.premises_satisfiable` ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean), [Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean), [Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean), [Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean)) | Lean (one model and run each) |
+| The gate as the orchestrator, state-level ([FixedSchedule.md](FixedSchedule.md) §3): no slot is skipped (and open-prefix agreement from it), Monotonicity, Integrity (at most once, and its timing half), the observables' monotonicity and frames | gate sweep + `FixedSchedule.orchestratorSafety` ([Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)) | sweep + composition |
+| MCP Safety, positional form (Definition 1 (`def:safety`)), and no gap in a correct log ([FixedSchedule.md](FixedSchedule.md) §3) — for the glue over any contract instances, and for the composed system | `positional_log_safety`, `safety [log_gapless]` ([Cadence/Composition.lean](../Cadence/Composition.lean), [Cadence/Cadence.lean](../Cadence/Cadence.lean)); `system_positional_log_safety`, `system_log_gapless` ([Cadence/System.lean](../Cadence/System.lean)) | sweep + composition |
+| The gate's timed claims ([FixedSchedule.md](FixedSchedule.md) §3; the fixed-schedule protocol's counterparts of Lemmas 14–16): `B`-Boundedness, Totality and `d`-synchronized openings, completion of every slot by `T_s + Λ`, `Λ`-Recovery | `FixedSchedule.boundedness` ([Cadence/FixedSchedule/Boundedness.lean](../Cadence/FixedSchedule/Boundedness.lean)); `FixedSchedule.totality`, `FixedSchedule.totality_eventual`, `FixedSchedule.completion`, `FixedSchedule.recovery` ([Cadence/FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)), at `slot := ℕ`, under the premises of [Premises.md](Premises.md) §10; the contract fields in `FixedSchedule.gateTemporal` and `FixedSchedule.gateWithTotality` ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)) | Lean over timed runs |
+| Non-vacuity: every premise of a liveness claim holds together with the others | `Mvba.*_premises_satisfiable`, `Chorus.*_premises_satisfiable`, `FixedSchedule.Witness.premises_satisfiable` ([Cadence/Mvba/Witness.lean](../Cadence/Mvba/Witness.lean), [Cadence/Chorus/Witness.lean](../Cadence/Chorus/Witness.lean), [Cadence/FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean)) | Lean (one model and run each) |
 | MVBA agreement, integrity, external validity (Module 3 (`mod:mvba`); the internal Supplement, Theorem 1 (`thm:agreement`) at the entries level and Supplement, Lemma 9 (`lem:external-validity`), for its leader-based instantiation — [Cadence/Mvba.lean](../Cadence/Mvba.lean)'s header pins the referent) | `safety [agreement]`, `[integrity]`, `[external_validity]` in [Cadence/Mvba.lean](../Cadence/Mvba.lean); instance fields of `Mvba.mvbaSafety` in [Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean) | sweep + composition |
 | MVBA Quiescence (Module 3 (`mod:mvba`)), and the module's inputs and their observables | proven in `Mvba.mvbaSafety` ([Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean)) from the transition bodies | composition |
 | MVBA `ℓ_MVBA`-Termination (Module 3 (`mod:mvba`); the internal Supplement, Theorem 2 (`thm:termination`), `O(fΔ)` at `k = f + 1`) | `Mvba.bounded_termination` ([Cadence/Mvba/BoundedTermination.lean](../Cadence/Mvba/BoundedTermination.lean)); the contract field in `Mvba.mvbaTemporal` ([Cadence/Mvba/Temporal.lean](../Cadence/Mvba/Temporal.lean)), under the timing model and hypotheses of §4 item 4 | Lean over timed runs |
@@ -292,8 +279,7 @@ in [Cadence.lean](../Cadence.lean)).
 The list is meant to be *checkable for completeness* rather than taken on
 trust. Every assumption below has a **name**. The premises of the liveness
 theorems are named definitions, listed on one page (item 2), and the
-assumption names — (A-viewsync), (A-leader-rotation-k), and the assumed
-ACS's (A-acs-termination) and (A-acs-totality) — appear verbatim in the
+assumption names — (A-viewsync) and (A-leader-rotation-k) — appear verbatim in the
 Lean sources where they are consumed, so `grep -rn '(A-' Cadence/`
 enumerates the consumers and would expose an assumption that had crept in
 without being listed here. The
@@ -338,21 +324,12 @@ and a human checks them, with the audit table, action by action.
      caller premises.
 3. **Primitive contracts as axioms**: `ThresholdIBE` (cryptographic
    hiding — an assumption, as for any crypto primitive;
-   [Cadence/Primitives.lean](../Cadence/Primitives.lean)) and the `ACS`
-   module contract ([Cadence/Interfaces.lean](../Cadence/Interfaces.lean))
-   — an assumed module: the target leaves the ACS unspecified (P17), so
-   no protocol here implements it and every field is assumed. A plain-Lean
-   ideal ACS (`Cadence.IdealAcs.acsSafety`, `acsTemporal`) shows the
-   contract satisfiable; it is a model, not a protocol.
+   [Cadence/Primitives.lean](../Cadence/Primitives.lean)). No module
+   contract is assumed: the paper's protocol assumes the ACS (Module 4
+   (`mod:acs`)), which the fixed schedule removes
+   ([FixedSchedule.md](FixedSchedule.md) §3).
 
-   What *is*
-   machine-checked is the consumption side: the Conductor takes the ACS's
-   two levels as class constraints and hypotheses, so it assumes exactly
-   the class. The first slot each validator computes from its decided set
-   is constrained by two model assumptions (`[acs_first_local]`,
-   `[acs_first_bracket]`), which the paper's lower median meets under the
-   fault bound (`Cadence.lowerMedian_first_assumptions`,
-   [AcsMedian.lean](../Cadence/AcsMedian.lean)). The `MVBA`
+   The `MVBA`
    contract is **not** on this list, on either side: `Mvba.mvbaSafety`
    ([Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean)) instantiates
    its state-level fragment from the leader-based protocol of the paper
@@ -362,8 +339,7 @@ and a human checks them, with the audit table, action by action.
    constraint (`instantiate mvba : MVBASafety …`) with
    [Cadence/System.lean](../Cadence/System.lean) filling it with that instance, so no MVBA
    property is assumed anywhere in the composed system. What that
-   consumption leaves is **one stated bridge**, of the
-   same kind as the ACS median bridge: Chorus's decision handlers and the
+   consumption leaves is **one stated bridge**: Chorus's decision handlers and the
    handlers of the `CommitQC` route `require` the certificate the
    representation names for an entry against Chorus's own network
    relations (a vote quorum for a `FastQC` entry, a fallback quorum and the
@@ -415,25 +391,24 @@ and a human checks them, with the audit table, action by action.
 4. **Temporal/quantitative module obligations**: totality, termination,
    `d_tot`-totality, Quiescence, boundedness, recovery — *fields* of the
    full contracts `Orchestrator`, `SlotConsensus`,
-   `SlotConsensusWithTotality`, `ACS`, `MVBA` in
+   `SlotConsensusWithTotality`, `MVBA` in
    [Cadence/Interfaces.lean](../Cadence/Interfaces.lean), stated over timed
    runs with an implementation-defined admissible-execution model.
-   **The orchestrator's Totality, Boundedness and Recovery are proven,
-   modulo the assumed ACS module.** `OrchestratorTemporal` and
-   `OrchestratorWithTotality` have instances, `Conductor.conductorTemporal`
-   and `Conductor.conductorWithTotality`
-   ([Cadence/Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)),
-   at `Conductor.orchestratorSafety`, joined into the full `Orchestrator` as
-   `Conductor.conductorFull`, for an arbitrary ACS meeting `ACSSafety` and
-   `ACSTemporal`. Every field is proven: Totality and `d_tot`-Totality from
-   `Conductor.totality`, `(2W − p)`-Boundedness from
-   `Conductor.boundedness`, `(2Wτ)`-Recovery from `Conductor.recovery`, at
-   the paper's values. Its `Admissible` is the claims' run premises by name
-   (`Sync`, [Cadence/Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean)),
-   and its admissible runs exist from every initial state (the idle run).
-   The ACS stays assumed: (A-acs-termination) and (A-acs-totality) are the
-   `ACS` contract's fields, which no protocol in this development
-   implements (the target leaves the ACS unspecified, P17).
+   **The orchestrator's Totality, Boundedness and Recovery are proven, in
+   rely form.** `OrchestratorTemporal` and `OrchestratorWithTotality` have
+   instances, `FixedSchedule.gateTemporal` and
+   `FixedSchedule.gateWithTotality`
+   ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)),
+   at the gate's fragment, joined into the full `Orchestrator` as
+   `FixedSchedule.gateFull`. Every field is proven: Totality and
+   `d`-Totality from `FixedSchedule.totality_eventual` and
+   `FixedSchedule.totality`, `B`-Boundedness from
+   `FixedSchedule.boundedness`, `Λ`-Recovery from `FixedSchedule.recovery`.
+   Totality and Recovery assume of the caller what the contract's fields
+   say, (R-tot) and (R-fin) ([Premises.md](Premises.md) §10). Its
+   `Admissible` is the claims' run premises by name (`Sync`,
+   [Cadence/FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean)),
+   and its admissible runs exist from every initial state (the eager run).
 
    **Chorus's Termination, ℓ-termination and `d_tot`-totality are
    proven.** `SlotConsensusTemporal` and `SlotConsensusWithTotality` have instances,
@@ -456,18 +431,13 @@ and a human checks them, with the audit table, action by action.
    instances are proven from named hypotheses, none of them an axiom, and
    each proves that admissible runs exist from every initial state. The
    hypotheses and the run premises are [Premises.md](Premises.md) §1–§6
-   and §9. The composed timed claims are proven from these instances
-   ([Cadence/Composed/](../Cadence/Composed/Schedule.lean)):
-   Corollary 4, Lemma 5 at `2W − p`, `𝓡`-Liveness and censorship
-   resistance, with every caller condition discharged and their premises
-   one list, [Premises.md](Premises.md) §0. That list holds together in one
-   model of the composed system
-   ([Cadence/Composed/Witness.lean](../Cadence/Composed/Witness.lean),
-   [Premises.md](Premises.md) §0.5). The models are untimed; the
-   latency bounds proven,
+   and §10. The composed timed claims on the fixed schedule, which
+   discharge the callers' conditions, are established in the stages after
+   X1 ([FixedSchedule.md](FixedSchedule.md) §6). The models are untimed;
+   the latency bounds proven,
    `Mvba.bounded_termination`, `Chorus.totality`,
-   `Chorus.timed_termination`, `Conductor.totality` and
-   `Conductor.recovery`, are over timed runs, which carry the clock
+   `Chorus.timed_termination`, `FixedSchedule.totality` and
+   `FixedSchedule.recovery`, are over timed runs, which carry the clock
    beside the models' untimed states.
 5. **Scope**: single slot for Chorus (slot independence is argued, not
    modelled), no epochs/proposer rotation, chunk indices and
@@ -530,15 +500,16 @@ table can be read off one file:
 
 | Artefact | Axioms | Pinned |
 |---|---|---|
-| `Cadence.positional_log_safety`, `Conductor.orchestratorSafety`, `Conductor.orchestrator_of_temporal` ([Cadence/Composition.lean](../Cadence/Composition.lean)) | `propext, Classical.choice, Quot.sound` | ✓ |
-| `Cadence.system_positional_log_safety` ([Cadence/System.lean](../Cadence/System.lean)) | same | ✓ |
+| `Cadence.positional_log_safety` ([Cadence/Composition.lean](../Cadence/Composition.lean)) | `propext, Classical.choice, Quot.sound` | ✓ |
+| `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` ([Cadence/System.lean](../Cadence/System.lean)) | same | ✓ |
 | `Chorus.invariants_of_reachable` + per-property projections ([Cadence/Chorus/Certify.lean](../Cadence/Chorus/Certify.lean)) | same | ✓ + `#veil_status`: every cell real |
 | `FallbackReceipt.invariants_of_reachable` ([Cadence/FallbackReceipt/Certify.lean](../Cadence/FallbackReceipt/Certify.lean)) | same | ✓ + `#veil_status`: every cell real |
 | `FallbackReceipt.build_totality_of_reachable` ([Cadence/FallbackReceipt/Totality.lean](../Cadence/FallbackReceipt/Totality.lean)) | same | ✓ |
 | `Chorus.slotConsensusSafety`, `Chorus.slotConsensus_of_temporal` ([Cadence/Chorus/Compose.lean](../Cadence/Chorus/Compose.lean)) | same | ✓ |
 | `Chorus.evidence_pigeonhole_of_reachable` ([Cadence/Chorus/Pigeonhole.lean](../Cadence/Chorus/Pigeonhole.lean)) | same | ✓ |
 | `Mvba.invariants_of_reachable` + per-property projections ([Cadence/Mvba/Certify.lean](../Cadence/Mvba/Certify.lean)) | same | ✓ + `#veil_status`: every cell real |
-| `Conductor.totality`, `Conductor.boundedness`, `Conductor.recovery` ([Cadence/Conductor/Induction.lean](../Cadence/Conductor/Induction.lean), [Boundedness.lean](../Cadence/Conductor/Boundedness.lean), [Recovery.lean](../Cadence/Conductor/Recovery.lean)); `Conductor.conductorTemporal`, `Conductor.conductorWithTotality`, `Conductor.conductorFull` ([Cadence/Conductor/Temporal.lean](../Cadence/Conductor/Temporal.lean)) | same | ✓ |
+| `FixedSchedule.orchestratorSafety`, `FixedSchedule.orchestrator_of_temporal` ([Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)) | same | ✓ |
+| `FixedSchedule.boundedness`, `FixedSchedule.totality`, `FixedSchedule.completion`, `FixedSchedule.recovery` ([Cadence/FixedSchedule/Boundedness.lean](../Cadence/FixedSchedule/Boundedness.lean), [Induction.lean](../Cadence/FixedSchedule/Induction.lean)); `FixedSchedule.gateTemporal`, `FixedSchedule.gateWithTotality`, `FixedSchedule.gateFull` ([Cadence/FixedSchedule/Temporal.lean](../Cadence/FixedSchedule/Temporal.lean)) | same | ✓ |
 | `Mvba.mvbaSafety`, `Mvba.mvba_of_temporal` ([Cadence/Mvba/Compose.lean](../Cadence/Mvba/Compose.lean)) | same | ✓ |
 | `Mvba.bounded_termination`, `Mvba.aViewSync_of_sync` ([Cadence/Mvba/BoundedTermination.lean](../Cadence/Mvba/BoundedTermination.lean)) | same | ✓ |
 | `Mvba.mvbaTemporal`, `Mvba.timed_termination`, `Mvba.admissible_exists`, `Mvba.mvbaFull` ([Cadence/Mvba/Temporal.lean](../Cadence/Mvba/Temporal.lean)) | same | ✓ |
