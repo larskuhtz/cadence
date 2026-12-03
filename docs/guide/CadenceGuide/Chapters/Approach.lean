@@ -126,12 +126,14 @@ glue with its two contracts filled by the gate's and Chorus's
 instances, and Chorus's own MVBA contract filled by {decl}`Mvba.mvbaSafety`.
 
 *The composed claims* are proven about that system. MCP Safety is the
-glue's safety theorem with the instances plugged in:
-{decl}`Cadence.system_positional_log_safety`, with
+glue's safety theorem with the instances plugged in, carried across two
+times of a run: {decl}`Cadence.system_run_positional_log_safety`, with
 {decl}`Cadence.system_log_gapless` for logs without gaps; neither has a
-contract hypothesis left. The composed timed claims on the fixed schedule
-are established in the stages after X1
-([FixedSchedule.md](../../../FixedSchedule.md) §6).
+contract hypothesis left. The timed claims are theorems about the composed
+system's runs: each condition a module's timed contract takes from its
+caller is proven of the composed run ({decl}`Composed.corollary4`), and
+Liveness, Recovery and Censorship resistance follow from the modules'
+bounds ({decl}`Composed.liveness`, {decl}`Composed.censorship`).
 
 Where a consumer has to interpret a contract's parameter in its own
 vocabulary, the development writes the interpretation down as a _bridge_
@@ -145,9 +147,13 @@ The development targets one revision of the paper repository, `48cac9a`:
 the main body, whose public versions on arXiv (2607.02275 v1 and v2) are
 earlier than the target, together with the internal supplement, which
 specifies the MVBA. Auditors can obtain the sources at the target, the
-supplement included, and all of it is to be made public. Claims
-are stated about that revision, and a protocol bug found here is a bug in
-that revision. A later paper commit becomes the target only after its
+supplement included, and all of it is to be made public. On this branch the
+protocol is that revision changed to run on a fixed schedule
+([FixedSchedule.md](../../../FixedSchedule.md)): claims are stated about
+the target in everything the change does not touch, and
+[PaperAlignment.md](../../../PaperAlignment.md) §0 lists the paper's
+statements it replaces, restates or drops. A protocol bug found here in an
+unchanged part is a bug in that revision. A later paper commit becomes the target only after its
 differences have been checked and modelled;
 [PaperAlignment.md](../../../PaperAlignment.md) §0 is the record.
 
@@ -183,15 +189,17 @@ evidence. In each, the final check is Lean's kernel.
   * Plain Lean over the proven conditions: the induction to every reachable
     state, the contract instances, and the composed system. Used for
     {decl}`Chorus.slotConsensusSafety` and
-    {decl}`Cadence.system_positional_log_safety`, among others.
+    {decl}`Cadence.system_run_positional_log_safety`, among others.
 *
   * Timed runs
   * Plain Lean over the runs of a model, with a clock: liveness and the
     timing bounds. Each premise is a named hypothesis, and one model and run
     meeting all of a claim's premises at once shows they are consistent.
     Used for {decl}`Chorus.termination` and the gate's
-    {decl}`FixedSchedule.recovery`; the gate's witness is
-    {decl}`FixedSchedule.Witness.premises_satisfiable`.
+    {decl}`FixedSchedule.recovery`, and for the composed claims such as
+    {decl}`Composed.liveness`; the gate's witness is
+    {decl}`FixedSchedule.Witness.premises_satisfiable`, the composed
+    system's {decl}`Composed.Witness.liveness_premises_satisfiable`.
 *
   * The model checker
   * Exhaustive search of a small instance, used where a found

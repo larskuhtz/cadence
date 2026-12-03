@@ -40,7 +40,10 @@ def endResults : IO (List Name) := do
 full contract instance with Chorus's termination. Each must also be pinned in
 [Cadence.lean](../Cadence.lean), or the page is not built. -/
 def headlineResults : List Name :=
-  [``Cadence.system_positional_log_safety, ``Cadence.system_log_gapless,
+  [``Cadence.system_run_positional_log_safety, ``Cadence.system_log_gapless,
+   ``Cadence.system_run_positional_block_safety,
+   ``Composed.corollary4, ``Composed.boundedConcurrency, ``Composed.liveness,
+   ``Composed.recovery, ``Composed.censorship,
    ``Chorus.slotConsensusFull, ``Chorus.termination,
    ``FixedSchedule.gateFull, ``Mvba.mvbaFull]
 

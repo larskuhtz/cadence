@@ -241,14 +241,28 @@ caller.
 
 *The model.* [System.lean](../../../../Cadence/System.lean) instantiates
 the glue's theorem at the gate's and Chorus's own transition systems, with
-the MVBA model inside Chorus.
+the MVBA model inside Chorus, and [Blocks.lean](../../../../Cadence/Blocks.lean)
+carries it across two times of a run and to blocks. The timed claims are
+plain Lean over the composed system's runs, in
+[Composed](../../../../Cadence/Composed): one run model for the whole
+system, from which every caller condition of Chorus and of the gate is
+proven rather than assumed. [Batching.lean](../../../../Cadence/Batching.lean)
+shows that the fixed schedule's range messages deliver as the per-slot
+messages they stand for, which is what lets the per-slot network model
+stand for them ([ChorusDesign.md](../../../ChorusDesign.md) §3.2).
 
 *The end results.* MCP Safety for the composed system, with no timing
-premise, {decl}`Cadence.system_positional_log_safety`, and no gap in a
-correct log, {decl}`Cadence.system_log_gapless`;
-{chapter Claims}[chapter 2] shows both in full. The composed timed claims
-on the fixed schedule are established in the stages after X1
-([FixedSchedule.md](../../../FixedSchedule.md) §6).
+premise, {decl}`Cadence.system_run_positional_log_safety`, no gap in a
+correct log, {decl}`Cadence.system_log_gapless`, and the agreement of
+blocks, {decl}`Cadence.system_run_positional_block_safety`. On the timed
+side, {cite}`cor:chorus-correctness-within-cadence` on a fixed schedule,
+{decl}`Composed.corollary4`, and from it Liveness, Recovery and Censorship
+resistance ({decl}`Composed.liveness`, {decl}`Composed.recovery`,
+{decl}`Composed.censorship`); bounded concurrency,
+{decl}`Composed.boundedConcurrency`, needs only the gate's width; one
+witness meets all their premises,
+{decl}`Composed.Witness.corollary4_premises_satisfiable`.
+{chapter Claims}[chapter 2] shows them in full.
 
 *Further detail:* [CompositionContracts.md](../../../CompositionContracts.md)
 §6–§7 (the composed system, and the seams that remain).
