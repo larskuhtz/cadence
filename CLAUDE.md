@@ -140,7 +140,7 @@ Four Veil models plus support files, mirroring the paper's architecture:
   `Witness.lean` (+ `Witness/`, their non-vacuity model).
   `Cadence/Batching.lean` is the batching lemma: range messages deliver as
   the per-slot messages they stand for, the support of the range-message
-  paragraph in `docs/ChorusDesign.md` §3.2.
+  paragraph in [docs/ChorusDesign.md](./docs/ChorusDesign.md) §3.2.
 * `Cadence/Monitor/` — the model-conformance monitor. Not part of any
   theorem's trust base; see [docs/Monitor.md](./docs/Monitor.md).
 
