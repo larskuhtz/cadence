@@ -483,10 +483,16 @@ Each entry is the result, the file its statement lives in, and what it says.
   numbered by position. Two correct validators' block lists agree position
   by position, at one state and across two times of a run, under the
   hypotheses of `Cadence.system_positional_log_safety`. For the glue over
-  any contract instances: **`Cadence.positional_block_safety`**,
-  **`Cadence.run_positional_block_safety`**, and
-  **`Cadence.block_number_agree`**: a slot that is a block of two correct
-  validators has the same number in both
+  any contract instances: **`Cadence.positional_block_safety`** and
+  **`Cadence.run_positional_block_safety`**
+* **`Cadence.system_run_block_number_agree`**
+  ([Blocks.lean](Cadence/Blocks.lean)) — **a block has one number, for the
+  composed system**: in one run, a slot that is a block of a correct
+  validator at one time and of another correct validator at any other time
+  has the same number in both, with the same vector. Same hypotheses as
+  `Cadence.system_run_positional_block_safety`. For the glue over any
+  contract instances: **`Cadence.run_block_number_agree`**, and
+  **`Cadence.block_number_agree`**, the same at one state
 * **`Composed.corollary4`** ([Composed/Corollary4.lean](Cadence/Composed/Corollary4.lean)) —
   **Corollary 4 (`cor:chorus-correctness-within-cadence`) on a fixed
   schedule** (`Composed.Corollary4Claim`): in every composed run that meets
@@ -1214,6 +1220,12 @@ info: 'Cadence.block_number_agree' depends on axioms: [propext, Classical.choice
 #print axioms Cadence.block_number_agree
 
 /--
+info: 'Cadence.run_block_number_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.run_block_number_agree
+
+/--
 info: 'Cadence.chorusInstance_isBlock_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -1230,6 +1242,12 @@ info: 'Cadence.system_run_positional_block_safety' depends on axioms: [propext, 
 -/
 #guard_msgs in
 #print axioms Cadence.system_run_positional_block_safety
+
+/--
+info: 'Cadence.system_run_block_number_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_run_block_number_agree
 
 /--
 info: 'Composed.caller_totality' depends on axioms: [propext, Classical.choice, Quot.sound]

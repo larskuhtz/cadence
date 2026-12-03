@@ -29,9 +29,9 @@ of one another, and filtering keeps that.
 **Across two times.** Definition 1 (`def:safety`) compares the log of one
 correct validator at one time with the log of another at any other time.
 `positional_log_safety` compares two logs at one state; the run forms here
-(`run_positional_log_safety`, `run_positional_block_safety` and their
-composed-system forms) compare two indices of one run, which is the
-definition's statement. They use the same two invariants, each at its own
+(`run_positional_log_safety`, `run_positional_block_safety`,
+`run_block_number_agree` and their composed-system forms) compare two
+indices of one run, which is the definition's statement. They use the same two invariants, each at its own
 index, and that an appended vector stays appended.
 
 **Below the model.** That a recovered proposal turns out invalid is not
@@ -246,6 +246,22 @@ theorem run_positional_block_safety
   unfold blocks
   exact filter_positional _ (run_positional_log_safety r hi hj hLi hLj)
 
+/-- **A block has one number, across two times**: in one run, if slot `s` is
+block `k` of a correct validator at one index and block `k'` of another
+correct validator at any other index, then `k = k'` and the two hold the same
+vector. `block_number_agree` is the same at one state. -/
+theorem run_block_number_agree
+    {th : Cadence.Theory slot node pvector proposal ostate scstate time}
+    (r : LRun (Cadence.relationalTransitionSystem slot node pvector proposal ostate scstate time) th)
+    {m₁ m₂ : Nat} {i j : node} (hi : ¬ fm.byz i) (hj : ¬ fm.byz j)
+    {Li Lj : List (slot × pvector)} (hLi : IsLog (r.at' m₁) i Li) (hLj : IsLog (r.at' m₂) j Lj)
+    {k k' : Nat} {s : slot} {v v' : pvector}
+    (hk : (blocks sc Li)[k]? = some (s, v)) (hk' : (blocks sc Lj)[k']? = some (s, v')) :
+    k = k' ∧ v = v' :=
+  index_agree_of_positional (r := fun a b : slot => TotalOrder.le a b ∧ a ≠ b)
+    (fun _ h => h.2 rfl) (blocks_pairwise hLi) (blocks_pairwise hLj)
+    (run_positional_block_safety r hi hj hLi hLj) hk hk'
+
 end Glue
 
 /-! ## Block safety, for the composed system -/
@@ -380,6 +396,35 @@ theorem system_run_positional_block_safety
   letI := chorusInstance thS thM hbyz
   exact Cadence.run_positional_block_safety r hi hj hLi hLj
 
+/-- **A block has one number across two times, for the composed system**: in
+one run of the glue running the gate and Chorus, if slot `s` is block `k` of
+a correct validator at one index and block `k'` of another correct validator
+at any other index, then `k = k'` and the two hold the same vector. The
+hypotheses are those of `system_run_positional_block_safety`. -/
+theorem system_run_block_number_agree
+    (thG : FixedSchedule.Theory slot time node)
+    (thS : Chorus.Theory slot node nodeset merkle_root
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
+    (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view)
+    (hbyz : ∀ i, (nset.is_byz i = true) ↔ fm.byz i)
+    {th : Cadence.Theory slot node (slot × (node → Option merkle_root)) merkle_root
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
+      (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
+        (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+        (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time}
+    (r : LRun (systemRTS thG thS thM hbyz) th)
+    {m₁ m₂ : Nat} {i j : node} (hi : ¬ fm.byz i) (hj : ¬ fm.byz j)
+    {Li Lj : List (slot × (slot × (node → Option merkle_root)))}
+    (hLi : Cadence.IsLog (r.at' m₁) i Li) (hLj : Cadence.IsLog (r.at' m₂) j Lj)
+    {k k' : Nat} {s : slot} {v v' : slot × (node → Option merkle_root)}
+    (hk : (blocks (chorusInstance thS thM hbyz) Li)[k]? = some (s, v))
+    (hk' : (blocks (chorusInstance thS thM hbyz) Lj)[k']? = some (s, v')) :
+    k = k' ∧ v = v' := by
+  letI := FixedSchedule.orchestratorSafety (fm := fm) thG
+  letI := chorusInstance thS thM hbyz
+  exact Cadence.run_block_number_agree r hi hj hLi hLj hk hk'
+
 end System
 
 end Cadence
@@ -413,6 +458,12 @@ info: 'Cadence.run_positional_block_safety' depends on axioms: [propext, Classic
 #print axioms Cadence.run_positional_block_safety
 
 /--
+info: 'Cadence.run_block_number_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.run_block_number_agree
+
+/--
 info: 'Cadence.chorusInstance_isBlock_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -435,3 +486,9 @@ info: 'Cadence.system_run_positional_block_safety' depends on axioms: [propext, 
 -/
 #guard_msgs in
 #print axioms Cadence.system_run_positional_block_safety
+
+/--
+info: 'Cadence.system_run_block_number_agree' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_run_block_number_agree
