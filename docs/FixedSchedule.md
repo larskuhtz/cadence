@@ -419,7 +419,7 @@ into `fixed-schedule` in order.
 | Stage | Branch | State |
 |---|---|---|
 | O1 | `fixed-schedule-o1` | in review, pull request #109 |
-| O2 | `fixed-schedule-o2` | in review |
+| O2 | `fixed-schedule-o2` | in review, pull request #110 |
 | C1 | | not started |
 | C2 | | not started |
 | C3 | | not started |
