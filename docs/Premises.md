@@ -74,8 +74,8 @@ and the schedule, the fairness of each module's correct steps, and the seam
 between Chorus and the MVBA. The premises are fixed and type-checked in
 [Composed/Schedule.lean](../Cadence/Composed/Schedule.lean) and
 [Composed/GateSchedule.lean](../Cadence/Composed/GateSchedule.lean); each
-line names the Lean lemma that uses it. One model meeting them all at once
-is stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0.5). The paper's
+line names the Lean lemma that uses it. One model meets them all at once
+(§0.5). The paper's
 composed claims at the Conductor are proven on `master`. The composed
 system's safety claims take no run premise (§1).*
 
@@ -210,7 +210,52 @@ The MVBA's caller conditions (§6.5) are derived inside Chorus's claims
 
 ### 0.5 The composed witness: every line at once
 
-At the gate, stage X3 of [FixedSchedule.md](FixedSchedule.md) §6.
+[Composed/Witness.lean](../Cadence/Composed/Witness.lean). One model of the
+composed system on a fixed schedule meets every line of §0.2 and §0.3
+together:
+
+| Claim | Its premises jointly satisfied by |
+|---|---|
+| Corollary 4 (`Corollary4Claim`) | `Composed.Witness.corollary4_premises_satisfiable` |
+| Lemma 5 (`BoundedConcurrencyClaim`) | `Composed.Witness.boundedConcurrency_premises_satisfiable` (`GateWidth`, and the reachable states of the run) |
+| Liveness by `T_s + Λ` (`LivenessClaim`) | `Composed.Witness.liveness_premises_satisfiable` |
+| `Λ`-Recovery (`RecoveryClaim`) | `Composed.Witness.recovery_premises_satisfiable` |
+| Censorship resistance with `c = Λ` (`CensorshipClaim`) | `Composed.Witness.censorship_premises_satisfiable` |
+| the gate's Boundedness, Totality, completion and Recovery (§10) | `Composed.Witness.gate_premises_satisfiable`, on the gate's part of the same run, the caller's (R-tot) and (R-fin) included |
+
+*The model.* Four validators, validator 3 Byzantine and silent;
+validator 0 proposes in every slot and leads every MVBA view; `Δ = τ = 1`,
+`δ = 0`, `ℓ_MVBA = 24`, so `Λ = 32`; the gate `B = 33` slots wide, the
+least width the parameter assumption allows (`Δ + Λ = 33 = B • τ`); slot
+`s` starts at `s`; the run begins at time `0`, and GST is `0`.
+
+*The run.* Every clock reading `t` is one block of 50 steps: each correct
+validator opens slot `t` at the gate, participates, and validator 0
+proposes, sending every validator its chunk; the correct validators record
+it. At `t + 1`, the slot's deadline, it takes the fast path, every correct
+validator finalizes it, completes it at the gate, abandons it, appends its
+vector, and receives the correct validators' votes; at `t + 2` and `t + 3`
+its arm markers fire on a quiet instance. Every slot is the one before it,
+shifted by `τ`. Every handler fires in the clock reading its gate opens at,
+so every row holds with nothing pending when the clock moves.
+
+*What it exercises.* Every correct validator opens every slot before its
+deadline, so the decline row holds by its "opened" disjunct and the glue's
+`on_deadline` never fires. The `declined` disjuncts of the decline row and
+of `SlotAdmissible`'s guard are therefore not exercised by this run. They
+are at the slot level, by Chorus's own witnesses, in which every correct
+validator declines: `Chorus.timedFinalization_premises_satisfiable`,
+`Chorus.totality_premises_satisfiable_declined` and
+`Chorus.empty_termination_premises_satisfiable` (§1). A composed run with
+a stall before GST, in which correct validators decline, is open
+([FixedSchedule.md](FixedSchedule.md) §9).
+
+Each theorem proves the premises only, never a conclusion. As a check that
+the premise set is the one the claims take, each proven claim is applied
+to the model in [Composed/Witness.lean](../Cadence/Composed/Witness.lean).
+Recovery's antecedent holds there from slot `32` on
+(`Composed.Witness.recovery_applies`), and censorship resistance's
+conclusion is instantiated at that slot.
 
 ## 1. The claims and their premises
 
@@ -234,7 +279,7 @@ premise; their hypotheses are §2's and the trust items of
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
 | `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` — two correct validators never disagree on a log position, and no correct log has a gap, in the composed system at the gate | the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the gate and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (safety claims: they hold in every reachable state) |
-| `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0.5) |
+| `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | `Composed.Witness.corollary4_premises_satisfiable` and its siblings (§0.5) |
 
 "Finitely many validators" in the Chorus rows is `Fin n`; the timed claims
 need it through the totality step, and `Chorus.totality` takes it as
@@ -980,7 +1025,8 @@ uses that theorem.
 
 Every premise in §2–§6 is consumed by a step of its claim's proof, with
 the exceptions below. The check was a transitive analysis of the proof
-terms, run over every claim of §1: a hypothesis counts as used when the
+terms, run over every claim of §1 but the composed claims at the gate,
+which were checked by reading (below): a hypothesis counts as used when the
 proof mentions it in a position that is not discarded, where passing it to
 a lemma that does not use it is not a use, and an argument of a case split
 is a use only if a branch uses it. Anything the analysis cannot see
@@ -1001,7 +1047,14 @@ and the second forms a contract instance the claims name.
   caller condition, which another implementation may need.
 * **Used only by the instance it forms: the slot has a proposer** (§2.10).
   `Chorus.chorusTemporal` uses it in `admissible_exists`, to show that its
-  admissible runs exist.
+  admissible runs exist. The composed claims at the gate take it because
+  their statements name that instance, and no other step of their proofs
+  uses it (§0.2).
+
+The composed claims at the gate (§0.1) were checked by reading their
+proofs, not by the analysis, which has not been run on them: §0.2 and §0.3
+name, for every premise, the lemma that consumes it, and the slot's
+proposer above is the one premise used only through the instance it forms.
 
 Two hypotheses the analysis found redundant are not premises
 ([History.md](History.md) records the analysis):

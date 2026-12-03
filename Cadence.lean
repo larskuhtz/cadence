@@ -27,6 +27,7 @@ import Cadence.System
 import Cadence.Composed.Concurrency
 import Cadence.Composed.Liveness
 import Cadence.Composed.Censorship
+import Cadence.Composed.Witness
 
 -- The fallback receipt/propose leg: the shipped design, verified.
 import Cadence.FallbackReceipt.Totality

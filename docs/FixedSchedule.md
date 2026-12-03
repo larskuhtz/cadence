@@ -4,7 +4,9 @@
 stages are done. The composed protocol's safety is proven for the change
 from stage X1 on, and its timed properties from stage X2 on: the stages
 before X2 prove the parts, each under what it assumes of the others, and X2
-discharges those assumptions inside the composition. The rules of §2 and the sketches of §4 have had two
+discharges those assumptions inside the composition. From stage X3 on, one
+model of the composed system meets the premises of those timed properties
+all at once. The rules of §2 and the sketches of §4 have had two
 adversarial readings that were not their author's, one of the rules and one of
 the orchestrator's theorems against this document. Neither found an execution
 that breaks safety, and the second found none that violates what the
@@ -483,7 +485,9 @@ reaches it, at a constant number of messages per slot.
   X1), and so are Corollary 4, bounded concurrency, Liveness, Recovery and
   Censorship resistance, with every rely between the two modules discharged
   inside the composition (X2; [Premises.md](Premises.md) §0 lists what they
-  take). That their premises hold together in one model waits for X3 (§9).
+  take). One instance and one run of the composed system meet their
+  premises all at once, `Composed.Witness.corollary4_premises_satisfiable`
+  and its siblings (X3; [Premises.md](Premises.md) §0.5).
 * **Range messages** are below the model's abstraction. The model has the
   per-slot votes; that a range signature stands for them is one line in the
   network abstraction's soundness contract
@@ -616,6 +620,36 @@ into `fixed-schedule` in order.
 | C5 | `fixed-schedule-c5` | in review, pull request #116 |
 | X1 | `fixed-schedule-x1` | in review, pull request #117 |
 | X2 | `fixed-schedule-x2` | in review, pull request #118 |
-| X3 | | not started |
+| X3 | `fixed-schedule-x3` | in review, pull request #119 |
 | X4 | | not started |
 | X5 | | not started |
+
+**What the composed witness exercises.** The witness of X3
+([Premises.md](Premises.md) §0.5) is a regular run: every correct validator
+opens every slot at its start, the fast path finalizes it, and GST is 0. So
+`on_deadline` never fires, the decline row of `GlueRows` holds by its
+"opened" disjunct, and the "declined" branches of `SlotAdmissible`'s and
+`SlotInclusive`'s guards are never taken. The run exercises the gate's
+opening and completing, the glue's handlers and appends, and one Chorus
+instance per slot; it does not exercise declining at the level of the
+composed system. Declining is exercised one slot at a time, by Chorus's own
+witnesses: `Chorus.totality_premises_satisfiable_declined`,
+`Chorus.empty_termination_premises_satisfiable` and
+`Chorus.timedFinalization_premises_satisfiable`.
+
+**Open: a run with a stall before GST.** The second half of X3's row in §6
+is not done. A composed run that exercises declining needs:
+
+* the "declined" disjuncts of the decline row and of the slot guards, so
+  that the `SyncDeclining` part of Corollary 4's conclusion holds of a
+  slot some correct validator has declined, not only vacuously;
+* a global stall with GST `G > 1`, during which the gate blocks at slot `B`;
+* an all-declined slot trajectory, under an MVBA validity that accepts both
+  the root and `v⊥`, which means re-proving the bridge for that validity;
+* a trajectory in which a validator participates, votes `⊥` and has its
+  messages delivered at `G`;
+* a gate run that is not periodic, so the plateau construction of the
+  regular run does not carry over.
+
+That is two to three sessions of work, against a regular run that already
+shows every premise satisfiable.
