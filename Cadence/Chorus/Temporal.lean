@@ -1,4 +1,5 @@
 import Cadence.Chorus.TimedTermination
+import Cadence.Chorus.EmptyTermination
 
 /-! # Chorus.Temporal — the timed `SlotConsensusTemporal` instance, and the full `SlotConsensus`
 
@@ -21,6 +22,11 @@ Each class field and what proves it:
   their landmarks, and the caller abandons one validator at every other
   step, which steps the MVBA;
 * **`termination`** is `Chorus.termination`, read through the labelling;
+* **`empty_termination`** is `Chorus.empty_termination`
+  ([EmptyTermination.lean](EmptyTermination.lean)), read through the
+  labelling: of an admissible run's premises it takes `FJustice` alone, and
+  the vector the validators finalize has no entry because none committed a
+  positive one;
 * **`quiescence`** is `sent_new`, in Lemma 6 (`lemma:chorus-quiescence`)'s two
   parts: Chorus's own sends are gated on active participation
   (`own_sent_new`, [Compose.lean](Compose.lean)), and the MVBA's are confined
@@ -1088,6 +1094,7 @@ Every field is proven, none is weakened:
 * `admissible_exists` from the idle run, in which every proposer stays
   silent;
 * `termination` from `Chorus.termination`;
+* `empty_termination` from `Chorus.empty_termination`;
 * `quiescence` from `sent_new`, in Lemma 6 (`lemma:chorus-quiescence`)'s
   two parts.
 
@@ -1116,6 +1123,24 @@ noncomputable def chorusTemporal (fs : FamilySchedule slot view time)
           exact ⟨k, by rw [hat]; exact hk⟩)
         (noAbandon_of n f hf is_byz hbyz hat hab) j hj
       exact ⟨k, _, by rw [← hat]; exact hk, rfl⟩)
+    (empty_termination := fun r hadm hdecl hnp hab j hj => by
+      obtain ⟨r', hat, -, -, hfj, -, -, -⟩ := hadm
+      obtain ⟨k, hk, -, hpos⟩ := Chorus.empty_termination n f hf is_byz hbyz r'.toLRun hfj
+        (fun i hi => by
+          obtain ⟨k, hk⟩ := hdecl i hi
+          exact ⟨k, by rw [hat]; exact hk⟩)
+        (fun i hi k hk => hnp i hi k (by rw [hat] at hk; exact hk))
+        (noAbandon_of n f hf is_byz hbyz hat hab) j hj
+      refine ⟨k, _, ⟨by rw [← hat]; exact hk, rfl⟩, fun p P hP => ?_⟩
+      -- No entry of the decision vector is positive: `j` committed none.
+      have hnone : decisionVector thC (r.at' k).2 j p = none := by
+        unfold decisionVector
+        split_ifs with h1 h2
+        · obtain ⟨M, hM⟩ := h2
+          exact absurd (by rw [hat]; exact hM) (hpos p M)
+        · rfl
+        · rfl
+      exact absurd (hnone.symm.trans hP) (by simp))
     (quiescence := fun _ _ i msg hr h hi hnew hold => by
       obtain ⟨-, l, htr⟩ := h
       exact sent_new hr htr hi hnew hold)

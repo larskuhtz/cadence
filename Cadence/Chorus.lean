@@ -2300,7 +2300,12 @@ which needs participation, or by `decline`. A declined validator's vote is
 no positive entry, finalizes only if it declined, and has itself broadcast
 the fast commit certificate of every `⊥` entry it committed, which is what
 lets a validator that has only declined follow it
-(`Chorus.totality`, [Chorus/Totality.lean](Chorus/Totality.lean)). -/
+(`Chorus.totality`, [Chorus/Totality.lean](Chorus/Totality.lean)). It is
+also not on the fallback path, and it has signed and broadcast no positive
+entry of a fast commit vote or certificate: the three facts that keep the
+steps of an empty outcome open to it
+(`Chorus.empty_termination`,
+[Chorus/EmptyTermination.lean](Chorus/EmptyTermination.lean)). -/
 
 /-- A correct validator holds a positive entry only if it participates
 (`record_chunk` requires it). -/
@@ -2344,6 +2349,28 @@ participation). -/
 invariant [committed_neg_fast_cert]
   ∀ (I : node) (J : node),
     ¬ is_byz I ∧ local_committed_neg I J → participating I ∨ msg_commitqc_neg I J
+
+/-- A correct validator on the fallback path participates
+(`cast_fallback_vote` requires it). So a validator that has not participated
+meets the path guard of `commit_sign_neg` and `cast_fast_commit`. -/
+invariant [path_fallback_participating]
+  ∀ (I : node),
+    ¬ is_byz I ∧ local_path I = fallback → participating I
+
+/-- A correct validator signs a positive entry of its fast commit vote only
+while it participates (`commit_sign_pos` requires it): the commit vote of a
+validator that has not participated is `⊥` in every entry it has signed. -/
+invariant [commit_pos_sig_participating]
+  ∀ (I : node) (J : node) (M : merkle_root),
+    ¬ is_byz I ∧ msg_commit_pos_sig I J M → participating I
+
+/-- A correct validator broadcasts a positive entry of the fast commit
+certificate only while it participates (`broadcast_commitqc_pos` and
+`commit_assign_pos_fast` require it): a certificate entry broadcast by a
+validator that has not participated is `⊥`. -/
+invariant [commitqc_pos_participating]
+  ∀ (C : node) (J : node) (M : merkle_root),
+    ¬ is_byz C ∧ msg_commitqc_pos C J M → participating C
 
 invariant [vote_pos_from_local]
   ∀ (R : node) (J : node) (M : merkle_root),
