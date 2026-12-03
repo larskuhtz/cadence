@@ -274,9 +274,14 @@ extends the range as deadlines pass, meets both conditions
 holds a correct validator's decline vote of slot `s` by `max(GST, D_s) + Δ`
 (`Composed.decline_votes_delivered`,
 [Composed/Batching.lean](../Cadence/Composed/Batching.lean)). The all-`⊥`
-fast commit votes are covered by the batching lemma alone: they are sent by
-a step internal to each slot's instance, and no composed claim reads their
-timing. A Byzantine range stands for per-slot rows under its sender's name
+fast commit votes are sent by a step internal to each slot's instance, and
+no composed lemma restates their timing; but the composed claims do depend
+on it, through each slot's timing model (`SlotAdmissible`): the row that
+forms a declined validator's own `⊥` commit certificate within `Δ` of the
+commit votes (`Chorus.within_empty_commitqc`) is the empty case of
+`Chorus.timed_finalization`, which Corollary 4's finalization by
+`T_s + Λ` and Liveness consume. The batching lemma is what justifies that
+per-slot row when the votes travel in ranges. A Byzantine range stands for per-slot rows under its sender's name
 that the adversary's per-slot actions (`byz_sign_vote_neg`,
 `byz_cast_vote`, `byz_sign_commit_neg`, `byz_cast_commit`,
 `byz_broadcast_commitqc_neg`) write at any time, so ranges give the
@@ -1255,7 +1260,9 @@ carried out over runs in [Cadence/Chorus/Termination.lean](../Cadence/Chorus/Ter
    hands it to its MVBA (`accept_mvba_commitqc`). The handlers' one enabledness leg the class does
    not give is the bridge's completeness direction — a decided entry's
    certificate is on the network, which is what "publicly verifiable"
-   means; the theorem names it as `ValidBridge` ([MvbaPlan.md](MvbaPlan.md) §3).
+   means for a validity bound to the instance's slot; the theorem names it
+   as `ValidBridge` ([MvbaPlan.md](MvbaPlan.md) §3,
+   [Premises.md](Premises.md) §5.1).
 5. *(theorem + temporal.)* The fallback commit round
    (Algorithm 5, lines 37–47 (`line:fb-mvba-decide`–`line:fb-finalize`)) carries decisions to
    finalization: once `local_mvba_complete i` holds, a decided-positive root is
@@ -1304,8 +1311,10 @@ carried out over runs in [Cadence/Chorus/Termination.lean](../Cadence/Chorus/Ter
   from the availability report's fairness (`Chorus.fAvail_of_fJustice`).
 * **The validity bridge** (`ValidBridge`) — the MVBA's `Valid` agrees with
   Chorus's certificate check, in both directions: a certified meta-block is
-  `Valid`, and a decided one is certified. This is the cryptographic seam
-  of §4, not a fairness assumption.
+  `Valid`, and a decided one is certified. Within one slot this is the
+  cryptographic seam of §4, not a fairness assumption; across slots, with
+  one validity for every slot, it also carries the binding of validity to
+  the instance's slot ([Premises.md](Premises.md) §5.1).
 * **The MVBA's termination is a theorem, not a premise.** Chorus's proof
   applies the MVBA's termination theorem, with the two premises above
   ([Architecture.md](Architecture.md) §4 item 2). The randomised
@@ -1518,8 +1527,16 @@ items. The cross-cutting ones, the locality checker among them, are in
    [Cadence/Primitives.lean](../Cadence/Primitives.lean). Epochs and
    proposer rotation are outside the papers' consensus-layer treatment.
 
-3. **Multi-slot Chorus.** The model fixes one slot, and cross-slot
-   independence is argued rather than modelled (§3.4).
+3. **Multi-slot Chorus.** The model fixes one slot. The glue runs one
+   copy per slot, each with its own state and its own network relations
+   (Chorus's and its MVBA's), and the copies share only the configuration:
+   the proposers and the MVBA theory, whose validity carries no slot. For
+   safety the copies need nothing of each other: agreement is an invariant
+   of every copy at every MVBA theory. For liveness the binding of validity
+   to the instance's slot is not modelled but carried by the premise
+   `ValidBridge` ([Premises.md](Premises.md) §5.1); one MVBA theory per
+   slot would model it ([TODO.md](TODO.md)). §3.4 says only that
+   pipelining is outside this module.
 
 4. **An in-build `sat trace` for Chorus.** Chorus carries none:
    the trace pipeline needs the label enumeration that

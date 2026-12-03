@@ -231,6 +231,20 @@ too. A certificate may mix range signatures and per-slot signatures. A
 receiver treats a range message as the per-slot messages it stands for. This
 is the design note's §4 without its fallback rule.
 
+**What a range message signs, and where it counts.** `RangeVote(a, b)` is
+signed over its own type tag and the range, `⟨range-vote, a, b⟩`, and
+`RangeCommit(a, b)` over `⟨range-commit, a, b⟩`, as in the design note. The
+tags are distinct from every per-slot type's, by the domain separation of
+Supplement, Section 10.5 (`sec:domain-separation`). A range signature counts
+toward a certificate of slot `x` only when `a ≤ x < b`. Where the paper's
+verifier checks that a certified entry's slot is the instance's slot
+(Supplement, Section 1.1 (`subsec:mvba-datatypes`), `CE.verify(slot, j)`),
+the check of a range-form entry is the membership of `x` in the signed
+range. This keeps validity bound to the instance's slot, which the model's
+premise `Chorus.ValidBridge` relies on across slots
+([Premises.md](Premises.md) §5.1). *This paragraph is an addition to the
+specification, for review (§8, D8).*
+
 The decline of `s` leaves at `D_s`. A range may repeat slots an earlier range
 covered, so a validator extends its range as deadlines pass; a `⊥` vote said
 twice is one vote.
@@ -264,10 +278,11 @@ In the model a block is a log entry whose vector includes some proposal
 instance, a vector with an entry that is not `⊥`,
 `Cadence.chorusInstance_isBlock_iff`), and a validator's blocks are its log
 filtered to them (`Cadence.blocks`), numbered by position. Two correct
-validators' block lists agree position by position, at one state and across
-two times of a run, and a block has the same number in both
-(`Cadence.system_positional_block_safety`,
-`Cadence.system_run_positional_block_safety`, `Cadence.block_number_agree`;
+validators' block lists agree position by position, at one state
+(`Cadence.system_positional_block_safety`) and across two times of a run
+(`Cadence.system_run_positional_block_safety`), and a block has the same
+number in both, at one state (`Cadence.block_number_agree`) and across two
+times (`Cadence.system_run_block_number_agree`;
 [Blocks.lean](../Cadence/Blocks.lean)). The run forms, for logs as well
 (`Cadence.system_run_positional_log_safety`), are Definition 1
 (`def:safety`) as the paper states it, over two times. From `GST + Λ`,
@@ -649,6 +664,7 @@ Each can be changed before the stage that fixes it.
 | D5 | Blocks are defined on certified entries. | X5 |
 | D6 | The glue keeps passing a finalization on only once the slot is opened. | X1 |
 | D7 | The fallback timer of a validator that participates late stays the paper's (Algorithm 5, line 7 (`line:fb-pathvote-guard`)). A timer relative to the time of participation would tighten `Λ`; it is left out of the first pass. | C4 |
+| D8 | A range message signs its type tag and the range, and counts toward a certificate of slot `x` only when `x` lies in the range, so the slot check of a certificate entry becomes membership in the signed range (§2.6). An addition to the specification, made after X5 in review, for review; the model is unaffected, since a range is the per-slot messages it stands for. | Review X |
 
 ## 9. Where the work stands
 

@@ -344,6 +344,11 @@ vacuous in it. **Class (a).** The glue holds one abstract slot-consensus
 state per slot (`sc_state s`) and drives each through its own contract
 instance, which is the dispatch convention. **Class (d):** the
 [Cadence.lean](../Cadence/Cadence.lean) model header cites the sentence.
+One slot check is not vacuous at the composed system: the MVBA's
+acceptance of "a valid metablock for the instance's slot" (Supplement,
+Section 1.2 (`subsec:mvba-protocol`)). The model's meta-block and validity
+carry no slot, and one MVBA theory serves every slot, so that check is
+carried by the liveness premise `Chorus.ValidBridge` (§5.10).
 
 ### 5.4 Integrity over entries
 
@@ -521,7 +526,8 @@ Algorithm 5, line 39 (`line:fb-commit-wait`) needs no step of its own.
 Every (b) and (c) item is modelled (the list at the end of §4 says
 where). Every remaining difference between a model and the target is in
 the table below: below the model's abstraction, with its argument, or a
-finding of §6. None needs a model change. The differences the development
+finding of §6. None needs a model change; the row on the MVBA's validity
+has one planned all the same. The differences the development
 found and removed (F15 in Chorus's chunk sending; F25, the Conductor's
 `p = 0`) are recorded with their findings ([Bounds.md](Bounds.md) §6.4.2,
 [ConductorBounds.md](ConductorBounds.md) §7).
@@ -529,6 +535,7 @@ found and removed (F15 in Chorus's chunk sending; F25, the Conductor's
 | Difference | Model | Why it is sound, or the finding |
 |---|---|---|
 | No signature tags, slot checks, TIBE operations or decryption shares (M1, M4, M6, M7) | Chorus | Each message type is its own relation; one model is one slot's instance; hiding is not a Veil property; shares are not modelled individually (§3). |
+| The MVBA's validity carries no slot, and one MVBA theory (validity and leader schedule) serves every slot, where the supplement accepts only "a valid metablock for the instance's slot" | Mvba, composed | The slot binding is carried by the premise `Chorus.ValidBridge`, which every slot's timed claims take ([Premises.md](Premises.md) §5.1): it excludes runs in which a correct validator accepts or decides a meta-block not certified in its own slot, and admits a Byzantine leader's attempt, which correct validators ignore. The safety claims do not take it. The shape is inherited from `master`, with identical definitions; a per-slot MVBA theory, which would remove it, is planned ([TODO.md](TODO.md)). Module 3's wording: P21. |
 | The representation leaves out negative entries' certificate kinds and the `FBCert` | Chorus, Mvba | No rule of either document reads them, and whether they verify is part of `Valid` (§8.1 (a)). |
 | `Recover` is a choice among valid representations | Mvba | It includes the supplement's choice, so the model has every run of the supplement and more; the liveness proofs use only what the supplement's `Recover` guarantees (§8.1 (c)). |
 | No crashes and no persistence | Mvba, Chorus | With the state persisted before each send and reloaded atomically, a crash and restart is, to every other validator, a pause, and the model's runs pause. Termination under crashes (Supplement, Corollary 1 (`cor:mvba-recovery-termination`)) is not claimed. |
@@ -599,7 +606,7 @@ model" is the Lean development). The findings fall into three groups:
   convention or a choice unstated, and the model takes one reading: P3, P6,
   P9, P11, P14, P17, P20.
 * **They are presentation, source hygiene or slack** — the claims and their
-  proofs stand as written: P4, P7, P8, P10; and two places where the proof
+  proofs stand as written: P4, P7, P8, P10, P21; and two places where the proof
   gives more than the statement says, both confirmed by proof in the model,
   P5 (a bound one `Δ` loose) and P18 (assumptions and a recovery time that
   are not tight).
@@ -626,6 +633,7 @@ model" is the Lean development). The findings fall into three groups:
 | P18 | The recovery chain needs less than Algorithm 7's assumptions (1)–(3), and `𝓡 = 2Wτ` is not tight | slack | slack | open; **confirmed by proof**: the model proves Lemma 16, and the composed `𝓡`-Liveness, at `2Wτ` and at `(W + p − 1)τ` |
 | P19 | A chunk that arrives exactly at the deadline is counted as on time without a stated rule | correctness argument | missing convention | open; the model states the inclusive reading as a premise and proves censorship resistance under it |
 | P20 | Whether channels between correct validators are private is not stated | open question | unstated assumption | open; the model's claims hold without privacy |
+| P21 | Module 3's External validity does not name the instance's slot | presentation | editorial | open; the model carries the slot binding as a stated premise |
 
 P1–P4 are inconsistencies between the main body and the supplement, or
 within the supplement. P12, P13, P15 and P16 are about module boundaries:
@@ -1122,6 +1130,31 @@ stated.**
   channel assumption, e.g. authenticated channels with no privacy, and
   note where hiding relies on encryption alone.
 
+**P21. Module 3's External validity does not name the instance's slot.**
+* *Quote.* Module 3 (`mod:mvba`): "*External validity:* If a correct
+  validator decides a meta-block `B`, then `B` is a valid meta-block." The
+  module has an identifier parameter, but the property does not mention
+  it. The supplement's acceptance check does: a correct validator accepts a
+  proposal "only if … `x` is a valid metablock for the instance's slot,
+  i.e., `x.slot = slot` and `x.is_valid()`" (Supplement, Section 1.2
+  (`subsec:mvba-protocol`)); and Appendix C.3
+  (`subsection:chorus-protocol-overview`) says that every message and
+  signed object of Chorus carries its slot.
+* *Why it matters.* Read on its own, the module's property allows the MVBA
+  of slot `x` to decide a meta-block that is valid for another slot.
+  Proposition 1 (`prop:agreement-entries`) needs the slot reading: its
+  mixed case concludes from external validity that "Since no fallback
+  meta-block is valid, the decided meta-block is a fast one", which holds
+  of meta-blocks valid for slot `x` (the case's fast commit certificate of
+  `x` excludes an `FBCert` of `x`), not of a fallback meta-block valid for
+  another slot. The supplement's
+  instantiation meets the slot reading, so no claim is affected; the
+  module's text is what is incomplete.
+* *Status.* Open, editorial. The model's MVBA validity carries no slot, and
+  the slot binding is a stated premise of its liveness claims
+  ([Premises.md](Premises.md) §5.1). **Suggested correction:** "then `B` is
+  a valid meta-block for the instance's slot".
+
 ### 6.1 The interface check
 
 Every claimed result takes facts from module contracts. This table lists
@@ -1138,7 +1171,7 @@ finding, unless the fact is the development's own stated bridge.
 | No correct validator abandons before finalizing | `Chorus.termination`, `Chorus.totality` | not by Module 1 (`mod:slotconsensus`) (commented out); the composition meets it (Algorithm 1, line 23 (`line:abandon`)), as the glue's invariant `[abandoned_after_finalize]` over the instance's own record | P13 |
 | No correct validator starts before `s.deadline − Δ` | the timed Chorus claims and `SlotConsensusWithTotality.bounded_termination` | not by Module 1 (`mod:slotconsensus`) (commented out); by Module 2 (`mod:orchestrator_2`)'s Integrity, through the glue's invariant `[participating_opened]` | P13 |
 | A slot has at least one proposer | `admissible_exists` of Chorus's contract instance | no: `s.proposers` is any subset of the validators | P14 |
-| The validity bridge: a valid meta-block's certificates verify against the network, and genuine certificates make it valid | Chorus safety at the decision handlers and the `CommitQC` route; `Chorus.termination` | `Valid` is "publicly verifiable" in both documents; the bridge says what that means for a network of relations | none: Chorus's one stated bridge ([Architecture.md](Architecture.md) §4) |
+| The validity bridge: a valid meta-block's certificates verify against the network, and genuine certificates make it valid | Chorus safety at the decision handlers and the `CommitQC` route; `Chorus.termination` | `Valid` is "publicly verifiable" in both documents; the bridge says what that means for a network of relations. Across slots it also carries the binding of validity to the instance's slot, which the supplement's acceptance check states and Module 3 (`mod:mvba`) does not | P21 for Module 3's wording; otherwise none: Chorus's one stated bridge ([Architecture.md](Architecture.md) §4) |
 | The MVBA's abandon antecedent and Quiescence | `Chorus.termination` (through `Mvba.termination`) | yes, Module 3 (`mod:mvba`) | — |
 | ACS Agreement, Validity (genuine pairs), Integrity | `Conductor ⊨ OrchestratorSafety` | yes, Module 4 (`mod:acs`) | — |
 | At most `f` Byzantine-attributed pairs in a decided ACS set | that the lower median meets the model's first-slot assumption `[acs_first_bracket]` (`Cadence.lowerMedian_first_assumptions`, through `Cadence.acs_median_bracket`) | no: Module 4 (`mod:acs`) bounds the set's size, not the pairs per validator; the contract adds the bound (`decided_unique`) | P16 |

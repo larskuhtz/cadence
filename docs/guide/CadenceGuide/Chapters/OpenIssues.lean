@@ -24,8 +24,11 @@ items are places where the development could go further. Their one home is
 # Open issues
 
 *The fixed schedule.* The composed witness is a run in which no correct
-validator declines, so the claims about declining hold there only
-vacuously. Two further runs would exercise them: a composed run with a
+validator declines and GST is `0`, so the claims about declining hold there
+only vacuously, and no model shows their premises holding together on one
+clock; an argument that they can is given, as an argument, in
+[Premises.md](../../../Premises.md#05-the-composed-witness-every-line-at-once)
+§0.5. Two further runs would exercise them: a composed run with a
 stall before GST, during which the gate blocks and correct validators
 decline, and a run in which a validator declines a slot and later
 participates in it. The fixed schedule's own claims were checked for
@@ -91,7 +94,9 @@ each with the reason:
   the cause of a solver divergence seen with withheld contract fields;
 * *in the monitor*: an MVBA leg, so fallback-path traces can be checked, and
   wider trace coverage;
-* *in scope*: Chorus over many slots, epochs with rotating proposers, and a
+* *in scope*: an MVBA validity indexed by the slot, planned, so that the
+  certificate bridge stands for unforgeability within one slot alone;
+  Chorus over many slots, epochs with rotating proposers, and a
   latency bound through the commit-certificate route;
 * *in the models' hygiene*: candidates for merging actions, clearer names, and
   consistent formatting.
