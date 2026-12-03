@@ -72,7 +72,8 @@ The guide's [Audit.lean](../docs/guide/CadenceGuide/Audit.lean) keeps the
 same list. -/
 def witnessModules : List Name :=
   [`Cadence.Conductor.IdealAcs, `Cadence.Composed.Witness,
-   `Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness, `Cadence.Mvba.Witness]
+   `Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness,
+   `Cadence.Chorus.FinalizationWitness, `Cadence.Mvba.Witness]
 
 def isWitnessModule (m : Name) : Bool := witnessModules.any (·.isPrefixOf m)
 
