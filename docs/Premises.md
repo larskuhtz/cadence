@@ -323,7 +323,7 @@ premise; their hypotheses are §2's and the trust items of
 | `Chorus.termination` — every correct validator finalizes the slot | §2.1, §2.3, §2.4; `FJustice` §3.1, `MvbaAdmissible` §3.2; `ValidBridge` §5.1; `AllParticipate` §6.1, C1 §6.2 | `Chorus.termination_premises_satisfiable` |
 | `Chorus.timed_termination_atMvba`, `…_tight_atMvba` — every correct validator finalizes by `max(t, GST) + 5Δ + ℓ_MVBA + 9δ` (tight: `4Δ + ℓ_MVBA + 9δ`) | §2.1, §2.3–§2.8 (§2.2 is a theorem of the family, `Chorus.hqeFin`); `TimedJustice` §4.1, `PhasePunctual` §4.2, `MvbaOwnTiming` §4.3; `ValidBridge` §5.1; `AllParticipateBy t` §6.1, C1 §6.2, C2 §6.3, `SyncParticipationWithin Δ` §6.4 | `Chorus.timedTermination_premises_satisfiable` |
 | `Chorus.timed_termination`, `…_tight` — the same, for any MVBA contract `T` | as above, with `TimedMvbaAdmissible T` §4.3 in place of `MvbaOwnTiming`, and `0 ≤ ℓ_MVBA` §2.9 in place of the MVBA instance's §2.2 and §2.5–§2.7 | through the row above (at the system's MVBA, `0 ≤ ℓ_MVBA` is a theorem) |
-| `Chorus.totality` — once one correct validator finalizes at `c`, all do by `max(c, GST) + max(Δ, d) + 2δ` | §2.1 (finitely many validators), §2.8; `TimedJustice` §4.1; C1 §6.2, `SyncParticipationWithin d` and `SyncDecliningWithin d` §6.4 | `Chorus.totality_premises_satisfiable` |
+| `Chorus.totality` — once one correct validator finalizes at `c`, all do by `max(c, GST) + max(Δ, d) + 2δ` | §2.1 (finitely many validators), §2.8; `TimedJustice` §4.1; C1 §6.2, `SyncParticipationWithin d` and `SyncDecliningWithin d` §6.4 | `Chorus.totality_premises_satisfiable`; `Chorus.totality_premises_satisfiable_declined`, with a finalizer that has only declined |
 | `Chorus.empty_termination` — if every correct validator declines the slot and none participates before it has finalized, every correct validator finalizes the empty vector | §2.1, §2.4; `FJustice` §3.1; `AllDecline`, `NoParticipationBeforeFinalizing` §6.6, C1 §6.2 | `Chorus.empty_termination_premises_satisfiable` |
 | `Chorus.timed_finalization_atMvba` — if every correct validator participates or has declined by `t`, every correct validator finalizes by `max(t, GST) + Λ`, `Λ = 8Δ + ℓ_MVBA + 13δ` ([FixedSchedule.md](FixedSchedule.md) §4.3) | those of `Chorus.timed_termination_atMvba`, with `AllParticipateOrDeclineBy t` §6.7 in place of `AllParticipateBy t` | `Chorus.timedFinalization_premises_satisfiable` |
 | `Chorus.timed_finalization` — the same, for any MVBA contract `T` | those of `Chorus.timed_termination`, with the same replacement | through the row above |
@@ -680,7 +680,10 @@ conjuncts.
 `(participating i ∨ declined i) ∧ ¬ abandoned i`, the guard of the steps a
 validator that declined the slot takes
 ([FixedSchedule.md](FixedSchedule.md) §2.2); in a run without declining the
-two are the same. "The fallback arm" is the
+two are the same. The steps are per proposer, so a validator that has only
+declined owes the `⊥` entry of one proposer's commit vote or certificate
+even while another proposer's entry is positive; it cannot complete a vote
+or an outcome that has a positive entry. "The fallback arm" is the
 phase at or past `D + Δ`, "the MVBA arm" at `D + 2Δ`. A gate reads only the
 acting validator's own state and the phase. Every row is owed only for
 messages from correct senders: that is the last column.
@@ -943,9 +946,13 @@ comment edit would rebuild the Chorus family.
   holds at every correct validator within `Δ` of the first after GST.
   Within Cadence no correct validator declines, so there is nothing to
   synchronize.
-* **Satisfiable:** obvious; `Chorus.totality_premises_satisfiable`, in
-  which no validator declines. A slot that every validator declines runs
-  to finalization in the monitor's fixture
+* **Satisfiable:** `Chorus.totality_premises_satisfiable_declined`
+  ([Chorus/FinalizationWitness.lean](../Cadence/Chorus/FinalizationWitness.lean)):
+  every correct validator declines at the deadline, so the premise holds
+  with something to synchronize, and a correct validator finalizes having
+  only declined, the branch below. In
+  `Chorus.totality_premises_satisfiable` nobody declines. A slot that every
+  validator declines also runs to finalization in the monitor's fixture
   ([Monitor.md](Monitor.md)).
 * **Used in:** `Chorus.totality`, where the finalizer has declined and
   does not participate: it finalized `⊥` for every proposer, and each peer

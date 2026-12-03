@@ -85,7 +85,8 @@ Each entry is the result, the file its statement lives in, and what it says.
 * **`Chorus.slotConsensusSafety`** ([Chorus/Compose.lean](Cadence/Chorus/Compose.lean)) — Chorus ⊨
   `SlotConsensusSafety` — the state-level fragment of the paper's per-slot
   module contract (agreement, slot safety, proposal inclusion, and the
-  monotonicity of finalization), for every slot's copy of the model and for
+  monotonicity of finalization; Hiding's protocol half and its availability
+  counterpart, `payload_available`), for every slot's copy of the model and for
   every MVBA satisfying `MVBASafety` (Chorus's own class constraint); this is
   the object the glue consumes as its `sc` constraint
 * **`Chorus.slotConsensus_of_temporal`** ([Chorus/Compose.lean](Cadence/Chorus/Compose.lean)) —
@@ -105,7 +106,11 @@ Each entry is the result, the file its statement lives in, and what it says.
   the fixed schedule's Empty termination from `Chorus.empty_termination`,
   Quiescence (Lemma 6 (`lemma:chorus-quiescence`)) in its two parts
   (`Chorus.own_sent_new`, `Chorus.mvba_sent_new`): a correct validator
-  sends only while it participates or has declined, and has not abandoned. Its `Admissible` is the premises of
+  sends only while it participates or has declined, and has not abandoned;
+  while it does not participate, only a message of the empty outcome
+  (**`Chorus.nonparticipant_sent_new`**,
+  [Chorus/Temporal.lean](Cadence/Chorus/Temporal.lean), a theorem about
+  Chorus and no field of the contract). Its `Admissible` is the premises of
   `Chorus.termination` and of the timed claims, by name; `admissible_exists`
   is a run in which every proposer stays silent. **`Chorus.chorusWithTotality`**
   adds the timing strengthenings: `bounded_termination` at
@@ -117,6 +122,15 @@ Each entry is the result, the file its statement lives in, and what it says.
   (`Chorus.chorusWithTotality_Λ_paper`). Hypotheses: the MVBA instance's
   (`ViewOrderEnum`, (A-leader-rotation-k), the time theory), and the slot's
   proposer set is non-empty
+* **`Chorus.local_committed_pos_implies_key_released`**
+  ([Chorus/Compose.lean](Cadence/Chorus/Compose.lean)) — **share
+  availability** ([FixedSchedule.md](docs/FixedSchedule.md) §4.5): at every
+  reachable state, a correct validator that has committed a positive entry
+  finds the slot key released, `f+1` decryption shares on the network, by
+  the fast path, the fallback path and the MVBA alike. No premise on timing:
+  the shares are those of the positive votes behind the commit, since a vote
+  that is `⊥` in every entry carries none. It proves the contract's
+  `payload_available` in `Chorus.slotConsensusSafety`
 * **`Chorus.evidence_pigeonhole_of_reachable`**
   ([Chorus/Pigeonhole.lean](Cadence/Chorus/Pigeonhole.lean)) — `2f+1` honest fallback entries always
   yield certified per-proposer evidence, for **every** `n = 3f+1` (the
@@ -285,8 +299,9 @@ Each entry is the result, the file its statement lives in, and what it says.
   **`Chorus.timed_termination_tight_atMvba`** is the bound at the system's
   MVBA
 * **`Chorus.timed_finalization`** ([Chorus/Finalization.lean](Cadence/Chorus/Finalization.lean)) —
-  **on a fixed schedule, every slot finalizes within a constant**
-  ([FixedSchedule.md](docs/FixedSchedule.md) §4.3; `FinalizationClaim` in
+  **one slot's instance finalizes within a constant of its deadline, under
+  its premises** (the per-slot step of the fixed schedule's bounded
+  finalization, [FixedSchedule.md](docs/FixedSchedule.md) §4.3; `FinalizationClaim` in
   [Chorus/Schedule.lean](Cadence/Chorus/Schedule.lean)): if every correct
   validator participates in the slot **or has declined it** by `t`, every
   correct validator finalizes by `max(t, GST) + Λ`, with
@@ -326,7 +341,12 @@ Each entry is the result, the file its statement lives in, and what it says.
   both proven claims. It exercises the case in which nobody participates;
   the run of [Chorus/Witness.lean](Cadence/Chorus/Witness.lean), in which
   everyone participates, is checked there to be an instance of the first
-  claim as well
+  claim as well.
+  **`Chorus.totality_premises_satisfiable_declined`** (same file) — the same
+  run meets every premise of `TotalityClaim`, declining synchronized within
+  `Δ` among them, with a correct validator that finalizes having declined
+  and not participated; the run is checked to be an instance of
+  `Chorus.totality` there
 * **`Chorus.termination_premises_satisfiable`,
   `Chorus.timedTermination_premises_satisfiable`,
   `Chorus.totality_premises_satisfiable`**
@@ -632,6 +652,12 @@ info: 'Chorus.slotConsensus_of_temporal' depends on axioms: [propext, Classical.
 #print axioms Chorus.slotConsensus_of_temporal
 
 /--
+info: 'Chorus.local_committed_pos_implies_key_released' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.local_committed_pos_implies_key_released
+
+/--
 info: 'Chorus.evidence_pigeonhole_of_reachable' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -708,6 +734,12 @@ info: 'Chorus.timedFinalization_premises_satisfiable' depends on axioms: [propex
 -/
 #guard_msgs in
 #print axioms Chorus.timedFinalization_premises_satisfiable
+
+/--
+info: 'Chorus.totality_premises_satisfiable_declined' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.totality_premises_satisfiable_declined
 
 /-- info: 'Chorus.Lfinal_paper' depends on axioms: [propext] -/
 #guard_msgs in
@@ -830,6 +862,12 @@ info: 'Chorus.sent_new' depends on axioms: [propext, Classical.choice, Quot.soun
 -/
 #guard_msgs in
 #print axioms Chorus.sent_new
+
+/--
+info: 'Chorus.nonparticipant_sent_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.nonparticipant_sent_new
 
 /--
 info: 'Chorus.admissible_exists' depends on axioms: [propext, Classical.choice, Quot.sound]

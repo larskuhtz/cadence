@@ -124,6 +124,9 @@ non-vacuity question, not a proof failure ("Vacuity does not compose",
   contract carries its protocol-level residue (`hiding_residue`: payloads
   become recoverable only after the deadline) and names the two steps that
   stay meta — `ThresholdIBE.decrypt_secret` and the paper's simulation.
+  Its availability counterpart is `payload_available`: once a correct
+  validator has finalized a vector that includes a proposal, the payloads
+  are recoverable ([FixedSchedule.md](FixedSchedule.md) §4.5).
 
 ## 3. The consumers
 
@@ -535,13 +538,24 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   confined by the MVBA's own `quiescence` to the window between a gated
   `mvba_propose` and a forwarded `abandon` (`Chorus.mvba_sent_new`). The
   contract's `quiescence` concludes accordingly: a correct validator sends
-  only while it participates or has declined, and has not abandoned.
+  only while it participates or has declined, and has not abandoned. What
+  a validator sends while it does not participate is narrower, a message of
+  the empty outcome (`Chorus.nonparticipant_sent_new`). That is a theorem
+  about Chorus and no field: the contract's message type is abstract, and a
+  field would need a predicate on it naming the empty outcome's messages.
 
 The instance's hypotheses are the MVBA instance's, and one about the
 configuration: the slot's proposer set is non-empty ([Bounds.md](Bounds.md)
 §6.4.5). Hiding's protocol half is first-order and Chorus proves it, so
 `deadline_passed`, `payload_recoverable` and `hiding_residue` sit in
-`SlotConsensusSafety`.
+`SlotConsensusSafety`. So does its availability counterpart,
+`payload_available`: for Chorus, a finalized vector that includes a
+proposal has a correct positive commit behind it, and every correct
+positive commit finds the slot key released
+(`Chorus.local_committed_pos_implies_key_released`,
+[FixedSchedule.md](FixedSchedule.md) §4.5). The glue instantiates the
+fragment, so the field reaches its solver queries as one more hypothesis;
+its sweep needs no change.
 
 **Quiescence is stated from a reachable state.** The contract's
 `quiescence` in `SlotConsensusTemporal` and in `ACSTemporal` takes

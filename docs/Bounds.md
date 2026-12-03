@@ -1004,9 +1004,16 @@ carries no fairness. Every rule that sends is gated on
 exempt. Five of the gated rules, the steps of an empty outcome, take
 `declined i` in place of `participating i` as well: `commit_sign_neg`,
 `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast` and
-`finalize_commit` (`Chorus.Gated`). That is the standing convention of
-Appendix C.3 (`subsection:chorus-protocol-overview`), rule for rule, with
-one rule of the fixed schedule beside it:
+`finalize_commit` (`Chorus.Gated`). They are rules per proposer, so a
+validator that has only declined can sign, certify, or adopt and
+re-broadcast the `⊥` entry of one proposer while another proposer's entry
+is positive; it cannot complete a vote or an outcome that has a positive
+entry. What it sends while it does not participate is a message of the
+empty outcome and nothing else (`Chorus.nonparticipant_sent_new`,
+[Chorus/Temporal.lean](../Cadence/Chorus/Temporal.lean)). That is the
+standing convention of Appendix C.3
+(`subsection:chorus-protocol-overview`), rule for rule, with one rule of the
+fixed schedule beside it:
 
 * **Gated, because they send.** `propose` (at the proposer; it sends
   every validator its chunk in the same step), `vote`, `commit_sign_*`,
