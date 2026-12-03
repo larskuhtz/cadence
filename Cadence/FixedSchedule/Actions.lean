@@ -21,9 +21,10 @@ assumed.
   the lemmas Veil generates at `#gen_spec` (`FixedSchedule.tick.frame_opened`
   and its siblings), restated here over the contract's observables
   (`Opened`, `Completed`, `Clock`).
-* **The initial state.** The clock reads the configured genesis time
-  (`init_clock`); that nothing is opened or completed is
-  [Compose.lean](Compose.lean)'s `init_not_opened` and `init_not_completed`.
+* **The initial state.** Every configuration has one (`init_exists`), and
+  its clock reads the configured genesis time (`init_clock`); that nothing
+  is opened or completed is [Compose.lean](Compose.lean)'s
+  `init_not_opened` and `init_not_completed`.
 * **The assumptions.** The model has none (`assumptions_trivial`). -/
 
 /- Maintainer notes. The three macros are the ones of
@@ -69,6 +70,12 @@ local macro "gate_enabled" : tactic =>
 theorem assumptions_trivial :
     (FixedSchedule.relationalTransitionSystem slot time node).assumptions th := by
   simp only [FixedSchedule.relationalTransitionSystem, FixedSchedule.Assumptions]
+
+/-- Every configuration has an initial state. -/
+theorem init_exists (th : FixedSchedule.Theory slot time node) :
+    ∃ st, (FixedSchedule.relationalTransitionSystem slot time node).init th st := by
+  simp only [FixedSchedule.relationalTransitionSystem, FixedSchedule.Init, trSimp]
+  exact ⟨_, rfl⟩
 
 /-- Initially the clock reads the configured genesis time. -/
 theorem init_clock
