@@ -1495,9 +1495,13 @@ and the module consumes the state-level fragment as the class constraint
   network relations — `Valid` is a class parameter fixed before this
   module's state exists, so it cannot mention Chorus's network. It is
   sound in both directions that matter: it removes no real
-  behaviour (certificates are publicly verifiable, so the receiver *can*
-  re-check, and a correct MVBA's decision passes the check), and if the
-  MVBA were wrong the handler would simply not fire — safety-conservative.
+  behaviour (certificates are publicly verifiable and bound to their slot,
+  so the receiver *can* re-check, and the decision of a correct MVBA whose
+  validity checks the instance's slot, as the paper's does, passes the
+  check), and if the MVBA decided anything else the handler would simply
+  not fire — safety-conservative. The model's `Valid` carries no slot, so
+  across slots that binding is the liveness premise `ValidBridge`
+  ([Premises.md](../docs/Premises.md) §5.1).
   `mvba_decided_pos_backed` / `mvba_decided_neg_backed` persist the
   evidence in the auxiliary records.
 * **`mvba_terminate`** — records that `i` has its full vector: `i` has
@@ -3036,7 +3040,8 @@ category:
   does not give: the bridge `require` needs the decided entry's
   certificate on Chorus's network, where the class gives `Valid v`. That a
   `Valid` vector's certificates are network-visible is the completeness
-  direction of the bridge — what "publicly verifiable" means — and it is
+  direction of the bridge — what "publicly verifiable" means for a validity
+  bound to the instance's slot — and it is
   `ValidBridge`'s completeness clause (the safety direction needs nothing:
   the guard only removes behaviours).
 
