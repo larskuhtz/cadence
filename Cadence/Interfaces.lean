@@ -471,6 +471,51 @@ class SlotConsensusSafety (slot validator proposal pvector state : Type)
   /-- No validator has proposed initially. -/
   init_proposed : ∀ st i P, init st → ¬ proposed st i P
 
+  /-- Input `decline()` at validator `i`
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2): a validator that
+      has not started participating when the slot's deadline has passed
+      declines the slot. It votes `⊥` for every proposer, and from then on
+      takes part in the instance as far as an empty outcome needs, until it
+      participates. -/
+  decline : state → validator → state → Prop
+  /-- Giving the `decline()` input is a transition of the instance. -/
+  decline_trans : ∀ st i st', decline st i st' → trans st st'
+  /-- Input record: `i` has declined. -/
+  declined : state → validator → Prop
+  /-- `declined` only ever becomes true. -/
+  declined_mono : ∀ st st' i, trans st st' → declined st i → declined st' i
+  /-- `decline()` at `i` records that `i` has declined. -/
+  decline_effect : ∀ st i st', decline st i st' → declined st' i
+  /-- Internal steps leave a correct validator's decline unchanged. -/
+  declined_step_frame : ∀ st st' i, step st st' → ¬ byz i →
+    (declined st' i ↔ declined st i)
+  /-- `decline()` at `i` leaves every other correct validator's decline
+      unchanged. -/
+  decline_frame : ∀ st i st' j, decline st i st' → ¬ byz j → j ≠ i →
+    (declined st' j ↔ declined st j)
+  /-- No other input records a decline: `participate()` leaves every correct
+      validator's decline unchanged… -/
+  participate_declined_frame : ∀ st i st' j, participate st i st' → ¬ byz j →
+    (declined st' j ↔ declined st j)
+  /-- …and so does `abandon()`… -/
+  abandon_declined_frame : ∀ st i st' j, abandon st i st' → ¬ byz j →
+    (declined st' j ↔ declined st j)
+  /-- …and `propose(P)`. -/
+  propose_declined_frame : ∀ st i P st' j, propose st i P st' → ¬ byz j →
+    (declined st' j ↔ declined st j)
+  /-- `decline()` records no other input: it leaves every correct
+      validator's participation unchanged… -/
+  decline_participating_frame : ∀ st i st' j, decline st i st' → ¬ byz j →
+    (participating st' j ↔ participating st j)
+  /-- …its abandonment… -/
+  decline_abandoned_frame : ∀ st i st' j, decline st i st' → ¬ byz j →
+    (abandoned st' j ↔ abandoned st j)
+  /-- …and its proposals. -/
+  decline_proposed_frame : ∀ st i st' j P, decline st i st' → ¬ byz j →
+    (proposed st' j P ↔ proposed st j P)
+  /-- No validator has declined initially. -/
+  init_declined : ∀ st i, init st → ¬ declined st i
+
 /-- The temporal level of Module 1 (`mod:slotconsensus`), over a safety instance `S`:
 every property the fragment cannot state. `message` is the module's own
 protocol-message type (used by Quiescence). -/
@@ -501,14 +546,18 @@ class SlotConsensusTemporal (slot validator proposal pvector state time message 
     ∀ j, ¬ byz j → r.eventually (fun st => ∃ V, S.finalized st j V)
 
   /-- **Quiescence** — a correct validator sends no protocol message before it
-      starts participating or after it stops. Stated in one-step form, over a
-      transition rather than over a run, as it is in the other three
+      participates or declines, and none after it abandons
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2; the paper's
+      Module 1 (`mod:slotconsensus`) has no `decline()`, and reads "before it
+      starts participating or after it stops"). Stated in one-step form, over
+      a transition rather than over a run, as it is in the other three
       contracts: a send that appears across a transition out of a reachable
-      state finds the sender participating and not yet abandoned. The paper's
-      property is about executions, so the transition starts from a
-      reachable state. -/
+      state finds the sender participating or declined, and not yet
+      abandoned. The paper's property is about executions, so the transition
+      starts from a reachable state. -/
   quiescence : ∀ st st' i m, S.reachable st → S.trans st st' → ¬ byz i →
-    sent st' i m → ¬ sent st i m → S.participating st' i ∧ ¬ S.abandoned st i
+    sent st' i m → ¬ sent st i m →
+    (S.participating st' i ∨ S.declined st' i) ∧ ¬ S.abandoned st i
 
 /-- Module 1 (`mod:slotconsensus`) in full: the fragment together with a temporal level
 about it. -/
@@ -559,6 +608,21 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
     SyncParticipation r ↔
       ∀ n i, ¬ byz i → S.participating (r.at' n) i →
         ∀ j, ¬ byz j → r.byGstBound (r.clk n) Δ (fun st => S.participating st j)
+  /-- **Δ-synchronized declining**
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2), the counterpart
+      for `decline()` of Δ-synchronized participation: if a correct
+      validator has declined at time `t`, every correct validator
+      participates or has declined by `max(t, GST) + Δ`. A caller that never
+      declines meets it trivially. -/
+  SyncDeclining : TimedRun state time S.init S.trans → Prop
+  /-- `SyncDeclining` is exactly Δ-synchronized declining: once a correct
+      validator has declined at `t`, every correct validator participates or
+      has declined by `max(t, GST) + Δ`. -/
+  syncDeclining_def : ∀ r : TimedRun state time S.init S.trans,
+    SyncDeclining r ↔
+      ∀ n i, ¬ byz i → S.declined (r.at' n) i →
+        ∀ j, ¬ byz j → r.byGstBound (r.clk n) Δ
+          (fun st => S.participating st j ∨ S.declined st j)
   /-- **ℓ-Termination** — under Δ-synchronized participation, if all correct
       validators participate by `t`, every correct validator finalizes by
       `max(t, GST) + ℓ`.
@@ -581,13 +645,20 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
       TotalOrder.le (deadline (S.tag (r.at' n))) (r.clk n + Δ)) →
     ∀ t, (∀ i, ¬ byz i → r.byTime t (fun st => S.participating st i)) →
     ∀ j, ¬ byz j → r.byGstBound t ℓ (fun st => ∃ V, S.finalized st j V)
-  /-- **d_tot-Totality** — under Δ-synchronized participation, if a correct
-      validator finalizes at time `t`, every correct validator finalizes by
-      `max(t, GST) + d_tot`. The one caller antecedent is *no abandonment
-      before finalizing*, as in `bounded_termination`: a correct validator
-      that had abandoned before finalizing would never finalize. -/
+  /-- **d_tot-Totality** — under Δ-synchronized participation and
+      Δ-synchronized declining, if a correct validator finalizes at time `t`,
+      every correct validator finalizes by `max(t, GST) + d_tot`.
+
+      Δ-synchronized declining is the caller premise
+      [FixedSchedule.md](../docs/FixedSchedule.md) §2.2 adds to
+      Proposition 4 (`prop:chorus-totality`): a validator that has declined
+      can finalize the empty vector without participating, and a validator
+      that neither participates nor declines cannot follow it. The other
+      caller antecedent is *no abandonment before finalizing*, as in
+      `bounded_termination`: a correct validator that had abandoned before
+      finalizing would never finalize. -/
   totality : ∀ r : TimedRun state time S.init S.trans,
-    T.Admissible r → SyncParticipation r →
+    T.Admissible r → SyncParticipation r → SyncDeclining r →
     (∀ i, ¬ byz i → ∀ n, S.abandoned (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
     ∀ n i V, ¬ byz i → S.finalized (r.at' n) i V →
     ∀ j, ¬ byz j → r.byGstBound (r.clk n) d_tot (fun st => ∃ V', S.finalized st j V')
