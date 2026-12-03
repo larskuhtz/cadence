@@ -50,9 +50,10 @@ SMT-checked here:
   every opened slot that is not completed is not behind any opened slot, so
   under the reading `s' + B ≤ s` the opened slots that are not completed lie
   among the `B` largest opened ones;
-* **only opened slots are completed** (Module 2 (`mod:orchestrator_2`),
-  assumed behaviour (i), enforced by `complete_slot`'s guard) — `invariant
-  [completed_opened]`.
+* **only opened slots are completed** (the caller's handler fires for
+  opened slots, Algorithm 1, lines 20–22
+  (`line:upon-finalize`–`line:complete`); enforced by `complete_slot`'s
+  guard) — `invariant [completed_opened]`.
 
 The properties hold for every relation `behind`: none of them needs a fact
 about its shape, so the model assumes none. The count `B` of slots that are
@@ -210,10 +211,10 @@ action open_slot (i : node) (s : slot) {
 
 /-- The `complete(s)` input at correct validator `i` — within Cadence, the
 glue passing on `i`'s finalization of slot `s`, which it does once the slot
-is opened (Algorithm 1, line 20 (`line:upon-finalize`)). The contract's
-`complete` input (`OrchestratorSafety.complete`) is exactly this action's
-transition. Asynchronous and unforced; only opened slots complete (Module 2
-(`mod:orchestrator_2`), assumed behaviour (i)). -/
+is opened (Algorithm 1, lines 20–22 (`line:upon-finalize`–`line:complete`)).
+The contract's `complete` input (`OrchestratorSafety.complete`) is exactly
+this action's transition. Asynchronous and unforced; only opened slots
+complete, and each at most once. -/
 action complete_slot (i : node) (s : slot) {
   require ¬ fm.byz i
   require opened i s
@@ -246,8 +247,10 @@ safety [gate_completed]
 
 /-! ## Invariants -/
 
-/-- Completions are of opened slots (Module 2 (`mod:orchestrator_2`),
-assumed behaviour (i), enforced by `complete_slot`'s guard). -/
+/-- Completions are of opened slots: the caller completes a slot only once
+it is opened (Algorithm 1, lines 20–22
+(`line:upon-finalize`–`line:complete`)), which `complete_slot`'s guard
+enforces. -/
 invariant [completed_opened]
   ∀ (i : node) (s : slot),
     ¬ fm.byz i ∧ completed i s → opened i s
