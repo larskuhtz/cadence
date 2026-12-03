@@ -298,8 +298,7 @@ theorem exists_start [Fintype node] {r : TChorusRun thS thM time} {t : time}
   exact ⟨N₀, hc, fun i hi => hall i (by simp) hi⟩
 
 omit [IsOrderedAddMonoid time] in
-/-- **The deadline is at most `Δ` after the start** (C2, the Conductor's
-integrity): a correct validator participates at `N₀`, so `D ≤ clk N₀ + Δ`. -/
+/-- **The deadline is at most `Δ` after the start** (C2): a correct validator participates at `N₀`, so `D ≤ clk N₀ + Δ`. -/
 theorem deadline_le_of_start (sch : Schedule view time) {r : TChorusRun thS thM time}
     (hC2 : NoEarlyStart sch r) {N₀ : Nat} {t : time} (hN₀ : r.clk N₀ ≤ t) [IsOrderedAddMonoid time]
     {i0 : node} (hi0 : ¬ nset.is_byz i0 = true) (hp : (r.at' N₀).participating i0 = true) :

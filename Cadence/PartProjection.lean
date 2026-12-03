@@ -39,8 +39,8 @@ stutter lift at the projection, with no change to any class.
 Nothing here is assumed: these are definitions and lemmas about them. The
 premise that uses them — a started part's run is admissible for its
 contract — is stated by each consumer, as the composed system's timed
-claims will state it of every slot's consensus
-([FixedSchedule.md](../docs/FixedSchedule.md) §6, stage X2). -/
+claims state it of every slot's consensus (`Composed.SlotAdmissible`,
+[Composed/Schedule.lean](Composed/Schedule.lean)). -/
 
 namespace Cadence
 

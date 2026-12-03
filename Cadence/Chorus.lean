@@ -190,7 +190,7 @@ open ByzNodeSet
 /-! ## The MVBA contract, as a class constraint -/
 
 /-- The fallback path's MVBA instance (Module 3 (`mod:mvba`)), consumed
-the way the glue consumes the slot consensus and the Conductor the ACS
+the way the glue consumes the slot consensus and the orchestrator
 ([CompositionContracts.md](../docs/CompositionContracts.md) §3): as the state-level fragment
 `MVBASafety` of [Interfaces.lean](Interfaces.lean), instantiated over
 an abstract state `mstate` this module holds (`mvba_st` below) and advances
@@ -399,7 +399,7 @@ relation local_fastqc_neg (i : node) (j : node)
 The fallback path invokes one MVBA instance per slot (Module 3
 (`mod:mvba`)). Its state is the abstract `mvba_st : mstate`, held here and
 read only through the contract `mvba` (the class constraint above), on the
-pattern of the glue's `sc_state` and the Conductor's `acs_state`: the
+pattern of the glue's `sc_state` and `os`: the
 oracle action `mvba_step` advances it by any internal transition the
 contract allows, `mvba_propose` drives the contract's `propose` input, and
 the two **decision handlers** `on_mvba_decide_pos` / `on_mvba_decide_neg`

@@ -15,8 +15,8 @@ validator finalizes by `max(c, GST) + max(Δ, d) + 2δ` (`Ltot`).
 **`Chorus.totality_paper`** — the paper's Proposition 4 (`prop:chorus-totality`) read off
 it: at `δ = 0` and the paper's tolerance `d = Δ`, every correct validator
 finalizes by `max(c, GST) + Δ`, which is `d_tot = Δ`. The `δ > 0`
-degradation stays parametric; what the Conductor makes of it is that leg's
-question (F3, C3).
+degradation stays parametric (F3, C3); the composed system on a fixed
+schedule takes it at `δ = 0` ([Premises.md](../../docs/Premises.md) §0.2).
 
 ## The route, which is the paper's
 

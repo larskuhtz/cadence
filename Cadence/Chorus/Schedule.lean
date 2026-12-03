@@ -342,8 +342,9 @@ theorem Lchorus_paper (Δ ℓM : time) : Lchorus Δ 0 ℓM = 5 • Δ + ℓM := 
 /-- **The totality latency** for participation synchronized within `d`: the
 certificate's `Δ` or the late validator's start, whichever is later, then
 the commitment and the finalization (`δ` each). [Bounds.md](../../docs/Bounds.md)
-§6.4.4. The tolerance `d` is a parameter (F3): the Conductor leg decides
-at which tolerance to consume it. -/
+§6.4.4. The tolerance `d` is a parameter (F3): the caller decides at
+which tolerance to consume it, and the composed system on a fixed schedule
+takes `d = Δ` at `δ = 0` ([Premises.md](../../docs/Premises.md) §0.2). -/
 def Ltot (Δ δ d : time) : time :=
   max Δ d + 2 • δ
 
@@ -699,8 +700,8 @@ The phase markers are punctual timers. For each landmark `L`:
   at most `L`.
 
 The clocks are synchronized throughout, so the clause holds before GST too,
-as the MVBA's (T-timer) does. Termination uses only (P2). Censorship
-resistance (stage X2 of [FixedSchedule.md](../../docs/FixedSchedule.md) §6) uses
+as the MVBA's (T-timer) does. Termination uses only (P2). The composed
+system's censorship resistance (`Composed.censorship`) uses
 (P1): the phase is `pre_deadline` until `D` (`Chorus.phase_pre_of_lt`). The
 untimed claim keeps the markers
 weakly fair; the two classifications are separate. -/
@@ -810,10 +811,12 @@ def Sync (sch : Schedule view time)
 The antecedents of `SlotConsensusWithTotality.bounded_termination` and
 `totality`, over the model's own observables. Within Cadence the
 composition discharges each: the glue participates at `open`
-(Algorithm 1, line 17 (`line:participate`)), the Conductor's opening totality synchronizes the
-starts (Lemma 15 (`lemma:conductor-totality`)), its integrity keeps them after `D − Δ`
-(Lemma 12 (`lemma:conductor-integrity`)), and the glue abandons only after finalizing
-(Algorithm 1, line 23 (`line:abandon`)). C1 is [Liveness.lean](Liveness.lean)'s
+(Algorithm 1, line 17 (`line:participate`)), the gate's synchronized
+openings synchronize the starts, a slot is opened no earlier than its
+starting time `D − Δ`, and the glue abandons only after finalizing
+(Algorithm 1, line 23 (`line:abandon`)); on a fixed schedule these are
+theorems about the composed run (`Composed.corollary4`,
+[Premises.md](../../docs/Premises.md) §0.4). C1 is [Liveness.lean](Liveness.lean)'s
 `NoAbandonBeforeFinalizing`, used as it is. -/
 
 /-- **Every correct validator participates by `t`**
@@ -852,8 +855,9 @@ def SyncDecliningWithin (d : time) (r : TChorusRun thS thM time) : Prop :=
 ([Premises.md](../../docs/Premises.md) §6.3).
 
 Whenever a correct validator participates, the clock has reached `D − Δ`:
-`D ≤ clk + Δ`, the contract's form, which needs no subtraction. The
-Conductor's integrity. -/
+`D ≤ clk + Δ`, the contract's form, which needs no subtraction. Within
+Cadence the gate opens no slot before its starting time
+(`Composed.c2_slot`). -/
 def NoEarlyStart (sch : Schedule view time) (r : TChorusRun thS thM time) : Prop :=
   ∀ n i, ¬ nset.is_byz i = true → (r.at' n).participating i = true → sch.D ≤ r.clk n + sch.Δ
 
