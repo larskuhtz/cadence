@@ -58,9 +58,9 @@ network: the only cross-validator channel is the caller.
 
 ## What is assumed of the caller
 
-Totality and Recovery do not hold of the gate alone: a caller that never
-completes a slot stops every validator at slot `B + 1`. Two rely conditions,
-each over the contract's own observables:
+Totality and Recovery do not hold of the gate alone: under a caller that
+never completes a slot, a validator opens the first `B` slots and no other.
+Two rely conditions, each over the contract's own observables:
 
 * **(R-tot)** `OrchestratorSafety.CallerTotality`
   ([Interfaces.lean](../Interfaces.lean)): for every slot whose openings are
@@ -74,11 +74,11 @@ each over the contract's own observables:
   ([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3), and completing a
   slot once it is opened and finalized (§2.5).
 
-The contract's (R-term), `CallerTermination`, is not used. It bounds a
-completion from the time by which every correct validator has opened the
-slot, so a backlog of overdue slots is worked off one batch of `B` slots per
-latency. The constant recovery time comes from the caller finalizing overdue
-slots before they are opened, which only (R-fin) says.
+The contract's (R-term), `CallerTermination`, is a premise of no claim
+here. It bounds a completion from the time by which every correct validator
+has opened the slot. The constant recovery time comes from the caller
+finalizing an overdue slot before it is opened, which (R-fin) says: a slot
+opened after `T_s + Λ` is completed at its opening.
 
 ## What this file does not do
 
