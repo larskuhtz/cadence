@@ -995,7 +995,8 @@ class's `proposal := merkle_root` at
 carries no fairness. Every rule that sends is gated on
 `participating i ∧ ¬ abandoned i`, and the rules that only process are
 exempt. That is the standing convention of
-Appendix C.3 (`subsection:chorus-protocol-overview`), rule for rule:
+Appendix C.3 (`subsection:chorus-protocol-overview`), rule for rule, with
+one rule of the fixed schedule beside it:
 
 * **Gated, because they send.** `propose` (at the proposer; it sends
   every validator its chunk in the same step), `vote`, `commit_sign_*`,
@@ -1008,12 +1009,18 @@ Appendix C.3 (`subsection:chorus-protocol-overview`), rule for rule:
   rules re-broadcast the proof
   (Algorithm 4, line 35 (`line:fast-rebroadcast-commitqc`), Algorithm 5, line 46 (`line:fb-commit-rebroadcast`)), and
   its totality proof relies on their being gated.
-* **Exempt, because they process.** `record_chunk`, the vote receipts
+* **Exempt, because they process.** The vote receipts
   `receive_vote_*`, `aggregate_fastqc_*`, the decision handlers and
   `mvba_terminate`, the certificate handoff `accept_mvba_commitqc`, and the
   availability report `mvba_avail_ready`. A message is on the network from
   its send on, so a chunk a proposer sent in its gated `propose` is due at
   its recipient whatever the proposer does next (F15).
+* **Recording needs participation.** `record_chunk` processes too, and the
+  paper exempts it. The model requires `participating i` of its recipient
+  ([FixedSchedule.md](FixedSchedule.md) §2.3). Its row in the hop table has
+  no gate, so the guard is part of the row's enabledness: the record is owed
+  `Δ` after the first index at which the recipient participates and holds
+  the chunk (`Chorus.within_entry_recorded`).
 * **Senders.** Every message names its sender. The collectors of
   `broadcast_commitqc_*` (Algorithm 4, line 33 (`line:fast-broadcast-commitqc`))
   and `broadcast_fbcommitqc` (Algorithm 5, line 44 (`line:fb-commit-broadcast`))
@@ -1382,7 +1389,8 @@ this.
 contract's `on_time`: a state fact that neither timed claim of this leg
 needs. Its timed form is the first step of censorship resistance: a
 correct proposer's chunk, sent with the proposal at `D − Δ ≥ GST`, is
-recorded before the marker fires at `D` (`Chorus.within_proposal_recorded`,
+recorded by every correct validator that participates by then, before the
+marker fires at `D` (`Chorus.within_proposal_recorded`,
 which needs the recording strictly before `D`). At δ = 0 a chunk that
 arrives exactly at `D` ties with the marker, and the paper states no
 tie-break: P19 of [PaperAlignment.md](PaperAlignment.md) §6. The model

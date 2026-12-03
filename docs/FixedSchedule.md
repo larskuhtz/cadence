@@ -131,12 +131,17 @@ late.
 
 The price is one premise. Proposal inclusion, as Module 1 states it and Lemma
 10 (`lemma:chorus-proposal-inclusion`) proves it, holds for every way of
-calling `participate()`. Here it needs that no correct validator declines the
-slot. A validator that participates at the instant of the deadline records
-what it has received by then, as the paper's rule for the positive entry reads
-"at most the deadline". Inside Cadence the premise holds for every slot that
-is opened at its starting time, which §4.4 shows is every slot from a constant
-after `GST`.
+calling `participate()`. Here it needs that every correct validator
+participates by the slot's starting time `D_s − Δ`, at which the proposer
+sends its chunks; in particular no correct validator declines the slot. The
+rule allows more than the premise asks: a validator that participates later,
+up to the instant of the deadline, records what it has received by then, as
+the paper's rule for the positive entry reads "at most the deadline". The
+timed statement leaves that case out. A chunk is due `Δ` after the later of
+its send and its recipient's participation, so for a validator that
+participates inside the last `Δ` the record is not due before the deadline.
+Inside Cadence the premise holds for every slot that is opened at its starting
+time, which §4.4 shows is every slot from a constant after `GST`.
 
 ### 2.4 Decryption shares
 
@@ -200,7 +205,7 @@ replaces the Conductor's four.
 | Agreement, Slot safety (Module 1) | hold | the same |
 | Termination (Lemma 11 (`lemma:chorus-termination`)) | `ℓ` after all participate | the same; in addition Empty termination (§2.2), and by `T_s + Λ` under the glue's rules, whoever participates |
 | Totality (Proposition 4 (`prop:chorus-totality`)) | `d_tot` after one finalizes | the same, given that a non-participant has declined by the deadline (§2.2) |
-| Proposal inclusion (Module 1) | for every participation pattern | needs that no correct validator declines (§2.3) |
+| Proposal inclusion (Module 1) | for every participation pattern | needs that every correct validator participates by the slot's starting time, so none declines (§2.3) |
 | Quiescence (Module 1) | silent unless participating | silent unless participating or declined (§2.2) |
 | Assumed modules | the ACS | none beside the MVBA's own premises |
 

@@ -302,7 +302,8 @@ establish, and prove the protocol consequence asynchronously:
   Conductor is out of scope *of this module*. The `participate()` /
   `abandon()` interface through which Cadence drives a slot instance is
   modelled here as two input actions, with the participation gate on every
-  sending rule (the model's "Participation inputs" section); *who* invokes
+  sending rule and the participation guard of `record_chunk` (the model's
+  "Participation inputs" section); *who* invokes
   them, and when, is the glue's business. The Conductor and the glue are
   modelled separately in [Cadence/Conductor.lean](../Cadence/Conductor.lean) and
   [Cadence/Cadence.lean](../Cadence/Cadence.lean) against the module contracts of
@@ -426,7 +427,7 @@ write it.
 | `local_fastqc_pos i j m`, `local_fastqc_neg i j` | `i` has aggregated `Ev(j)` as a FastQC (Algorithm 4, line 18 (`line:fast-formqc`)). Kept per-validator because a correct commit signature is justified by *the signer's own* FastQC observation. |
 | `local_vote_rcv_pos i r j m`, `local_vote_rcv_neg i r j` | `i` has received `r`'s vote, whose entry for `j` is positive on `m`, resp. negative: the received votes the fallback rule ranges over (Algorithm 5, line 8 (`line:fb-cast-entry`)). One entry per sender and proposer, the first received. |
 | `local_committed i`, `local_committed_pos i j m`, `local_committed_neg i j` | `i`'s finalization decision. |
-| `participating i`, `abandoned i` | `i` has invoked the slot-consensus inputs `participate()` / `abandon()` (Module 1 (`mod:slotconsensus`)); written only by the input actions of the same name. Named as the contract's observables rather than `local_*`. Every sending rule reads them at its own sender (the participation gate). |
+| `participating i`, `abandoned i` | `i` has invoked the slot-consensus inputs `participate()` / `abandon()` (Module 1 (`mod:slotconsensus`)); written only by the input actions of the same name. Named as the contract's observables rather than `local_*`. Every sending rule reads them at its own sender (the participation gate), and `record_chunk` reads `participating` at its recipient (§3.5.2). |
 | `local_commit_entry i j`, `local_fb_entry i j` | `i` has signed its commit-vote entry, resp. its fallback entry, for proposer `j` (the per-proposer steps of Algorithm 4, line 24 (`line:fast-commitvote`) and Algorithm 5, line 8 (`line:fb-cast-entry`)). |
 | `local_commitqc_sent c j`, `local_fbcommitqc_sent c` | collector `c` has broadcast its commit certificate's entry for `j` (Algorithm 4, line 33 (`line:fast-broadcast-commitqc`)), resp. its fallback commit certificate (Algorithm 5, line 44 (`line:fb-commit-broadcast`)). |
 | `local_mvba_recorded i j` | `i` has handled entry `j` of its MVBA decision (Algorithm 5, line 37 (`line:fb-mvba-decide`)). |
@@ -483,7 +484,24 @@ in both the send is part of the rule's own step:
 When a chunk reaches its recipient is the recipient's step: `record_chunk`
 before the deadline, and the waits of `cast_fb_commit` and
 `mvba_avail_ready` after it. The timing premise owes each of them within
-`Δ` of a correct sender's send after GST (§7). A Byzantine proposer sends
+`Δ` of a correct sender's send after GST (§7).
+
+**Recording needs participation.** `record_chunk` requires `participating
+i` of its recipient: a correct validator records a proposal for voting only
+while it participates and the deadline has not passed
+([FixedSchedule.md](FixedSchedule.md) §2.3). The paper's rule has no such
+guard; its standing convention exempts the rules that only process a
+received message (Appendix C.3 (`subsection:chorus-protocol-overview`)).
+The guard needs no state of its own. A chunk that arrives before its
+recipient participates stays on the network and in the ghost
+`chunk_received`, so the validator records it once it participates, if the
+phase is still `pre_deadline`. The two waits read `chunk_received`, not the
+positive entry, so a chunk counts for recovering the proposal whether it
+was recorded or not. A validator that has not participated when the
+deadline passes holds no positive entry, and the vote it casts when it
+participates is `⊥` for every proposer.
+
+A Byzantine proposer sends
 any chunk to anyone (`byz_send_chunk`, unconstrained recipient and root),
 and any Byzantine validator sends any chunk of any root under its own name
 at any time (`byz_redisseminate_chunk`, guarded by its actor marker only;

@@ -859,8 +859,9 @@ with their proposals and closing records, is in
   paper resolves the tie in the chunk's favour without saying so.
   **Closed** by a premise (Lars's decision): (P-incl) `DeadlineInclusive`,
   a standalone premise of Chorus's timing model
-  ([Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean)): a chunk a
-  correct validator holds at a clock at or before `D` is recorded. It is not
+  ([Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean)): a chunk due
+  at a correct, participating validator at or before `D` is recorded
+  ([Premises.md](Premises.md) §4.8). It is not
   part of `SyncAtMvba`, so no other claim takes it; the Chorus witness meets
   it (`Chorus.Witness.deadlineInclusive`). The milestone is
   `Chorus.within_proposal_recorded_incl`

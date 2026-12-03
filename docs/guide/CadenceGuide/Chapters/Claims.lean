@@ -315,7 +315,8 @@ premise's use and witness, is
   ([§5.1](../../../Premises.md#51-validbridge))
 
 * *On time at the deadline*, (P-incl), censorship resistance only. A
-  proposal chunk that arrives exactly at the deadline counts as on time.
+  proposal chunk that arrives exactly at the deadline, at a validator that
+  participates, counts as on time.
   _Not stated in the paper:_ its proof of {cite}`prop:honest-positive-entry`
   relies on this reading and states no rule for the tie (P19). In the
   statement: {decl}`Composed.SlotInclusive`.
@@ -350,7 +351,8 @@ difference, with why it is plausible:
   _Plausible_ where computation is fast against the network, and it is the
   paper's model throughout.
 * *The inclusive deadline*, (P-incl). Censorship resistance counts a chunk
-  that arrives exactly at the deadline as on time; no other claim takes it.
+  that arrives exactly at the deadline, at a validator that participates,
+  as on time; no other claim takes it.
   _Plausible:_ an implementation processes its inbox before the timer that
   closes it at the same instant. The paper's proof relies on this reading
   without stating it (P19).

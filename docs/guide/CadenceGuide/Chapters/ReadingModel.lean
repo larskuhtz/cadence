@@ -183,7 +183,10 @@ The receiving side. The guards read the network positively (a chunk
 addressed to `i` from some sender, and the proposer's signature on the
 root) and the validator's own rows
 negatively (it has no entry for `j` yet). The deadline is a read of the
-phase. There is no participation gate, because recording sends nothing.
+phase. Recording sends nothing, and the paper's rule has no participation
+gate. The guard `participating i` is the fixed schedule's rule: a validator
+records a proposal for voting only while it participates
+([FixedSchedule.md](../../../FixedSchedule.md) §2.3).
 
 ## A validator votes
 
