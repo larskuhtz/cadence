@@ -84,7 +84,7 @@ which:
   * a message its sender has sent, which stays visible
 *
   * local
-  * `local_*`, owner first, and `participating`, `abandoned`
+  * `local_*`, owner first, and `participating`, `abandoned`, `declined`
   * one validator's own record, read and written by its own actions only
 *
   * environment

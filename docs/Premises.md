@@ -115,7 +115,7 @@ the run (§9.3), `SlotAdmissible` Chorus's on every started slot's part
 
 | Claim | What it says | Proven by |
 |---|---|---|
-| `Composed.Corollary4Claim` — Corollary 4 (`cor:chorus-correctness-within-cadence`) | in every admissible composed run, every slot's Chorus part meets every condition Chorus's timed contract takes from its caller: Δ-synchronized participation, C1, C2. Chorus's `ℓ`-Termination, `d_tot`-Totality and Termination then hold of every slot with no caller premise left | `Composed.corollary4`; `Composed.corollary4_bounded_termination`, `…_totality`, `…_termination` ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)) |
+| `Composed.Corollary4Claim` — Corollary 4 (`cor:chorus-correctness-within-cadence`) | in every admissible composed run, every slot's Chorus part meets every condition Chorus's timed contract takes from its caller: Δ-synchronized participation, Δ-synchronized declining, C1, C2. Chorus's `ℓ`-Termination, `d_tot`-Totality and Termination then hold of every slot with no caller premise left | `Composed.corollary4`; `Composed.corollary4_bounded_termination`, `…_totality`, `…_termination` ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)) |
 | `Composed.BoundedConcurrencyClaim` — Lemma 5 (`lemma:cadence-bounded-concurrency`) at `𝓑 = 2W − p` | at every reachable state, no correct validator actively participates in `𝓑 + 1` slot instances | `Composed.boundedConcurrency` ([Composed/Concurrency.lean](../Cadence/Composed/Concurrency.lean)) |
 | `Composed.LivenessClaim 𝓡` — `𝓡`-Liveness (Definition 2 (`def:liveness`), Lemma 2 (`lemma:cadence-liveness`)) | for every slot `s` with `s.deadline − Δ ≥ GST + 𝓡`, every correct validator appends a vector of slot `s` to its local log | `Composed.liveness` at the paper's `2Wτ`, `Composed.liveness_sharp` at `(W + p − 1)τ` ([Composed/Liveness.lean](../Cadence/Composed/Liveness.lean)) |
 | `Composed.CensorshipClaim 𝓡` — `𝓡`-Censorship resistance (Definition 3 (`def:censorship-resistance`)) | for every slot `s` with `s.deadline − Δ ≥ GST + 𝓡` and every correct proposer `j` of `s`, `j` proposes some `P`, and every correct validator appends a vector of slot `s` that holds `P` for `j` | `Composed.censorship` at `2Wτ`, `Composed.censorship_sharp` at `(W + p − 1)τ` ([Composed/Censorship.lean](../Cadence/Composed/Censorship.lean)) |
@@ -266,6 +266,7 @@ about the composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary
 | C1, `NoAbandonBeforeFinalizing` (§6.2) | Chorus | `Composed.c1_slot` |
 | C2, `NoEarlyStart` (§6.3) | Chorus | `Composed.c2_slot` |
 | `SyncParticipationWithin Δ` (§6.4) | Chorus | `Composed.sync_slot` with `Composed.openings_sync` |
+| `SyncDecliningWithin Δ` (§6.4) | Chorus | `Composed.decl_slot`: no correct validator declines a slot within Cadence (the glue's `[never_declined]`) |
 | (R-tot) (§9.4) | the Conductor | `Composed.caller_totality` |
 | (R-term) (§9.4) | the Conductor | `Composed.caller_termination` |
 | no premature abandonment, Δ-synchronized proposals | the ACS | the Conductor's own proofs (§9, Proposition 12, Corollary 2) |
@@ -322,7 +323,7 @@ premise; their hypotheses are §2's and the trust items of
 | `Chorus.termination` — every correct validator finalizes the slot | §2.1, §2.3, §2.4; `FJustice` §3.1, `MvbaAdmissible` §3.2; `ValidBridge` §5.1; `AllParticipate` §6.1, C1 §6.2 | `Chorus.termination_premises_satisfiable` |
 | `Chorus.timed_termination_atMvba`, `…_tight_atMvba` — every correct validator finalizes by `max(t, GST) + 5Δ + ℓ_MVBA + 9δ` (tight: `4Δ + ℓ_MVBA + 9δ`) | §2.1, §2.3–§2.8 (§2.2 is a theorem of the family, `Chorus.hqeFin`); `TimedJustice` §4.1, `PhasePunctual` §4.2, `MvbaOwnTiming` §4.3; `ValidBridge` §5.1; `AllParticipateBy t` §6.1, C1 §6.2, C2 §6.3, `SyncParticipationWithin Δ` §6.4 | `Chorus.timedTermination_premises_satisfiable` |
 | `Chorus.timed_termination`, `…_tight` — the same, for any MVBA contract `T` | as above, with `TimedMvbaAdmissible T` §4.3 in place of `MvbaOwnTiming`, and `0 ≤ ℓ_MVBA` §2.9 in place of the MVBA instance's §2.2 and §2.5–§2.7 | through the row above (at the system's MVBA, `0 ≤ ℓ_MVBA` is a theorem) |
-| `Chorus.totality` — once one correct validator finalizes at `c`, all do by `max(c, GST) + max(Δ, d) + 2δ` | §2.1 (finitely many validators), §2.8; `TimedJustice` §4.1; C1 §6.2, `SyncParticipationWithin d` §6.4 | `Chorus.totality_premises_satisfiable` |
+| `Chorus.totality` — once one correct validator finalizes at `c`, all do by `max(c, GST) + max(Δ, d) + 2δ` | §2.1 (finitely many validators), §2.8; `TimedJustice` §4.1; C1 §6.2, `SyncParticipationWithin d` and `SyncDecliningWithin d` §6.4 | `Chorus.totality_premises_satisfiable` |
 | `Chorus.chorusTemporal`, `Chorus.chorusWithTotality`, `Chorus.slotConsensusFull` — Chorus ⊨ the full `SlotConsensus` contract | the three rows above (`Admissible` names their run premises), and the non-empty proposer set §2.10 | `Chorus.admissible_exists` (every initial state) |
 | `Mvba.termination` — every correct validator decides | §2.1, §2.2, §2.3, §2.4; `Mvba.FJustice` §3.3, (A-viewsync) §3.4, (F-avail) §3.5; `AllPropose`, `NoEarlyAbandon`, (F-relay) §6.5 | `Mvba.termination_premises_satisfiable` |
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
@@ -554,8 +555,8 @@ Nothing is asked of a Byzantine validator's actions (F-byz).
 * **Plausible:** messages between correct validators are delivered
   eventually, and a correct validator processes what it has received.
   Nothing is owed on a Byzantine validator's message, which may reach
-  only some validators. The three inputs (`participate`, `abandon`,
-  `propose`) are the caller's and carry no fairness.
+  only some validators. The four inputs (`participate`, `abandon`,
+  `propose`, `decline`) are the caller's and carry no fairness.
 * **Satisfiable:** obvious alone (a fair action disables itself when it
   fires); jointly with the families over every value,
   `Chorus.termination_premises_satisfiable`.
@@ -654,7 +655,8 @@ conjuncts.
 * **Satisfiable:** each row obvious alone; jointly (one clock, families
   over every value) `Chorus.timedTermination_premises_satisfiable` and
   `Chorus.totality_premises_satisfiable`.
-* **Used in:** `Chorus.totality` (`within_assigned`, `within_finalized`),
+* **Used in:** `Chorus.totality` (`within_assigned`,
+  `within_assigned_neg_fast`, `within_finalized`),
   the timeline (`within_voted`, `within_fb_sig`, `within_cast`, the two
   proposal families in `within_input_of_*`), the round
   (`within_recorded`, `within_fbcommit_sig`, `within_finalized_late`), and
@@ -670,7 +672,11 @@ conjuncts.
 **The rows** ([Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean):
 `Chorus.hop`, `Chorus.gate`, `TimedJustice`; `Chorus.Owed`, `proposeOwed`,
 `relayOwed`, `availOwed` in [Chorus/Liveness.lean](../Cadence/Chorus/Liveness.lean)).
-`Active i` is `participating i ∧ ¬ abandoned i`; "the fallback arm" is the
+`Active i` is `participating i ∧ ¬ abandoned i`. `Gated i` is
+`(participating i ∨ declined i) ∧ ¬ abandoned i`, the guard of the steps a
+validator that declined the slot takes
+([FixedSchedule.md](FixedSchedule.md) §2.2); in a run without declining the
+two are the same. "The fallback arm" is the
 phase at or past `D + Δ`, "the MVBA arm" at `D + 2Δ`. A gate reads only the
 acting validator's own state and the phase. Every row is owed only for
 messages from correct senders: that is the last column.
@@ -681,8 +687,10 @@ messages from correct senders: that is the last column.
 | `receive_vote_pos i r …`, `receive_vote_neg i r …` | `Δ` | none | the voter `r` is correct |
 | `vote i` | `δ` | `Active i`, phase past `D` | always |
 | `aggregate_fastqc_* … q` | `Δ` | none | the quorum `q` is correct, or a correct validator that cast its fast commit vote holds the FastQC |
-| `commit_sign_* i …`, `cast_fast_commit i` | `δ` | `Active i` | always |
-| `broadcast_commitqc_* c … q` | `Δ` | `Active c` | `q` is correct |
+| `commit_sign_pos i …` | `δ` | `Active i` | always |
+| `commit_sign_neg i …`, `cast_fast_commit i` | `δ` | `Gated i` | always |
+| `broadcast_commitqc_pos c … q` | `Δ` | `Active c` | `q` is correct |
+| `broadcast_commitqc_neg c … q` | `Δ` | `Gated c` | `q` is correct |
 | `fb_sign_pos i j m q` | `Δ` | `Active i`, the fallback arm | `q` is correct and a correct supermajority has cast its votes |
 | `fb_sign_neg i j qv` | `δ`: it reads `i`'s own vote receipts | `Active i`, the fallback arm | `qv` is correct |
 | `cast_fallback_vote i` | `δ` | `Active i`, the fallback arm | always |
@@ -694,8 +702,8 @@ messages from correct senders: that is the last column.
 | `cast_fb_commit i v` (`fbCommit`, split at its trigger) | `Δ` | `Active i`, `i`'s own decision of `v` and no other, `i`'s own `local_mvba_complete` | (the gate) |
 | `broadcast_fbcommitqc c e q` | `Δ` | `Active c` | `q` is correct |
 | `mvba_avail_ready i v` (the family `avail`) | `Δ` | none | `i` holds `v` |
-| `commit_assign_{pos,neg}_{fast,fb,mvba} i … c …` | `rcvHop i c`: `δ` when `c = i`, `Δ` otherwise | `Active i` | the certificate's sender `c` is correct |
-| `finalize_commit i` | `δ` | `Active i` | always |
+| `commit_assign_{pos,neg}_{fast,fb,mvba} i … c …` | `rcvHop i c`: `δ` when `c = i`, `Δ` otherwise | `Active i`; `Gated i` for `commit_assign_neg_fast` | the certificate's sender `c` is correct |
+| `finalize_commit i` | `δ` | `Gated i` | always |
 
 The three phase markers have no row: (P-phase) times them (§4.2). Nor do
 the inputs, the MVBA's oracle step and the adversary's actions.
@@ -915,11 +923,33 @@ comment edit would rebuild the Chorus family.
   within `Δ` of the first after GST.
 * **Satisfiable:** obvious; `Chorus.totality_premises_satisfiable` and
   `Chorus.timedTermination_premises_satisfiable`.
-* **Used in:** `Chorus.totality` (the finalizer's peers participate in
-  time); the timed claims through totality, on the early-finalization
-  branch.
+* **Used in:** `Chorus.totality`, where the finalizer participates (its
+  peers participate in time); the timed claims through
+  `Chorus.totality_from`, on the early-finalization branch.
 * **Paper:** Definition 5 (`def:delta-synchronized-participation`),
   supplied by Lemma 15 (`lemma:conductor-totality`).
+
+**`SyncDecliningWithin d`** is the same condition for the fixed schedule's
+`decline()` ([FixedSchedule.md](FixedSchedule.md) §2.2, §4.3).
+
+* **Role:** once one correct validator has declined the slot at `c`, every
+  correct validator participates or has declined by `max(c, GST) + d`; the
+  contract's case is `d = Δ` (`SlotConsensusWithTotality.SyncDeclining`).
+* **Plausible:** the caller declines a slot on a clock condition, which
+  holds at every correct validator within `Δ` of the first after GST.
+  Within Cadence no correct validator declines, so there is nothing to
+  synchronize.
+* **Satisfiable:** obvious; `Chorus.totality_premises_satisfiable`, in
+  which no validator declines. A slot that every validator declines runs
+  to finalization in the monitor's fixture
+  ([Monitor.md](Monitor.md)).
+* **Used in:** `Chorus.totality`, where the finalizer has declined and
+  does not participate: it finalized `⊥` for every proposer, and each peer
+  participates or has declined in time to take that result
+  (`Chorus.totality_from`, `within_assigned_neg_fast`). The timed
+  termination claims do not take it: their `AllParticipateBy t` covers the
+  branch.
+* **Paper:** no counterpart; the paper's protocol has no `decline()`.
 
 ### 6.5 The MVBA's caller: `AllPropose`, `NoEarlyAbandon`, `FRelay` (F-relay)
 

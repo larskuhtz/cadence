@@ -166,7 +166,11 @@ So every record the glue reads of its own calls is the receiving instance's:
 `Orchestrator.boundedness` speaks about, and `participating`, `abandoned`
 and `proposed` are the slot-consensus instance's. The contract's input
 frames (an input records itself and nothing else) are what carry the glue's
-invariants about them across every other step. Two of those invariants are
+invariants about them across every other step. The contract's fourth input,
+`decline` ([FixedSchedule.md](FixedSchedule.md) §2.2), has no handler: the
+glue gives it nowhere, and `[never_declined]` states that no correct
+validator has declined a slot (FixedSchedule.md §6, stage X1, is where the
+gate gives it). Two of those invariants are
 the caller conditions Chorus's termination claims take, in state form:
 `[abandoned_after_finalize]` (C1) and `[participating_opened]` (C2, with the
 orchestrator's `integrity_timing`).
@@ -481,11 +485,23 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   `MvbaAdmissible`, `ValidBridge`, `SyncAtMvba`), and `admissible_exists`,
   a run in which every proposer stays silent;
 * Termination, from `Chorus.termination`; `bounded_termination` and
-  `totality`, from `Chorus.timed_termination_atMvba` and `Chorus.totality`;
+  `totality`, from `Chorus.timed_termination_atMvba` and `Chorus.totality`.
+  Totality takes two conditions on the caller's timing, each a field with
+  its defining equation: `SyncParticipation` (once a correct validator
+  participates, every correct validator does within `Δ` of that time or of
+  GST) and `SyncDeclining` (once a correct validator has declined, every
+  correct validator participates or has declined within `Δ` of that time
+  or of GST). The second is what covers a finalizer that only declined:
+  it finalizes `⊥` for every proposer, and a validator that participates
+  or has declined takes that result from its certificates
+  (`Chorus.totality_from`);
 * Quiescence, in Lemma 6 (`lemma:chorus-quiescence`)'s two parts: Chorus's own
-  sending rules are gated on active participation, and the MVBA's sends are
+  sending rules are gated on a validator that participates or has declined
+  and has not abandoned (`Chorus.own_sent_new`), and the MVBA's sends are
   confined by the MVBA's own `quiescence` to the window between a gated
-  `mvba_propose` and a forwarded `abandon`.
+  `mvba_propose` and a forwarded `abandon` (`Chorus.mvba_sent_new`). The
+  contract's `quiescence` concludes accordingly: a correct validator sends
+  only while it participates or has declined, and has not abandoned.
 
 The instance's hypotheses are the MVBA instance's, and one about the
 configuration: the slot's proposer set is non-empty ([Bounds.md](Bounds.md)
@@ -505,10 +521,15 @@ sending rules being gated on its own records, and Chorus's cells consume
 it.
 
 **The participation interface is in the fragment.** Module 1
-(`mod:slotconsensus`)'s three inputs, their records, effects, frames and
-initial conditions are fields of `SlotConsensusSafety`, proven by
-`Chorus.slotConsensusSafety` from the three actions' bodies and Veil's
-generated lemmas. The instance separates internal steps from inputs: its
+(`mod:slotconsensus`)'s three inputs and the fixed schedule's `decline`
+([FixedSchedule.md](FixedSchedule.md) §2.2), their records (`participating`,
+`abandoned`, `proposed`, `declined`), effects, frames and initial conditions
+are fields of `SlotConsensusSafety`, proven by `Chorus.slotConsensusSafety`
+from the four actions' bodies and Veil's generated lemmas. `decline`'s
+fields follow `participate`'s: it records itself, leaves every other
+validator's records and each of the other three records unchanged, is
+monotone, is empty initially, and no internal step sets it for a correct
+validator. The instance separates internal steps from inputs: its
 `step` is every transition whose label is not an input
 (`Chorus.Label.isInput`), which is what the frames ("internal steps do not
 change a correct validator's inputs") need. The glue's oracle step
@@ -592,7 +613,10 @@ module takes from its caller is a theorem about the composed run:
 
 * Chorus's C1, C2, participation and Δ-synchronized participation, from the
   glue's invariants, the Conductor's `integrity_timing` and clock, and
-  Lemma 15 within Cadence (`Composed.openings_sync`);
+  Lemma 15 within Cadence (`Composed.openings_sync`); and Δ-synchronized
+  declining, which holds with nothing to synchronize, because no correct
+  validator declines a slot within Cadence (`Composed.decl_slot`, from the
+  glue's `[never_declined]`);
 * the Conductor's (R-tot) and (R-term), from Chorus's instance through the
   glue's `on_open` and `on_finalize`.
 
@@ -648,10 +672,11 @@ fault-pattern transport, which the timed claims fix.
    §3.5 step 4). The bridge is what makes Chorus's `mvba_propose` enabled at
    the composed instance — the premise `Chorus.ValidBridge` of
    `Chorus.termination` ([Cadence/Chorus/Liveness.lean](../Cadence/Chorus/Liveness.lean)).
-2. **The glue drives Chorus's inputs.** The three inputs are
-   fields of `SlotConsensusSafety` and the glue's handlers give them (§3),
-   so the records the glue reads are the instance's own, and the glue
-   keeps no copy of a call. What stays out of scope is the
+2. **The glue drives Chorus's inputs.** The inputs are
+   fields of `SlotConsensusSafety` and the glue's handlers give the paper's
+   three (§3), so the records the glue reads are the instance's own, and
+   the glue keeps no copy of a call. `decline` is given by no handler
+   ([FixedSchedule.md](FixedSchedule.md) §6, stage X1). What stays out of scope is the
    general statement of [System.lean](../Cadence/System.lean)'s header: that the modules' runs
    implement the glue's oracle steps (trace-level refinement).
 3. **The ACS median bridge.** That two correct pairs of a validator's

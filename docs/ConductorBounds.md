@@ -345,9 +345,10 @@ margin note, is not in the target either.
 ### 4.1 The glue drives Chorus's inputs
 
 **[Interfaces.lean](../Cadence/Interfaces.lean) (C8, F20).** The glue
-instantiates only `SlotConsensusSafety`, so Chorus's three inputs live
-there: `participate`, `abandon` and `propose`, with their observables
-(`participating`, `abandoned`, `proposed`), effects, step frames and
+instantiates only `SlotConsensusSafety`, so Chorus's inputs live
+there: `participate`, `abandon`, `propose` and the fixed schedule's
+`decline`, with their observables
+(`participating`, `abandoned`, `proposed`, `declined`), effects, step frames and
 initial conditions, all first-order, together with
 
 * the per-input cross-frames ("`participate` at `i` leaves `abandoned` and
@@ -400,6 +401,7 @@ composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)):
 | C2: no start before `D − Δ` | `OrchestratorSafety.integrity_timing`, with `D s = start_time s + Δ` (a schedule tie, §6.2) and `clock_agrees` | `Composed.c2_slot` |
 | participation by `t` | the Conductor opens by `t` (Recovery, or Proposition 15), and the glue's `on_open` row | `Composed.participating_by` |
 | Δ-synchronized participation | Lemma 15 plus the `on_open` row; at δ = 0 exactly `d_tot = Δ` | `Composed.sync_slot` |
+| Δ-synchronized declining | the glue's invariant `[never_declined]`: no correct validator declines a slot within Cadence | `Composed.decl_slot` |
 
 The Conductor's caller conditions, (R-tot) and (R-term) of §2.3, come from
 `Chorus.chorusWithTotality`'s two fields through the same table read
@@ -1116,7 +1118,7 @@ belong to. The plan, the per-stage records and the sizing are in
   | the paper | Lean | at |
   |---|---|---|
   | the composed timed run | `Composed.sysRTS`, `Composed.TSysRun`, `Composed.orchComponent`, `Composed.slotComponent`, `Composed.GlueRows`, `Composed.SysSync` | — (definitions: the claims' run premises by name) |
-  | C1, C2, participation, Δ-synchronized participation (Chorus's caller conditions) | `Composed.c1_slot`, `Composed.c2_slot`, `Composed.participating_by`, `Composed.sync_slot` | `D = start + Δ`; `Δ` |
+  | C1, C2, participation, Δ-synchronized participation and declining (Chorus's caller conditions) | `Composed.c1_slot`, `Composed.c2_slot`, `Composed.participating_by`, `Composed.sync_slot`, `Composed.decl_slot` | `D = start + Δ`; `Δ` |
   | (R-tot), (R-term) (the Conductor's caller conditions) | `Composed.caller_totality`, `Composed.caller_termination` | `d_tot = Δ`, `ℓ_chorus` |
   | Lemma 15 (`lemma:conductor-totality`) within Cadence | `Composed.openings_sync` | `Δ` |
   | Corollary 4 (`cor:chorus-correctness-within-cadence`) | `Composed.corollary4` (`Corollary4Claim`); `Composed.corollary4_bounded_termination`, `…_totality`, `…_termination` | `5Δ + ℓ_MVBA`, `Δ` |

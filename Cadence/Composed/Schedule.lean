@@ -50,7 +50,7 @@ participating validator is recorded, the paper's "by the deadline" read
 inclusively (F31, P19).
 
 The caller conditions of either side are **not** premises: Chorus's (C1,
-C2, Δ-synchronized participation) and the Conductor's ((R-tot), (R-term))
+C2, Δ-synchronized participation and declining) and the Conductor's ((R-tot), (R-term))
 are discharged in [Corollary4.lean](Corollary4.lean).
 
 ## The claims

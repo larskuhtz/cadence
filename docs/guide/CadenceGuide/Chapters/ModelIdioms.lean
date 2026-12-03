@@ -44,7 +44,7 @@ that state, carried by the names of its components
 
 * *Local.* A `local_*` relation is indexed by the validator that owns it,
   its first argument: `local_entry_pos i j m` is validator `i`'s record.
-  `participating` and `abandoned` are local too.
+  `participating`, `abandoned` and `declined` are local too.
 * *Network.* A `msg_*` relation is indexed by its sender, first. A tuple is
   a message that has been sent and stays visible. Chunks are the one
   point-to-point message: `msg_chunk s i j m` names its recipient `i`

@@ -70,8 +70,8 @@ and at most `f` Byzantine, the system's Chorus configuration
 each.
 
 * **(F-justice)** (`FJustice`) — correct actions are weakly fair, except the
-  module's three inputs (`participate`, `abandon`, `propose`), which the
-  caller invokes. *Weakly fair* means: an action enabled at every point
+  module's four inputs (`participate`, `abandon`, `propose`, `decline`),
+  which the caller invokes. *Weakly fair* means: an action enabled at every point
   from some index on fires at some point from that index on
   ([Cadence/Fairness.lean](../Cadence/Fairness.lean)). Every fair action
   of the model fires once: its guard requires a record its own step sets
@@ -448,8 +448,8 @@ sub.init`, the two halves of `Component.init`.
 
 **The classification.** Four `match` definitions over `Chorus.Label`:
 `ByzLabel` (the `byz_*` actions — (F-byz)), `OracleLabel` (the oracle step
-`mvba_step` alone), `InputLabel` (the module's three inputs `participate`,
-`abandon`, `propose`, which the caller invokes), and `JusticeLabel` as
+`mvba_step` alone), `InputLabel` (the module's four inputs `participate`,
+`abandon`, `propose`, `decline`, which the caller invokes), and `JusticeLabel` as
 their complement — (F-justice). `label_classified` pins exhaustiveness, and
 `not_justice_of_byz`, `not_justice_of_oracle` and `not_justice_of_input`
 the disjointness. `MvbaStepLabel` (`mvba_step` and `mvba_propose`) is the

@@ -14,6 +14,7 @@ every such condition as a theorem about the composed run
 | C2: no start before `D − Δ` | Chorus | the glue's `[participating_opened]`, the Conductor's `integrity_timing` and its clock, `D = start + Δ` | `c2_slot` |
 | participation by `t` | Chorus | the Conductor's openings and the `on_open` row | `participating_by` |
 | Δ-synchronized participation | Chorus | Lemma 15 within Cadence and the `on_open` row | `sync_slot`, `openings_sync` |
+| Δ-synchronized declining | Chorus | the glue's `[never_declined]`: no correct validator declines a slot | `decl_slot` |
 | (R-tot) | the Conductor | Chorus's `d_tot`-Totality, through `on_open` and `on_finalize` | `caller_totality` |
 | (R-term) | the Conductor | Chorus's `ℓ`-Termination, through `on_open` and `on_finalize` | `caller_termination` |
 

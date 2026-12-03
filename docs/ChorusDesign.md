@@ -91,7 +91,7 @@ message, recipient second), `msg_vote_pos_sig`, `msg_vote_neg_sig`,
 `msg_fallback_sig`, `msg_commit_pos_sig`, `msg_commit_neg_sig`,
 `msg_commit_cast`, `msg_commitqc_pos/neg`, `msg_fbcommit_sig`,
 `msg_fbcommitqc` and `msg_mvba_cert`. The **local state** is the `local_*`
-relations, owner first, with `participating` and `abandoned`. The
+relations, owner first, with `participating`, `abandoned` and `declined`. The
 **auxiliary records**, written by actions and read by none, are
 `aux_mvba_decided_pos/neg` and `aux_fb_neg_qv`. Global time is `phase`, and
 the consumed MVBA's state is `mvba_st`. Transferable certificates
@@ -303,7 +303,8 @@ establish, and prove the protocol consequence asynchronously:
   `abandon()` interface through which Cadence drives a slot instance is
   modelled here as two input actions, with the participation gate on every
   sending rule and the participation guard of `record_chunk` (the model's
-  "Participation inputs" section); *who* invokes
+  "Participation inputs" section), and the fixed schedule's `decline()` as
+  a third (§3.5.4); *who* invokes
   them, and when, is the glue's business. The Conductor and the glue are
   modelled separately in [Cadence/Conductor.lean](../Cadence/Conductor.lean) and
   [Cadence/Cadence.lean](../Cadence/Cadence.lean) against the module contracts of
@@ -428,6 +429,7 @@ write it.
 | `local_vote_rcv_pos i r j m`, `local_vote_rcv_neg i r j` | `i` has received `r`'s vote, whose entry for `j` is positive on `m`, resp. negative: the received votes the fallback rule ranges over (Algorithm 5, line 8 (`line:fb-cast-entry`)). One entry per sender and proposer, the first received. |
 | `local_committed i`, `local_committed_pos i j m`, `local_committed_neg i j` | `i`'s finalization decision. |
 | `participating i`, `abandoned i` | `i` has invoked the slot-consensus inputs `participate()` / `abandon()` (Module 1 (`mod:slotconsensus`)); written only by the input actions of the same name. Named as the contract's observables rather than `local_*`. Every sending rule reads them at its own sender (the participation gate), and `record_chunk` reads `participating` at its recipient (§3.5.2). |
+| `declined i` | `i` has invoked the fixed schedule's input `decline()` ([FixedSchedule.md](FixedSchedule.md) §2.2); written only by the input action of that name. The five rules of an empty outcome read it at their own actor, beside `participating` (§3.5.4). |
 | `local_commit_entry i j`, `local_fb_entry i j` | `i` has signed its commit-vote entry, resp. its fallback entry, for proposer `j` (the per-proposer steps of Algorithm 4, line 24 (`line:fast-commitvote`) and Algorithm 5, line 8 (`line:fb-cast-entry`)). |
 | `local_commitqc_sent c j`, `local_fbcommitqc_sent c` | collector `c` has broadcast its commit certificate's entry for `j` (Algorithm 4, line 33 (`line:fast-broadcast-commitqc`)), resp. its fallback commit certificate (Algorithm 5, line 44 (`line:fb-commit-broadcast`)). |
 | `local_mvba_recorded i j` | `i` has handled entry `j` of its MVBA decision (Algorithm 5, line 37 (`line:fb-mvba-decide`)). |
@@ -498,8 +500,9 @@ recipient participates stays on the network and in the ghost
 phase is still `pre_deadline`. The two waits read `chunk_received`, not the
 positive entry, so a chunk counts for recovering the proposal whether it
 was recorded or not. A validator that has not participated when the
-deadline passes holds no positive entry, and the vote it casts when it
-participates is `⊥` for every proposer.
+deadline passes holds no positive entry (`[entry_pos_participating]`), and
+the vote it casts, when it participates or when it declines (§3.5.4), is
+`⊥` for every proposer.
 
 A Byzantine proposer sends
 any chunk to anyone (`byz_send_chunk`, unconstrained recipient and root),
@@ -557,8 +560,21 @@ ghost relation vote_entry_valid (r j : node) :=
   (∃ m, msg_vote_pos_sig r j m ∧ msg_vote_chunk r j m ∧ msg_proposer_signed j m)
   ∨ msg_vote_neg_sig r j
 ghost relation vote_valid (r : node) :=
-  msg_vote_cast r ∧ msg_decrypt_share r ∧ ∀ j, is_proposer j → vote_entry_valid r j
+  msg_vote_cast r ∧ (msg_decrypt_share r ∨ ∀ j, is_proposer j → msg_vote_neg_sig r j) ∧
+  ∀ j, is_proposer j → vote_entry_valid r j
 ```
+
+**The share, on a fixed schedule.** The paper's handler takes no vote
+without its sender's share. On a fixed schedule a vote that is `⊥` in
+every entry is valid without one, which is the vote a declining validator
+casts, and a positive entry counts only with the share
+([FixedSchedule.md](FixedSchedule.md) §2.4). So `vote_valid` asks for the
+share or for a `⊥` entry for every proposer, and the two steps that take
+a positive entry ask for the share itself: `receive_vote_pos` and
+`fb_sign_pos`'s `f+1` positive votes. A correct validator's positive
+entry always passes: `vote` signs it and releases the share in one step
+(`[vote_pos_sig_share]`), and a correct receipt of a positive entry comes
+from a vote with its share (`[vote_rcv_pos_share]`).
 
 The model keeps a vote's entries as per-entry rows, so an equivocating
 sender's rows may support several valid votes; a receiver that takes `r`'s
@@ -568,9 +584,9 @@ correct steps that count *votes* read it:
 
 | Action | Guard | The paper's rule |
 |---|---|---|
-| `receive_vote_pos i r j m` | `vote_valid r`, `msg_vote_pos_sig r j m`, `msg_vote_chunk r j m`, `msg_proposer_signed j m` | the vote handler: the whole vote is checked, then its entry for `j` counts |
+| `receive_vote_pos i r j m` | `vote_valid r`, `msg_decrypt_share r`, `msg_vote_pos_sig r j m`, `msg_vote_chunk r j m`, `msg_proposer_signed j m` | the vote handler: the whole vote is checked, then its entry for `j` counts |
 | `receive_vote_neg i r j` | `vote_valid r`, `msg_vote_neg_sig r j` | the same |
-| `fb_sign_pos i j m q` | `2f+1` senders with `vote_valid`; `f+1` senders with `msg_vote_pos_sig r j m ∧ msg_vote_chunk r j m ∧ vote_valid r`; `msg_proposer_signed j m` | "at least `2f+1` valid Vote messages have been received" (Algorithm 5, line 7 (`line:fb-pathvote-guard`)); "collected `f+1` valid positive votes for `(p_j, ρ)`" (Algorithm 5, line 8 (`line:fb-cast-entry`)) |
+| `fb_sign_pos i j m q` | `2f+1` senders with `vote_valid`; `f+1` senders with `msg_vote_pos_sig r j m ∧ msg_vote_chunk r j m ∧ vote_valid r ∧ msg_decrypt_share r`; `msg_proposer_signed j m` | "at least `2f+1` valid Vote messages have been received" (Algorithm 5, line 7 (`line:fb-pathvote-guard`)); "collected `f+1` valid positive votes for `(p_j, ρ)`" (Algorithm 5, line 8 (`line:fb-cast-entry`)) |
 | `fb_sign_neg i j qv` | `i`'s own receipts, which come only from valid votes | "among the votes received" |
 
 The Byzantine sends carry no receiver check: `byz_cast_vote` casts any
@@ -612,6 +628,58 @@ chose to make — the reading `byz_redisseminate_chunk` has too. The part of
 `tryIngestChunk` the model can state, the proposer's signature on the
 root, is the receiver's check (`msg_proposer_signed j m` in
 `vote_entry_valid`).
+
+### 3.5.4 Declining a slot
+
+[FixedSchedule.md](FixedSchedule.md) §2.2 gives a validator a second way
+to vote: the input `decline()`, for a validator that is not participating
+and has not abandoned the instance, after the deadline, that has not cast
+its proposal vote. The action `decline i` signs `⊥` for every proposer,
+casts that vote without a decryption share, and sets `declined i`. It
+shares `vote`'s fired-once record `local_voted`, so a validator signs one
+proposal vote, by `vote` or by `decline`
+(`[voted_participating_or_declined]`, `[declined_voted]`,
+`[declined_vote_neg]`). The vote is the one `vote` would have it cast: a
+validator that has not participated holds no positive entry
+(`[entry_pos_participating]`).
+
+**What a validator that declined does.** It takes the steps of an empty
+outcome, and those only. Five rules are gated on `(participating i ∨
+declined i) ∧ ¬ abandoned i`:
+
+| Rule | Step |
+|---|---|
+| `commit_sign_neg`, `cast_fast_commit` | it signs the `⊥` entries of its fast commit vote, and casts the vote |
+| `broadcast_commitqc_neg` | it forms a `⊥` entry of the fast commit certificate from the commit votes, and broadcasts it |
+| `commit_assign_neg_fast` | it adopts a `⊥` entry from a fast commit certificate it receives, and re-broadcasts it |
+| `finalize_commit` | it finalizes |
+
+Every other sending rule keeps the gate `participating i ∧ ¬ abandoned i`:
+a positive commit vote entry, certificate entry or committed entry, the
+fallback path, the MVBA and its commit round. So a validator that declined
+and has not participated commits no positive entry
+(`[committed_pos_participating]`) and finalizes only the vector that is
+`⊥` for every proposer; a validator that has finalized participates or has
+declined (`[committed_participating_or_declined]`); and every `⊥` entry
+committed without participating was committed on a fast commit
+certificate, which the validator re-broadcast in the same step
+(`[committed_neg_fast_cert]`). The last is what lets a validator that
+only declined follow another that only declined
+(`Chorus.totality_from`, §7).
+
+Local processing of received messages is not among the gated steps: the
+vote receipts and the FastQC aggregation send nothing, and a validator
+runs them whether or not it participates or has declined, as in the
+paper's protocol.
+
+**The share.** The declining vote carries no decryption share. A
+validator that declined sends its share in the step in which it
+participates, unless the instance has finalized at it or it has abandoned:
+`participate i` writes `msg_decrypt_share i` on those three reads of its
+own state. The release is part of the input and not a step of its own, so
+there is no state in which a participating validator that declined still
+owes its share. `[share_implies_voted]` holds as before: a validator that
+declined has voted.
 
 ## 4. Cryptographic primitives
 
@@ -947,6 +1015,12 @@ signed-implies-voted family (`vote_sig_pos_implies_voted`,
 `vote_pos_from_local`, `vote_neg_from_local`, `vote_unique_pos`,
 `vote_unique_pos_neg`, `voted_entry_pos_signed`, `vote_cast_valid`,
 `vote_pos_sig_chunk`.
+
+Declining (§3.5.4): `vote_pos_sig_share`, `vote_rcv_pos_share`,
+`entry_pos_participating`, `declined_voted`,
+`voted_participating_or_declined`, `declined_vote_neg`,
+`committed_pos_participating`, `committed_participating_or_declined`,
+`committed_neg_fast_cert`.
 
 Phase timestamps: `voted_post_deadline`, `fastqc_post_deadline`,
 `fb_sig_phase`, `mvba_decided_phase` — every protocol artefact postdates

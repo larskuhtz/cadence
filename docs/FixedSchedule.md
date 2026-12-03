@@ -83,8 +83,9 @@ Slot consensus, Module 1 (`mod:slotconsensus`), gains the input `decline()`
 beside `participate()`, `abandon()` and `propose(P)`. The name is a working
 name.
 
-`decline()` is an input for a validator that is not participating, after the
-slot's deadline; a validator that participates votes by the paper's rule. A
+`decline()` is an input for a validator that is not participating and has not
+abandoned the instance, after the slot's deadline; a validator that
+participates votes by the paper's rule. A
 validator that calls `decline()` signs `⊥` for every proposer of the slot and
 broadcasts that vote. A *declined* validator that is not participating takes
 these steps and no others:
@@ -95,6 +96,11 @@ these steps and no others:
 * it casts the fast commit vote for the all-`⊥` outcome;
 * it forms the commit certificate for the all-`⊥` outcome from the commit
   votes, or adopts one it receives, broadcasts it, and finalizes.
+
+Local processing of received messages is not among these steps. A validator
+takes in the votes and certificates it receives whether or not it participates
+or has declined, as it does in the paper's protocol; the list is of the steps
+that send a message or finalize.
 
 Every other step needs `participate()`: recording a proposal, a vote with a
 positive entry, a commit vote or a decision with a positive entry, the fallback
@@ -157,9 +163,14 @@ time, which §4.4 shows is every slot from a constant after `GST`.
 ### 2.4 Decryption shares
 
 A vote that is `⊥` in every entry is valid without a decryption share. A
-validator sends its share with its ordinary vote, or, if it declined, when it
-participates in an instance that has not finalized. §4.5 argues that every
-slot with a non-empty outcome still gets its shares.
+positive entry counts only with its sender's share: a validator takes a
+positive entry of a vote it receives, and counts one toward a positive
+fallback entry, only once the sender's share has arrived. A validator sends
+its share with its ordinary vote, or, if it declined, in the step in which it
+participates, unless the instance has finalized at it or it has abandoned.
+The release is atomic with `participate()`, so a validator that declined and
+then participates never owes its share. §4.5 argues that every slot with a
+non-empty outcome still gets its shares.
 
 ### 2.5 The glue (Algorithm 1)
 
@@ -424,7 +435,7 @@ O2 replaces the window induction and the recovery proof of
 | Stage | Content | Done when |
 |---|---|---|
 | C1 | §2.3: `record_chunk` requires `participating`. The timed inclusion lemma `Chorus.within_proposal_recorded_incl` gains its premise, and the (P-incl) premise `DeadlineInclusive` is restated so that it asks for participation while the phase is `pre_deadline`; [Composed/Censorship.lean](../Cadence/Composed/Censorship.lean) supplies both. | pins updated and green; `proposal_inclusion` in the contract is unchanged |
-| C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, and `share_implies_voted` follows; a share-release step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
+| C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating and has not abandoned, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, a positive entry counts only with the share, and `share_implies_voted` follows; `participate` releases the share of a validator that declined, in the same step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
 | C3 | Empty termination, untimed: if every correct validator declines and none participates, every correct validator finalizes the empty vector. | the theorem and its premise witness |
 | C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation, synchronized declining at the deadline and the caller's other conditions, every correct validator finalizes by `T_s + Λ` with `Λ = 2Δ + d_tot + ℓ`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
 
@@ -494,7 +505,7 @@ into `fixed-schedule` in order.
 | O2 | `fixed-schedule-o2` | in review, pull request #110 |
 | C1 | `fixed-schedule-c1` | in review, pull request #111 |
 | the review after O2, in this document | `fixed-schedule-review-o` | in review, pull request #112 |
-| C2 | | not started |
+| C2 | `fixed-schedule-c2` | in review |
 | C3 | | not started |
 | C4 | | not started |
 | X1 | | not started |

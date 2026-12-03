@@ -108,7 +108,8 @@ abstract type, and assumes only that this state behaves as
 {decl}`SlotConsensusSafety` says. Every property of the contract becomes a
 hypothesis of every proof about the glue, and the glue changes that state
 only through the operations the contract declares: its inputs (participate,
-propose, abandon) and an internal step. So the glue cannot depend on how
+propose and abandon; the glue never gives the fourth, decline) and an
+internal step. So the glue cannot depend on how
 Chorus works inside, and no guard or invariant of the glue restates a
 property of the contract. Chorus consumes the MVBA's contract in the same
 way, and the Conductor the ACS's.
