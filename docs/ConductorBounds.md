@@ -1313,7 +1313,7 @@ holds, which the proofs read as the window's interval
   hypothesis. The claims hold for every first-slot rule that meets the two
   assumptions, and the paper's lower median is one such rule: the median
   theorem shows that, and the composed witness uses it.
-  [Premises.md](Premises.md) §9.2, the docstring of `RecoveryClaim` and the
+  [Premises.md](Premises.md) §9, the docstring of `RecoveryClaim` and the
   index in [Cadence.lean](../Cadence.lean) name it.
 
 ### 10.5 The sweep's slow cells

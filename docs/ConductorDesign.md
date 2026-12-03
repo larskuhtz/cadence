@@ -199,7 +199,7 @@ fields, not substitutes for them.
 * The **parameter assumptions** (Algorithm 7, lines 7–10
   (`line:assumption-one`–`line:assumption-four`)) are fields of the
   schedule and feed only the timing lemmas
-  ([Premises.md](Premises.md) §9.2).
+  ([Premises.md](Premises.md) §9).
 
 ### Modelling ingredients beyond Chorus's
 

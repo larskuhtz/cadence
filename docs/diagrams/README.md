@@ -7,7 +7,7 @@ as an image, `![…](diagrams/modules-contracts.svg)` from `docs/`.
 | File | Shows | Used in |
 |---|---|---|
 | [modules-contracts.svg](modules-contracts.svg) | the composed claims on top; the glue and the two contracts it consumes; the gate of the fixed schedule and Chorus, each with the contract it meets; the MVBA under Chorus; the receipt layer beside Chorus | guide chapters 0 and 1; the README's landing section; [Architecture.md](../Architecture.md) §1.1 |
-| [claim-premise-witness.svg](claim-premise-witness.svg) | one claim of the paper's protocol, `Composed.liveness` (its Lean development is on `master`), with its premises, the proof step that uses each, the witness model that meets all of them, and plausibility as the part no tool checks | the opener of [Premises.md](../Premises.md) |
+| [claim-premise-witness.svg](claim-premise-witness.svg) | one claim, Liveness of the composed system on a fixed schedule (`Composed.liveness`), with its premises, the proof step that uses each, the witness model that meets all of them, and plausibility as the part no tool checks | guide chapter 2; the opener of [Premises.md](../Premises.md) |
 | [model-to-theorem.svg](model-to-theorem.svg) | the pipeline for Chorus, from the model to the axiom pin, with what is trusted at each step | guide chapter 7; the README's "How the proof fits together" |
 | [chorus-slot.svg](chorus-slot.svg) | one slot of Chorus on its `phase` axis: the proposal, the vote, the fast path and the fallback path, and the adversary, with the actions the guide quotes | guide chapter 3 |
 
@@ -17,8 +17,8 @@ The diagrams name declarations exactly as the sources do, and cite the
 paper by its rendered numbers. The labels behind those numbers:
 
 * Definition 1 (`def:safety`), MCP Safety;
-  Definition 2 (`def:liveness`) and Lemma 2 (`lemma:cadence-liveness`),
-  𝓡-Liveness; Definition 3 (`def:censorship-resistance`);
+  Definition 2 (`def:liveness`), Liveness, in the fixed schedule's form;
+  Definition 3 (`def:censorship-resistance`);
   Corollary 4 (`cor:chorus-correctness-within-cadence`);
   Lemma 5 (`lemma:cadence-bounded-concurrency`).
 * Algorithm 1 (`algorithm:cadence`), the glue;

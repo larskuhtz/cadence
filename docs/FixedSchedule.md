@@ -1,14 +1,18 @@
 # Cadence on a fixed schedule — the protocol change and the formalization plan
 
-**Status: a proposal, with its formalization in progress.** §9 says which
-stages are done. The composed protocol's safety is proven for the change
-from stage X1 on, and its timed properties from stage X2 on: the stages
-before X2 prove the parts, each under what it assumes of the others, and X2
-discharges those assumptions inside the composition. From stage X3 on, one
-model of the composed system meets the premises of those timed properties
-all at once. Stage X5 adds the blocks of §2.7 as a view of the logs, with
-their agreement, and the range messages of §2.6 as a paragraph of the
-network abstraction's soundness argument with a lemma behind it. The rules
+**Status: a proposal, with its formalization complete and in review.** §9
+lists the stages. The composed protocol's safety and its timed properties
+are proven for the change: the per-slot model and the gate each under what
+it assumes of the other, and the composed system with those assumptions
+discharged inside the composition. One model of the composed system meets
+the premises of the timed properties all at once. The blocks of §2.7 are a
+view of the logs, with their agreement, and the range messages of §2.6 are
+a paragraph of the network abstraction's soundness argument with a lemma
+behind it. A composed run in which correct validators decline is open
+(§9). [PaperAlignment.md](PaperAlignment.md) §0 states what the branch
+corresponds to: the paper target outside the change, this document inside
+it, with the list of the paper's statements the change replaces, restates
+or drops. The rules
 of §2 and the sketches of §4 have had two adversarial readings that were
 not their author's, one of the rules and one of the orchestrator's theorems
 against this document. Neither found an execution
@@ -352,8 +356,11 @@ and Termination by `T_s + Λ`, are theorems of the composed system at the
 gate (`Composed.liveness`, `Composed.recovery`, `Composed.censorship`,
 `Composed.boundedConcurrency`, `Composed.corollary4_finalization`), under
 the premises of [Premises.md](Premises.md) §0. The Safety row is a theorem of
-the composed system at the gate: logs agree position by position
-(`Cadence.system_positional_log_safety`) and a correct log has no gap
+the composed system at the gate: logs agree position by position, at one
+state (`Cadence.system_positional_log_safety`) and across two times of a
+run as Definition 1 (`def:safety`) states it
+(`Cadence.system_run_positional_log_safety`,
+[Blocks.lean](../Cadence/Blocks.lean)), and a correct log has no gap
 (`Cadence.system_log_gapless`, [System.lean](../Cadence/System.lean)),
 with no contract hypothesis.
 
@@ -511,11 +518,10 @@ reaches it, at a constant number of messages per slot.
 
 ## 5. What the model shows, and what it leaves to argument
 
-* **Shown, when §6 is done:** every property of §3 over the per-slot model,
-  the gate model, the glue and timed runs, as the paper's properties are
-  shown on `master`. **At this stage** the rows of the per-slot model are
-  theorems (Agreement, Slot safety, Proposal inclusion with its premise,
-  Hiding's per-slot half, Quiescence, Termination, Empty termination,
+* **Shown:** every property of §3 over the per-slot model, the gate model,
+  the glue and timed runs, as the paper's properties are shown on
+  `master`. The rows of the per-slot model are theorems (Agreement, Slot
+  safety, Proposal inclusion with its premise, Hiding's per-slot half, Quiescence, Termination, Empty termination,
   Totality with its premise, the per-slot bound of §4.3, and the share
   availability of §4.5), and so are the gate model's (O1, O2), the timed
   ones in rely form, with "no slot is skipped" a field of the contract, the
@@ -523,7 +529,9 @@ reaches it, at a constant number of messages per slot.
   `Orchestrator`, `FixedSchedule.gateFull` (X1). Of the rows of the composed
   protocol, Safety is a theorem at the gate, logs without gaps included
   (`Cadence.system_positional_log_safety`, `Cadence.system_log_gapless`;
-  X1), and so are Corollary 4, bounded concurrency, Liveness, Recovery and
+  X1), and across two times of a run, for logs and for blocks
+  (`Cadence.system_run_positional_log_safety`,
+  `Cadence.system_run_positional_block_safety`; X5), and so are Corollary 4, bounded concurrency, Liveness, Recovery and
   Censorship resistance, with every rely between the two modules discharged
   inside the composition (X2; [Premises.md](Premises.md) §0 lists what they
   take). One instance and one run of the composed system meet their
@@ -605,9 +613,7 @@ files in code font.
 An estimate, from the legs this repository has completed: Track O three to
 four sessions, Track C six to eight, Track X five to seven. The Chorus track
 carries the risk: two cold re-solves of the family, the manual cells, and the
-termination proofs, which dispatch on every action label. Between X1 and X2
-the branch has no composed timed theorem: the Conductor's are removed and the
-gate's are not yet proven.
+termination proofs, which dispatch on every action label.
 
 ## 7. Organizing the work
 
@@ -663,11 +669,11 @@ into `fixed-schedule` in order.
 | X1 | `fixed-schedule-x1` | in review, pull request #117 |
 | X2 | `fixed-schedule-x2` | in review, pull request #118 |
 | X3 | `fixed-schedule-x3` | in review, pull request #119 |
-| X4 | | not started |
+| X4 | `fixed-schedule-x4` | in review, pull request #121 |
 | X5 | `fixed-schedule-x5` | in review, pull request #120 |
 
 X5 precedes X4 in the stack: it starts from `fixed-schedule-x3`, as its one
-dependency, X1, permits.
+dependency, X1, permits, and X4 starts from `fixed-schedule-x5`.
 
 **What the composed witness exercises.** The witness of X3
 ([Premises.md](Premises.md) §0.5) is a regular run: every correct validator

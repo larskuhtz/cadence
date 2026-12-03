@@ -5,12 +5,14 @@ BFT consensus protocol (arXiv:[2607.02275](https://arxiv.org/abs/2607.02275))
 in [Veil](https://github.com/larskuhtz/veil) on Lean 4: the per-slot
 consensus Chorus, the leader-based MVBA inside it, the orchestrator, the
 extreme-pipelining layer that composes them, and the fallback receipt layer.
-The development corresponds to revision `48cac9a` of the paper repository
-([§ The protocol paper](#the-protocol-paper)). This branch, `fixed-schedule`,
-changes the protocol: the gate, which opens slots on a fixed schedule,
-replaces the paper's window-based orchestrator, the Conductor, and its ACS
-([docs/FixedSchedule.md](docs/FixedSchedule.md)); `master` keeps the paper's
-protocol.
+This branch, `fixed-schedule`, changes the protocol: the gate, which opens
+slots on a fixed schedule, replaces the paper's window-based orchestrator,
+the Conductor, and its ACS, and a slot a validator has not opened by its
+deadline is declined rather than skipped. The development corresponds to
+revision `48cac9a` of the paper repository in everything the change does
+not touch ([§ The protocol paper](#the-protocol-paper)), and to
+[docs/FixedSchedule.md](docs/FixedSchedule.md), the specification of the
+change, in what it does; `master` keeps the paper's protocol.
 
 Every theorem is checked by Lean's kernel from Lean's three standard
 axioms. SMT solver results are rebuilt as Lean proofs and checked by the
@@ -26,7 +28,7 @@ axiom pin.
 **To work on the models**, see [Working on the models](#working-on-the-models)
 and [CLAUDE.md](CLAUDE.md).
 
-![The modules and their contracts: the composed safety claims on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](docs/diagrams/modules-contracts.svg)
+![The modules and their contracts: the composed claims, safety and timed, on top; the glue, which consumes the Orchestrator and SlotConsensus contracts; the gate, which meets Orchestrator; Chorus, which meets SlotConsensus and consumes the MVBA contract, met by the MVBA model; the receipt layer beside Chorus.](docs/diagrams/modules-contracts.svg)
 
 Each arrow is a Lean instance filling a contract, a type class in
 [Interfaces.lean](Cadence/Interfaces.lean) ([the guide, chapter 1](https://larskuhtz.github.io/cadence/guide/approach/)).
@@ -228,6 +230,12 @@ flowchart TD
     MCOMP --> SYS
 
     GCOMP --> GTEMP["FixedSchedule/Temporal.lean<br/>the full Orchestrator"]
+
+    SYS --> BLK["Blocks.lean<br/>MCP Safety across two times; blocks"]
+    SYS --> COMPOSED["Composed/<br/>the composed timed claims"]
+    GTEMP --> COMPOSED
+    CTEMP["Chorus/Temporal.lean<br/>the full SlotConsensus"] --> COMPOSED
+    CCOMP --> CTEMP
 ```
 
 So editing [Cadence/Cadence.lean](Cadence/Cadence.lean) or
@@ -302,6 +310,24 @@ Cadence/
   Composition.lean                 the glue's reachability induction, positional MCP Safety
   System.lean                      MCP Safety and gapless logs for the composed system: the
                                     glue at the gate, Chorus and Mvba instances
+  Blocks.lean                      MCP Safety across two times of a run; blocks, the log
+                                    filtered to non-empty slots, and their agreement
+  Batching.lean                    range messages and the batching lemma
+  Composed/Schedule.lean, Composed/GateSchedule.lean
+                                   the composed system's timing model and its timed claims,
+                                    stated
+  Composed/Glue.lean, Composed/Corollary4.lean
+                                   the glue's rows; Corollary 4, every caller condition of
+                                    the gate and of Chorus discharged
+  Composed/Concurrency.lean, Composed/Liveness.lean, Composed/Censorship.lean
+                                   Lemma 5 at B; Liveness by T_s + Λ and Λ-Recovery;
+                                    censorship resistance with c = Λ
+  Composed/Blocks.lean, Composed/Batching.lean
+                                   censorship resistance for blocks; the declines of a
+                                    composed run and their range messages
+  Composed/Witness.lean, Composed/Witness/
+                                   one model of the composed system meeting every premise
+                                    of its timed claims (non-vacuity)
   FallbackReceipt.lean             fallback receipt/propose MODEL (+ the n=4 exhaustive
                                     model check)
   FallbackReceipt/Proofs/, FallbackReceipt/Certify.lean
@@ -400,9 +426,12 @@ belongs to. For development and maintenance:
 
 The development corresponds to revision `48cac9a` of the paper repository:
 the main body, whose public versions are on arXiv, together with its
-internal supplement, which specifies the MVBA. The target's one home, with
-its full hash and the review behind "corresponds", is
-[docs/PaperAlignment.md](docs/PaperAlignment.md) §0; the commit from which
+internal supplement, which specifies the MVBA. On this branch that holds
+outside the fixed-schedule change, and
+[docs/FixedSchedule.md](docs/FixedSchedule.md) specifies the change. The
+target's one home, with its full hash, the review behind "corresponds" and
+the list of the paper's statements this branch replaces, restates or
+drops, is [docs/PaperAlignment.md](docs/PaperAlignment.md) §0; the commit from which
 the development corresponds is tagged `paper-target/48cac9a`. The guide's
 [chapter 2](https://larskuhtz.github.io/cadence/guide/claims/) covers the
 target, access to it, and the findings for the paper's authors.

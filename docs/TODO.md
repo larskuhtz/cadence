@@ -12,9 +12,30 @@ What has been done, and when, is [History.md](History.md).
 
 ## The fixed-schedule protocol change
 
-This branch carries a change to the paper's protocol, and none of it is
-proven. [FixedSchedule.md](FixedSchedule.md) states the change, its claims
-and the stages of the work; its §6 is the list of what is open.
+This branch carries a change to the paper's protocol
+([FixedSchedule.md](FixedSchedule.md)), and its claims are proven, with
+their premises shown to hold together. What a further session could add:
+
+* **A composed run in which correct validators decline** — the composed
+  witness ([Premises.md](Premises.md) §0.5) is a regular run in which every
+  correct validator opens every slot before its deadline, so the "declined"
+  disjuncts of the glue's decline row and of the slot guards hold only
+  vacuously there, and `Composed.decline_window` and
+  `Composed.decline_votes_delivered` are not exercised. A run with a stall
+  before GST, during which the gate blocks and correct validators decline,
+  would exercise them; [FixedSchedule.md](FixedSchedule.md) §9 lists what
+  it needs.
+* **A witness in which a validator declines and later participates** —
+  Chorus's witnesses for declined slots have every correct validator
+  decline and none participate before finalizing; a run in which a
+  declined validator later participates, with its decryption share
+  released in that step ([FixedSchedule.md](FixedSchedule.md) §2.4), would
+  exercise the step the glue takes when its gate reaches a declined slot
+  (§2.5 there).
+* **The independence analysis over the fixed schedule's claims** — the
+  gate's claims, the composed claims at the gate, the batching lemma and
+  Chorus's claims about declined slots were checked by reading, not by the
+  transitive analysis the other claims had ([Premises.md](Premises.md) §7).
 
 ## The paper
 
@@ -62,8 +83,9 @@ and the stages of the work; its §6 is the list of what is open.
 These belong to the public Veil fork ([Dependencies.md](Dependencies.md));
 they are listed here because this project would use them.
 
-* **Withheld fields still change the solver's queries** — two `ACSSafety`
-  fields withheld with `veil_smt_ignore` made one Conductor cell diverge
+* **Withheld fields still change the solver's queries** — on `master`, two
+  fields of the ACS contract withheld with `veil_smt_ignore` made one
+  Conductor cell diverge
   ([ConductorBounds.md](ConductorBounds.md) §7, F26). The cause is not
   diagnosed; until it is, a withheld field is not free.
 * **Liveness inside the models** — liveness-to-safety, surface syntax for
@@ -78,7 +100,8 @@ they are listed here because this project would use them.
   with a stub that never decides, so no fallback-path trace can be checked
   ([Monitor.md](Monitor.md) §8).
 * **Coverage** — positive-path emission, per-message emission at the
-  network boundary, multi-slot (Conductor) traces, Byzantine
+  network boundary, multi-slot traces (through the gate on this branch),
+  Byzantine
   validate-vs-admit tagging ([Monitor.md](Monitor.md) §8).
 
 ## Scope extensions
