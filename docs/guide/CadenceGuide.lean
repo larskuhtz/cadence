@@ -49,7 +49,7 @@ _What is proven about the Cadence protocol, and what it rests on._
 
 :::claims (title := "What this project claims")
 
-*The paper.* The development verifies Cadence **on a fixed schedule**: a
+*The paper.* The development verifies Cadence *on a fixed schedule*: a
 gate opens the slots in place of the paper's Conductor and its ACS, and a
 slot a validator has not opened by its deadline is declined rather than
 skipped ([FixedSchedule.md](../FixedSchedule.md)). In everything that change
