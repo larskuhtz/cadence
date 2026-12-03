@@ -405,3 +405,23 @@ Each can be changed before the stage that fixes it.
 | D5 | Blocks are defined on certified entries. | X5 |
 | D6 | The glue keeps passing a finalization on only once the slot is opened. | X1 |
 | D7 | The fallback timer of a validator that participates late stays the paper's (Algorithm 5, line 7 (`line:fb-pathvote-guard`)). A timer relative to the time of participation would tighten `Λ`; it is left out of the first pass. | C4 |
+
+## 9. Where the work stands
+
+The stage branches are stacked: each starts from the branch of the stage
+before it, and its pull request has that branch as its base. They are merged
+into `fixed-schedule` in order.
+
+| Stage | Branch | State |
+|---|---|---|
+| O1 | `fixed-schedule-o1` | in work |
+| O2 | | not started |
+| C1 | | not started |
+| C2 | | not started |
+| C3 | | not started |
+| C4 | | not started |
+| X1 | | not started |
+| X2 | | not started |
+| X3 | | not started |
+| X4 | | not started |
+| X5 | | not started |
