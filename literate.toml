@@ -85,6 +85,7 @@ library = "Cadence"
   "Cadence.Chorus",
   "Cadence.Mvba",
   "Cadence.Conductor",
+  "Cadence.FixedSchedule",
   "Cadence.Cadence",
   "Cadence.FallbackReceipt",
   "Cadence.Composition",
