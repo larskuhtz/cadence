@@ -15,6 +15,10 @@ at once, and in which every correct validator declines the slot:
   run in which every correct validator has declined by `t` and none
   participates. So the run also meets every premise of
   `Chorus.timed_empty_termination`.
+* `Chorus.totality_premises_satisfiable_declined`: every premise of
+  `TotalityClaim` on the same run, declining synchronized within `Δ`
+  among them, with a correct validator that finalizes having declined and
+  not participated.
 
 It proves the premises only, never the conclusion. Because the premises are
 hypotheses, one model suffices. [Premises.md](../../docs/Premises.md) §6.7
@@ -66,8 +70,13 @@ No correct validator participates, so the run is in the second case of
 which a correct validator participates, is exercised by the run of
 [Witness.lean](Witness.lean): every correct validator participates there,
 which meets "participates or has declined" with nobody declining
-(the last `example` below). A run that mixes the two, in which some correct
-validators decline and one participates late, is not exhibited.
+(the third `example` below). A run that mixes the two, in which some
+correct validators decline and one participates late, is not exhibited.
+
+For `Chorus.totality` the run exercises the branch in which the validator
+that has finalized has only declined: the others' synchronized openings
+come from `SyncDecliningWithin`, which the run meets with every correct
+validator declining at clock `1`.
 
 ## Why the proofs are short
 
@@ -782,13 +791,36 @@ theorem noAbandonBeforeFinalizing : NoAbandonBeforeFinalizing run.toLRun := by
 theorem noEarlyStart : NoEarlyStart Witness.schC run :=
   fun n i _ hp => absurd hp (not_participating n i)
 
+/-- The clock starts at `1`, the deadline. -/
+theorem one_le_clk (n : Nat) : 1 ≤ run.clk n := by
+  show 1 ≤ clk n
+  simp only [clk]; split_ifs <;> omega
+
+/-- **Declining is synchronized within any tolerance**: every correct
+validator has declined by clock `1`, the run's first clock reading. -/
+theorem syncDecliningWithin (d : ℕ) : SyncDecliningWithin d run := by
+  intro n _ _ _ j hj
+  obtain ⟨m, hm, hd⟩ := allDeclineBy j hj
+  exact ⟨m, le_trans hm (le_trans (one_le_clk n) (le_trans (le_max_left _ _) (Nat.le_add_right _ _))),
+    Or.inr hd⟩
+
+/-- Validator 0 has finalized by index 29 (clock 1), having declined and not
+participated: the antecedent of the totality claim, in its branch for a
+finalizer that has only declined. -/
+theorem finalizes : (run.at' 29).local_committed 0 = true ∧ (run.at' 29).declined 0 = true ∧
+    ¬ (run.at' 29).participating 0 = true :=
+  ⟨by show (st 29).local_committed 0 = true; simp [st],
+   by show (st 29).declined 0 = true; simp [st], not_participating 29 0⟩
+
 /-! ## The proven claims apply
 
 Not needed for non-vacuity: these check that the run is an instance of what
 `Chorus.timed_finalization_atMvba` and `Chorus.timed_empty_termination`
 quantify over, at their own instance regime, with nothing re-bundled, and
 that the run of [Witness.lean](Witness.lean), in which every correct
-validator participates, is an instance of the first as well. -/
+validator participates, is an instance of the first as well. The last one
+applies `Chorus.totality` to this run at validator 0, which has only
+declined when it finalizes. -/
 
 example (j : Fin 4) (hj : ¬ Witness.nsetC.is_byz j = true) :
     ∃ n, run.clk n ≤ max 1 run.gst + Witness.schC.Λ (Witness.schC.mvba.ℓ natViewOrderEnum) ∧
@@ -812,6 +844,12 @@ example (j : Fin 4) (hj : ¬ Witness.nsetC.is_byz j = true) :
     Witness.rotation Witness.run Witness.syncAtMvba Witness.validBridge
     (Witness.syncParticipationWithin _) Witness.noAbandonBeforeFinalizing Witness.noEarlyStart 0
     (fun i hi => (Witness.allParticipateBy i hi).imp fun _ h => ⟨h.1, Or.inl h.2⟩) j hj
+
+example (j : Fin 4) (hj : ¬ Witness.nsetC.is_byz j = true) :
+    ∃ m, run.clk m ≤ max (run.clk 29) run.gst + Witness.schC.dtot Witness.schC.Δ ∧
+      (run.at' m).local_committed j = true :=
+  totality Witness.schC Witness.schC.Δ run timedJustice (syncParticipationWithin _)
+    (syncDecliningWithin _) noAbandonBeforeFinalizing 29 0 (by decide) finalizes.1 j hj
 
 end FinalizationWitness
 
@@ -875,6 +913,48 @@ theorem timedFinalization_premises_satisfiable :
     holds, run, 1, syncAtMvba, validBridge, syncParticipationWithin _, noAbandonBeforeFinalizing,
     noEarlyStart, allParticipateOrDeclineBy, allDeclineBy, noneParticipatesUntil _⟩
 
+open FinalizationWitness in
+/-- **The premises of `TotalityClaim` are jointly satisfiable with a
+finalizer that has only declined.** Some instance, schedule and timed run
+meet (Δδ-justice), participation and declining synchronized within `Δ` and
+C1, and in it a correct validator finalizes having declined and not
+participated. That is the branch of `Chorus.totality` that takes its
+synchronized openings from declining (`SyncDecliningWithin`), which the run
+meets because every correct validator declines; in the run of
+`Chorus.totality_premises_satisfiable` nobody declines. -/
+theorem totality_premises_satisfiable_declined :
+    ∃ (n f : Nat) (hf : n = 3 * f + 1) (is_byz : Fin n → Prop) (_ : DecidablePred is_byz)
+      (hbyz : (List.ofFn (n := n) id |>.filter (fun i => decide (is_byz i))).length ≤ f)
+      (slot merkle_root view Phase PathChoice : Type) (_ : Inhabited slot) (_ : Inhabited merkle_root)
+      (_ : Inhabited view) (_ : Inhabited Phase) (_ : Inhabited PathChoice)
+      (_ : TotalOrderWithMinimum view) (_ : Chorus.Phase_EnumClass Phase)
+      (_ : Chorus.PathChoice_EnumClass PathChoice) (_ : Inhabited (Fin n))
+      (time : Type) (_ : LinearOrder time) (_ : AddCommMonoid time)
+      (is_proposer : Fin n → Bool) (well_encoded : merkle_root → Bool)
+      (mvba_init_state :
+        Mvba.State (Mvba.FieldAbstractType (Fin n) (ByzNSet n) (MetaBlock (Fin n) merkle_root) (Fin n → Option merkle_root) view))
+      (thM : Mvba.Theory (Fin n) (ByzNSet n) (MetaBlock (Fin n) merkle_root) (Fin n → Option merkle_root) view)
+      (sch : Chorus.Schedule view time),
+      (atMvba (nset := byzNodeSetFin n f hf is_byz hbyz) (slot := slot) (Phase := Phase)
+        (PathChoice := PathChoice) thM).assumptions
+        (Cadence.chorusTheory (slot := slot) (Phase := Phase) (PathChoice := PathChoice)
+          is_proposer well_encoded mvba_init_state) ∧
+      ∃ r : TChorusRun (nset := byzNodeSetFin n f hf is_byz hbyz)
+          (Cadence.chorusTheory (slot := slot) (Phase := Phase) (PathChoice := PathChoice)
+            is_proposer well_encoded mvba_init_state) thM time,
+        TimedJustice (nset := byzNodeSetFin n f hf is_byz hbyz) sch r ∧
+        SyncParticipationWithin (nset := byzNodeSetFin n f hf is_byz hbyz) sch.Δ r ∧
+        SyncDecliningWithin (nset := byzNodeSetFin n f hf is_byz hbyz) sch.Δ r ∧
+        NoAbandonBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r.toLRun ∧
+        ∃ k i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true ∧
+          (r.at' k).local_committed i = true ∧ (r.at' k).declined i = true ∧
+          ¬ (r.at' k).participating i = true :=
+  ⟨4, 1, rfl, Witness.isByz, inferInstance, Witness.hbyz, Unit, Unit, ℕ, Witness.Ph, Witness.PC,
+    inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, natViewOrder,
+    inferInstance, inferInstance, inferInstance, ℕ, inferInstance, inferInstance, _, _,
+    Witness.mst 0, thM, Witness.schC, holds, run, timedJustice, syncParticipationWithin _,
+    syncDecliningWithin _, noAbandonBeforeFinalizing, 29, 0, by decide, finalizes⟩
+
 end Chorus
 
 /-! ## The pinned trust base -/
@@ -884,3 +964,9 @@ info: 'Chorus.timedFinalization_premises_satisfiable' depends on axioms: [propex
 -/
 #guard_msgs in
 #print axioms Chorus.timedFinalization_premises_satisfiable
+
+/--
+info: 'Chorus.totality_premises_satisfiable_declined' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.totality_premises_satisfiable_declined
