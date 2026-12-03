@@ -518,7 +518,7 @@ into `fixed-schedule` in order.
 | the review after O2, in this document | `fixed-schedule-review-o` | in review, pull request #112 |
 | C2 | `fixed-schedule-c2` | in review, pull request #113 |
 | C3 | `fixed-schedule-c3` | in review, pull request #114 |
-| C4 | `fixed-schedule-c4` | in review |
+| C4 | `fixed-schedule-c4` | in review, pull request #115 |
 | X1 | | not started |
 | X2 | | not started |
 | X3 | | not started |
