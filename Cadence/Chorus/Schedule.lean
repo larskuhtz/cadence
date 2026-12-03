@@ -1,13 +1,14 @@
 import Cadence.Chorus.Termination
 import Cadence.Mvba.Temporal
 
-/-! # Chorus.Schedule — the timing model, and the two timed claims stated
+/-! # Chorus.Schedule — the timing model, and the timed claims stated
 
 [Bounds.md](../../docs/Bounds.md) §6.4, stage S2. This file states the
-**timing model** under which Chorus is to satisfy the contract's two timed
-fields, `SlotConsensusWithTotality.bounded_termination` and `totality` —
-every premise a named `Prop` on a labelled timed run — and the **two
-targets** as `Prop`-valued definitions, apart from any proof. That is
+**timing model** under which Chorus is to satisfy the contract's timed
+fields, `SlotConsensusWithTotality.bounded_termination`, `totality` and
+`bounded_finalization` — every premise a named `Prop` on a labelled timed
+run — and the **targets** as `Prop`-valued definitions, apart from any
+proof. That is
 [Mvba/Schedule.lean](../Mvba/Schedule.lean)'s discipline, kept for its
 reason: the premises are fixed, type-checked and citable on their own, so
 none can become a hypothesis because a proof needs it.
@@ -49,7 +50,9 @@ And the caller's four, the contract's antecedents: everyone participates
 by `t` (`AllParticipateBy`), participation is synchronized within a
 tolerance (`SyncParticipationWithin`), nobody abandons before finalizing
 (`NoAbandonBeforeFinalizing`, C1), and nobody starts before `D − Δ`
-(`NoEarlyStart`, C2).
+(`NoEarlyStart`, C2). On a fixed schedule the first is replaced by the
+weaker "everyone participates or has declined by `t`"
+(`AllParticipateOrDeclineBy`).
 
 ## The gate checklist
 
@@ -86,12 +89,16 @@ as for the untimed claim.
 Prove anything about the protocol. Its theorems are about its own
 definitions: the hop table covers exactly the fair labels that are not
 phase markers (`hop_isSome_iff`), the markers are exactly the three
-landmarks' (`markerLabel_iff`), the two constants are the paper's at `δ = 0`
-(`Lchorus_paper`, `Ltot_paper`), and the MVBA premise unfolds at the
-system's instance. The proofs are stages S3 and S4 of
+landmarks' (`markerLabel_iff`), the constants are the paper's and the plan's
+at `δ = 0` (`Lchorus_paper`, `Ltot_paper`, `Lempty_paper`, `Lfinal_paper`,
+`Lfinal_plan`), and the MVBA premise unfolds at the system's instance. The
+proofs are stages S3 and S4 of
 [Bounds.md](../../docs/Bounds.md) §6.4.6: `TotalityClaim` is `Chorus.totality`
 ([Totality.lean](Totality.lean)), `TimedTerminationClaim` is
-`Chorus.timed_termination` ([TimedTermination.lean](TimedTermination.lean)). -/
+`Chorus.timed_termination` ([TimedTermination.lean](TimedTermination.lean)).
+`TimedEmptyTerminationClaim` and `FinalizationClaim` are
+`Chorus.timed_empty_termination` and `Chorus.timed_finalization`
+([Finalization.lean](Finalization.lean)). -/
 
 namespace Chorus
 
@@ -238,7 +245,7 @@ theorem hop_isSome_iff
 
 end Labels
 
-/-! ## The schedule and the two constants -/
+/-! ## The schedule and the constants -/
 
 /-- **The Chorus schedule** — the MVBA's schedule, the slot's deadline, and
 two inequalities ([Premises.md](../../docs/Premises.md) §2.8).
@@ -345,6 +352,72 @@ def Ltot (Δ δ d : time) : time :=
 theorem Ltot_paper (Δ : time) : Ltot Δ 0 Δ = Δ := by
   simp [Ltot]
 
+/-- **The latency of the empty outcome**: the constant within which a slot
+that every correct validator has declined, and in which none participates,
+finalizes the empty vector at every correct validator: `2Δ` and four local
+steps ([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3, Case B).
+
+Along the chain from `M := max(t, GST)`, every correct validator having
+declined by `t`:
+
+* **the commit votes, `Δ + 2δ`**: a declined validator's `⊥` votes are
+  cast in the step that declines, so a correct supermajority's reach every
+  validator and it holds a `⊥` FastQC for every proposer (a `Δ`-row) by
+  `M + Δ`; it signs each of them (`δ`) and casts its commit vote (`δ`), by
+  `M + Δ + 2δ`;
+* **finalization, `Δ + 2δ`**: every validator forms its own `⊥` commit
+  certificate for every proposer from the votes (a `Δ`-row), assigns the
+  entry on it (its own send, a local read, `δ`), and finalizes (`δ`), by
+  `M + 2Δ + 4δ`;
+* **the split, at `M + Δ + 2δ`**: a correct validator that finalizes may
+  abandon, and then casts no commit vote. If one has finalized by
+  `M + Δ + 2δ`, totality's chain (`Ltot` at `d = Δ`: `Δ + 2δ`) finalizes
+  everyone by `M + 2Δ + 4δ`. Otherwise nobody has abandoned by then (C1)
+  and the chain above runs. -/
+def Lempty (Δ δ : time) : time :=
+  2 • Δ + 4 • δ
+
+omit [LinearOrder time] in
+/-- At `δ = 0` the empty outcome takes `2Δ`, the horizon of
+[FixedSchedule.md](../../docs/FixedSchedule.md) §4.3. -/
+theorem Lempty_paper (Δ : time) : Lempty Δ 0 = 2 • Δ := by
+  simp [Lempty]
+
+/-- **The finalization latency on a fixed schedule**, `Λ`: the constant
+within which a slot finalizes at every correct validator once every correct
+validator has participated in it or declined it
+([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3).
+
+It is the sum of three terms, one per stage of the case split at
+`X := M + Lempty`, `M := max(t, GST)`:
+
+* `Lempty`, the horizon `X` itself: if no correct validator participates
+  by `X`, the slot has finalized the empty vector by `X`;
+* `Δ`, the participation tolerance: if a correct validator participates by
+  `X`, every correct validator does by `X + Δ` (Δ-synchronized
+  participation);
+* `Lchorus`, the termination latency from there.
+
+So `Λ = 8Δ + ℓ_MVBA + 13δ`: four local steps from the empty outcome and
+nine from termination. -/
+def Lfinal (Δ δ ℓM : time) : time :=
+  Lempty Δ δ + Δ + Lchorus Δ δ ℓM
+
+omit [LinearOrder time] in
+/-- At `δ = 0` the latency is `2Δ + Δ + ℓ` with `ℓ = 5Δ + ℓ_MVBA`, the
+paper's termination latency (Lemma 11 (`lemma:chorus-termination`)). -/
+theorem Lfinal_paper (Δ ℓM : time) : Lfinal Δ 0 ℓM = 2 • Δ + Δ + (5 • Δ + ℓM) := by
+  simp [Lfinal, Lempty, Lchorus]
+
+/-- At `δ = 0` the latency is the plan's `Λ = 2Δ + d_tot + ℓ`
+([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3), with `d_tot` and
+`ℓ` the model's constants at the paper's tolerance: the `Δ` in the middle is
+the participation tolerance, and `d_tot = Δ` in the paper's reading
+(`Ltot_paper`). -/
+theorem Lfinal_plan (Δ ℓM : time) :
+    Lfinal Δ 0 ℓM = 2 • Δ + Ltot Δ 0 Δ + Lchorus Δ 0 ℓM := by
+  simp [Lfinal, Lempty, Ltot]
+
 end Constants
 
 namespace Schedule
@@ -377,6 +450,14 @@ def ℓ (sch : Schedule view time) (ℓM : time) : time :=
 /-- `d_tot` at this schedule, for a participation tolerance `d`. -/
 def dtot (sch : Schedule view time) (d : time) : time :=
   Ltot sch.Δ sch.δ d
+
+/-- The latency of the empty outcome at this schedule. -/
+def ℓempty (sch : Schedule view time) : time :=
+  Lempty sch.Δ sch.δ
+
+/-- `Λ` at this schedule, over the MVBA's latency `ℓM`. -/
+def Λ (sch : Schedule view time) (ℓM : time) : time :=
+  Lfinal sch.Δ sch.δ ℓM
 
 end Schedule
 
@@ -775,10 +856,37 @@ Conductor's integrity. -/
 def NoEarlyStart (sch : Schedule view time) (r : TChorusRun thS thM time) : Prop :=
   ∀ n i, ¬ nset.is_byz i = true → (r.at' n).participating i = true → sch.D ≤ r.clk n + sch.Δ
 
+/-- **Every correct validator participates or has declined by `t`**
+([Premises.md](../../docs/Premises.md) §6.7).
+
+The caller's condition on a fixed schedule, in place of `AllParticipateBy`:
+when a slot's deadline passes, each correct validator has opened the slot,
+and so participates, or declines it
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5). `AllParticipateBy t`
+implies it. -/
+def AllParticipateOrDeclineBy (t : time) (r : TChorusRun thS thM time) : Prop :=
+  ∀ i, ¬ nset.is_byz i = true → ∃ n, r.clk n ≤ t ∧
+    ((r.at' n).participating i = true ∨ (r.at' n).declined i = true)
+
+/-- **Every correct validator has declined by `t`**
+([Premises.md](../../docs/Premises.md) §6.7): the timed form of
+`AllDecline`. -/
+def AllDeclineBy (t : time) (r : TChorusRun thS thM time) : Prop :=
+  ∀ i, ¬ nset.is_byz i = true → ∃ n, r.clk n ≤ t ∧ (r.at' n).declined i = true
+
+/-- **No correct validator participates up to `x`**: at no index whose clock
+is at most `x` ([Premises.md](../../docs/Premises.md) §6.7).
+
+The timed counterpart of `NoParticipationBeforeFinalizing`. It bounds the
+condition by a time, where that one bounds it by the validator's own
+finalization: the timed claim it serves ends at `x`. -/
+def NoneParticipatesUntil (x : time) (r : TChorusRun thS thM time) : Prop :=
+  ∀ i, ¬ nset.is_byz i = true → ∀ n, r.clk n ≤ x → ¬ (r.at' n).participating i = true
+
 /-! ## The targets, stated
 
-Two `Prop`-valued definitions, asserted nowhere. Each is the contract field's
-statement in the model's vocabulary: `finalized` is `local_committed`,
+`Prop`-valued definitions, asserted nowhere. Each is a contract field's
+statement in the model's vocabulary, or a case of one: `finalized` is `local_committed`,
 `participating` and `abandoned` the model's own relations, `byGstBound`'s
 least upper bound written as `max`. -/
 
@@ -829,6 +937,62 @@ def TotalityClaim (sch : Schedule view time) (d : time)
     ∀ n i, ¬ nset.is_byz i = true → (r.at' n).local_committed i = true →
       ∀ j, ¬ nset.is_byz j = true →
         ∃ m, r.clk m ≤ max (r.clk n) r.gst + sch.dtot d ∧ (r.at' m).local_committed j = true
+
+/-- **Empty termination with a deadline, the target**
+([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3, Case B). Under
+(Δδ-justice) and no abandonment before finalizing (C1), if every correct
+validator has declined by `t` and none participates up to
+`X := max(t, GST) + 2Δ + 4δ` (`Lempty`), every correct validator finalizes
+the empty vector at some index whose clock is at most `X`: it commits `⊥`
+for every proposer and no proposal for any validator.
+
+It is `Chorus.empty_termination` with deadlines. The paper has no
+counterpart: Module 1 (`mod:slotconsensus`) has no `decline()`. Neither the
+phase timers, nor the MVBA, nor the bridge is a premise: a declined
+validator's steps wait for no timer, and the chain never reaches the
+MVBA. -/
+def TimedEmptyTerminationClaim (sch : Schedule view time)
+    (thS : Chorus.Theory slot node nodeset merkle_root
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
+    (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view) : Prop :=
+  ∀ r : TChorusRun thS thM time, TimedJustice sch r → NoAbandonBeforeFinalizing r.toLRun →
+    ∀ t : time, AllDeclineBy t r → NoneParticipatesUntil (max t r.gst + sch.ℓempty) r →
+      ∀ j, ¬ nset.is_byz j = true →
+        ∃ n, r.clk n ≤ max t r.gst + sch.ℓempty ∧ (r.at' n).local_committed j = true ∧
+          (∀ J, thS.is_proposer J = true → (r.at' n).local_committed_neg j J = true) ∧
+          ∀ J m, ¬ (r.at' n).local_committed_pos j J m = true
+
+/-- **Λ-finalization, the target**
+([FixedSchedule.md](../../docs/FixedSchedule.md) §4.3). Under the timing
+model at a schedule `sch` and an MVBA contract `T`, the bridge, and the
+caller's conditions of `TimedTerminationClaim` — participation synchronized
+within `Δ`, no abandonment before finalizing (C1), no start before `D − Δ`
+(C2) — if every correct validator participates **or has declined** by `t`,
+every correct validator finalizes at some index whose clock is at most
+`max(t, GST) + Λ`, with `Λ = 8Δ + T.ℓ + 13δ` (`Lfinal`; `2Δ + Δ + ℓ` at
+`δ = 0`, `Lfinal_paper`).
+
+The premises are `TimedTerminationClaim`'s, with `AllParticipateBy t`
+replaced by the weaker `AllParticipateOrDeclineBy t`. The claim says that
+the slot finalizes, and nothing about what: a slot every correct validator
+declines finalizes the empty vector (`TimedEmptyTerminationClaim`), one in
+which a correct validator participates anything Validity allows. The paper
+has no counterpart: Module 1 (`mod:slotconsensus`) has no `decline()`. -/
+def FinalizationClaim (sch : Schedule view time)
+    (T : MVBATemporal node (MetaBlock node merkle_root) (node → Option merkle_root)
+      (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root))
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      nodeset time nset (fun i => nset.is_byz i = true) (S := Mvba.mvbaSafety thM))
+    (thS : Chorus.Theory slot node nodeset merkle_root
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice) :
+    Prop :=
+  ∀ r : TChorusRun thS thM time, Sync sch T r → ValidBridge r.toLRun →
+    SyncParticipationWithin sch.Δ r → NoAbandonBeforeFinalizing r.toLRun → NoEarlyStart sch r →
+    ∀ t : time, AllParticipateOrDeclineBy t r →
+      ∀ j, ¬ nset.is_byz j = true →
+        ∃ n, r.clk n ≤ max t r.gst + sch.Λ T.ℓ ∧ (r.at' n).local_committed j = true
 
 end Runs
 
@@ -917,13 +1081,28 @@ def TimedTerminationClaimAtMvba (sch : Schedule view time) (vfin : ViewOrderEnum
       ∀ j, ¬ nset.is_byz j = true →
         ∃ n, r.clk n ≤ max t r.gst + sch.ℓ (sch.mvba.ℓ vfin) ∧ (r.at' n).local_committed j = true
 
+/-- **Λ-finalization at the system's MVBA, the target**: `FinalizationClaim`
+at `T := Mvba.mvbaTemporal`, whose `ℓ` is the MVBA schedule's
+(`mvbaTemporal_ℓ`), with `Sync` read as `SyncAtMvba`. -/
+def FinalizationClaimAtMvba (sch : Schedule view time) (vfin : ViewOrderEnum view vord)
+    (thS : Chorus.Theory slot node nodeset merkle_root
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
+    (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view) :
+    Prop :=
+  ∀ r : TChorusRun thS thM time, SyncAtMvba sch r → ValidBridge r.toLRun →
+    SyncParticipationWithin sch.Δ r → NoAbandonBeforeFinalizing r.toLRun → NoEarlyStart sch r →
+    ∀ t : time, AllParticipateOrDeclineBy t r →
+      ∀ j, ¬ nset.is_byz j = true →
+        ∃ n, r.clk n ≤ max t r.gst + sch.Λ (sch.mvba.ℓ vfin) ∧ (r.at' n).local_committed j = true
+
 end AtMvba
 
 end Chorus
 
 /-! ## The pinned trust base
 
-The hop table's coverage, the markers, the two constants at `δ = 0`, and the
+The hop table's coverage, the markers, the constants at `δ = 0`, and the
 MVBA premise at the system's instance; the targets are definitions, so
 nothing here asserts a bound. -/
 
@@ -944,6 +1123,18 @@ info: 'Chorus.hop_isSome_iff' depends on axioms: [propext, Classical.choice, Quo
 /-- info: 'Chorus.Ltot_paper' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms Chorus.Ltot_paper
+
+/-- info: 'Chorus.Lempty_paper' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Chorus.Lempty_paper
+
+/-- info: 'Chorus.Lfinal_paper' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Chorus.Lfinal_paper
+
+/-- info: 'Chorus.Lfinal_plan' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Chorus.Lfinal_plan
 
 /--
 info: 'Chorus.mvbaTemporal_ℓ' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -10,8 +10,9 @@ is the counterpart of Termination (Lemma 11 (`lemma:chorus-termination`))
 for a slot that no correct validator opens before the slot is finalized at
 it. This file states the claim, with its
 premises as named definitions, and proves it. It is untimed, as
-[Termination.lean](Termination.lean) is; [FixedSchedule.md](../../docs/FixedSchedule.md)
-§4.3, Case B, argues the bound.
+[Termination.lean](Termination.lean) is; `Chorus.timed_empty_termination`
+([Finalization.lean](Finalization.lean)) is the form with a deadline,
+[FixedSchedule.md](../../docs/FixedSchedule.md) §4.3, Case B.
 
 ## The result
 
