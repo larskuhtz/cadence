@@ -777,6 +777,29 @@ def Sent
   | .mvbaCert c => st.msg_mvba_cert i c = true
   | .mvba m => mvba.sent st.mvba_st i m
 
+/-- **A message of the empty outcome**: what a validator that has declined
+sends without participating
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2). The `⊥` entries of
+its vote and the vote, the `⊥` entries of its fast commit vote and the
+commit vote, and a `⊥` entry of the fast commit certificate. Every other
+message class needs `participate()`: a proposal, a positive entry of any
+kind, a chunk, the decryption share, the fallback path, the fallback commit
+round, and the MVBA with its certificates. -/
+def Message.EmptyOutcome : Message node merkle_root mentries mmsg → Prop
+  | .voteNeg _ => True
+  | .voteCast => True
+  | .commitNeg _ => True
+  | .commitCast => True
+  | .commitqcNeg _ => True
+  | _ => False
+
+omit [Inhabited merkle_root] [Inhabited mentries] [Inhabited mmsg] in
+/-- `Message.EmptyOutcome` names five constructors. -/
+theorem Message.emptyOutcome_iff {msg : Message node merkle_root mentries mmsg} :
+    msg.EmptyOutcome ↔ (∃ j, msg = .voteNeg j) ∨ msg = .voteCast ∨ (∃ j, msg = .commitNeg j) ∨
+      msg = .commitCast ∨ ∃ j, msg = .commitqcNeg j := by
+  cases msg <;> simp [Message.EmptyOutcome]
+
 set_option hygiene false in
 /-- A writer of the row: expose its body. The new row is the acting
 validator's, so its guards include the participation gate, or a Byzantine
@@ -833,37 +856,37 @@ theorem decline_other_msg_vote_cast {i k : node} (htr : (Chorus.relationalTransi
   intro h; exact absurd h.symm hne
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_proposer_signed` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_proposer_signed` row of a correct sender comes from a rule gated on active participation (`propose`). -/
 theorem msg_proposer_signed_new {l} {i : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_proposer_signed i m = true)
     (hold : ¬ s.msg_proposer_signed i m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_proposer_signed [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_vote_pos_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_vote_pos_sig` row of a correct sender comes from a rule gated on active participation (`vote`). -/
 theorem msg_vote_pos_sig_new {l} {i : node} {j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_vote_pos_sig i j m = true)
     (hold : ¬ s.msg_vote_pos_sig i j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_vote_pos_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_vote_chunk` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_vote_chunk` row of a correct sender comes from a rule gated on active participation (`vote`). -/
 theorem msg_vote_chunk_new {l} {i : node} {j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_vote_chunk i j m = true)
     (hold : ¬ s.msg_vote_chunk i j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_vote_chunk [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_vote_neg_sig` row of a correct sender comes from a gated rule, or from its `decline`. -/
+/-- A new `msg_vote_neg_sig` row of a correct sender comes from `vote`, which is gated on active participation, or from its `decline`. -/
 theorem msg_vote_neg_sig_new {l} {i : node} {j : node}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_vote_neg_sig i j = true)
@@ -881,7 +904,7 @@ theorem msg_vote_neg_sig_new {l} {i : node} {j : node}
     exact gate_step htr key
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_vote_cast` row of a correct sender comes from a gated rule, or from its `decline`. -/
+/-- A new `msg_vote_cast` row of a correct sender comes from `vote`, which is gated on active participation, or from its `decline`. -/
 theorem msg_vote_cast_new {l} {i : node} 
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_vote_cast i  = true)
@@ -899,47 +922,47 @@ theorem msg_vote_cast_new {l} {i : node}
     exact gate_step htr key
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_fb_pos_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_fb_pos_sig` row of a correct sender comes from a rule gated on active participation (`fb_sign_pos`). -/
 theorem msg_fb_pos_sig_new {l} {i : node} {j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_fb_pos_sig i j m = true)
     (hold : ¬ s.msg_fb_pos_sig i j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_fb_pos_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_fb_neg_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_fb_neg_sig` row of a correct sender comes from a rule gated on active participation (`fb_sign_neg`). -/
 theorem msg_fb_neg_sig_new {l} {i : node} {j : node}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_fb_neg_sig i j = true)
     (hold : ¬ s.msg_fb_neg_sig i j = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_fb_neg_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_fallback_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_fallback_sig` row of a correct sender comes from a rule gated on active participation (`cast_fallback_vote`). -/
 theorem msg_fallback_sig_new {l} {i : node} 
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_fallback_sig i  = true)
     (hold : ¬ s.msg_fallback_sig i  = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_fallback_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_commit_pos_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_commit_pos_sig` row of a correct sender comes from a rule gated on active participation (`commit_sign_pos`). -/
 theorem msg_commit_pos_sig_new {l} {i : node} {j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_commit_pos_sig i j m = true)
     (hold : ¬ s.msg_commit_pos_sig i j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_commit_pos_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_commit_neg_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_commit_neg_sig` row of a correct sender comes from a rule of an empty outcome (`commit_sign_neg`): its sender participates or has declined. -/
 theorem msg_commit_neg_sig_new {l} {i : node} {j : node}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_commit_neg_sig i j = true)
@@ -949,7 +972,7 @@ theorem msg_commit_neg_sig_new {l} {i : node} {j : node}
   own_frame htr msg_commit_neg_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_commit_cast` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_commit_cast` row of a correct sender comes from a rule of an empty outcome (`cast_fast_commit`): its sender participates or has declined. -/
 theorem msg_commit_cast_new {l} {i : node} 
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_commit_cast i  = true)
@@ -959,47 +982,47 @@ theorem msg_commit_cast_new {l} {i : node}
   own_frame htr msg_commit_cast [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_decrypt_share` row of a correct sender comes from a gated rule, or from the `participate` of a validator that declined and has not abandoned. -/
+/-- A new `msg_decrypt_share` row of a correct sender comes from `vote`, which is gated on active participation, or from the `participate` of a validator that declined and has not abandoned: either way its sender participates after the step. -/
 theorem msg_decrypt_share_new {l} {i : node} 
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_decrypt_share i  = true)
     (hold : ¬ s.msg_decrypt_share i  = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s'.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_decrypt_share [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_fbcommit_sig` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_fbcommit_sig` row of a correct sender comes from a rule gated on active participation (`cast_fb_commit`). -/
 theorem msg_fbcommit_sig_new {l} {i : node} {e : mentries}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_fbcommit_sig i e = true)
     (hold : ¬ s.msg_fbcommit_sig i e = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_fbcommit_sig [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_chunk` row of a correct sender comes from a gated rule: the proposal, or a positive fallback entry. -/
+/-- A new `msg_chunk` row of a correct sender comes from a rule gated on active participation: the proposal, or a positive fallback entry. -/
 theorem msg_chunk_new {l} {i : node} {r j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_chunk i r j m = true)
     (hold : ¬ s.msg_chunk i r j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_chunk [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_commitqc_pos` row of a correct sender comes from a gated rule: the collector's, or a finalization's re-broadcast. -/
+/-- A new `msg_commitqc_pos` row of a correct sender comes from a rule gated on active participation: the collector's, or a finalization's re-broadcast. -/
 theorem msg_commitqc_pos_new {l} {i : node} {j : node} {m : merkle_root}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_commitqc_pos i j m = true)
     (hold : ¬ s.msg_commitqc_pos i j m = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_commitqc_pos [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_commitqc_neg` row of a correct sender comes from a gated rule. -/
+/-- A new `msg_commitqc_neg` row of a correct sender comes from a rule of an empty outcome (`broadcast_commitqc_neg`, `commit_assign_neg_fast`): its sender participates or has declined. -/
 theorem msg_commitqc_neg_new {l} {i : node} {j : node}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_commitqc_neg i j = true)
@@ -1009,22 +1032,22 @@ theorem msg_commitqc_neg_new {l} {i : node} {j : node}
   own_frame htr msg_commitqc_neg [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_fbcommitqc` row of a correct sender comes from a gated rule: the collector's, or a finalization's re-broadcast. -/
+/-- A new `msg_fbcommitqc` row of a correct sender comes from a rule gated on active participation: the collector's, or a finalization's re-broadcast. -/
 theorem msg_fbcommitqc_new {l} {i : node} {e : mentries}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_fbcommitqc i e = true)
     (hold : ¬ s.msg_fbcommitqc i e = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_fbcommitqc [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
 set_option maxHeartbeats 4000000 in
-/-- A new `msg_mvba_cert` row of a correct sender comes from a gated rule: the decision's output, or a finalization's re-broadcast. -/
+/-- A new `msg_mvba_cert` row of a correct sender comes from a rule gated on active participation: the decision's output, or a finalization's re-broadcast. -/
 theorem msg_mvba_cert_new {l} {i : node} {c : mmsg}
     (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
     (hi : ¬ nset.is_byz i = true) (hnew : s'.msg_mvba_cert i c = true)
     (hold : ¬ s.msg_mvba_cert i c = true) :
-    (s.participating i = true ∨ s.declined i = true) ∧ s.abandoned i = false := by
+    s.participating i = true ∧ s.abandoned i = false := by
   cases l
   own_frame htr msg_mvba_cert [advance_to_deadline, advance_to_fb_arm, advance_to_mvba_arm, participate, abandon, decline, propose, record_chunk, receive_vote_pos, receive_vote_neg, vote, aggregate_fastqc_pos, aggregate_fastqc_neg, commit_sign_pos, commit_sign_neg, cast_fast_commit, broadcast_commitqc_pos, broadcast_commitqc_neg, fb_sign_pos, fb_sign_neg, cast_fallback_vote, mvba_step, mvba_propose, send_mvba_cert, accept_mvba_commitqc, mvba_avail_ready, on_mvba_decide_pos, on_mvba_decide_neg, mvba_terminate, cast_fb_commit, broadcast_fbcommitqc, commit_assign_pos_fast, commit_assign_pos_fb, commit_assign_pos_mvba, commit_assign_neg_fast, commit_assign_neg_fb, commit_assign_neg_mvba, finalize_commit, byz_sign_proposer, byz_send_chunk, byz_redisseminate_chunk, byz_sign_vote_pos, byz_carry_vote_chunk, byz_sign_vote_neg, byz_cast_vote, byz_sign_fb_pos, byz_sign_fb_neg, byz_sign_fallback, byz_sign_commit_pos, byz_sign_commit_neg, byz_cast_commit, byz_broadcast_commitqc_pos, byz_broadcast_commitqc_neg, byz_sign_fbcommit, byz_broadcast_fbcommitqc, byz_send_mvba_cert, byz_release_msg_decrypt_share] => own_close
 
@@ -1041,24 +1064,65 @@ theorem own_sent_new {l} {i : node} {msg : Message node merkle_root mentries mms
     (hi : ¬ nset.is_byz i = true) (hnew : Sent s' i msg) (hold : ¬ Sent s i msg) :
     (s'.participating i = true ∨ s'.declined i = true) ∧ s.abandoned i = false := by
   cases msg with
-  | proposal m => exact gate_step htr (msg_proposer_signed_new htr hi hnew hold)
-  | votePos j m => exact gate_step htr (msg_vote_pos_sig_new htr hi hnew hold)
+  | proposal m => exact gate_step htr (And.imp_left Or.inl (msg_proposer_signed_new htr hi hnew hold))
+  | votePos j m => exact gate_step htr (And.imp_left Or.inl (msg_vote_pos_sig_new htr hi hnew hold))
   | voteNeg j => exact msg_vote_neg_sig_new htr hi hnew hold
   | voteCast => exact msg_vote_cast_new htr hi hnew hold
-  | voteChunk j m => exact gate_step htr (msg_vote_chunk_new htr hi hnew hold)
-  | fbPos j m => exact gate_step htr (msg_fb_pos_sig_new htr hi hnew hold)
-  | fbNeg j => exact gate_step htr (msg_fb_neg_sig_new htr hi hnew hold)
-  | fallback => exact gate_step htr (msg_fallback_sig_new htr hi hnew hold)
-  | commitPos j m => exact gate_step htr (msg_commit_pos_sig_new htr hi hnew hold)
+  | voteChunk j m => exact gate_step htr (And.imp_left Or.inl (msg_vote_chunk_new htr hi hnew hold))
+  | fbPos j m => exact gate_step htr (And.imp_left Or.inl (msg_fb_pos_sig_new htr hi hnew hold))
+  | fbNeg j => exact gate_step htr (And.imp_left Or.inl (msg_fb_neg_sig_new htr hi hnew hold))
+  | fallback => exact gate_step htr (And.imp_left Or.inl (msg_fallback_sig_new htr hi hnew hold))
+  | commitPos j m => exact gate_step htr (And.imp_left Or.inl (msg_commit_pos_sig_new htr hi hnew hold))
   | commitNeg j => exact gate_step htr (msg_commit_neg_sig_new htr hi hnew hold)
   | commitCast => exact gate_step htr (msg_commit_cast_new htr hi hnew hold)
-  | decryptShare => exact gate_step htr (msg_decrypt_share_new htr hi hnew hold)
-  | fbCommit e => exact gate_step htr (msg_fbcommit_sig_new htr hi hnew hold)
-  | chunk r j m => exact gate_step htr (msg_chunk_new htr hi hnew hold)
-  | commitqcPos j m => exact gate_step htr (msg_commitqc_pos_new htr hi hnew hold)
+  | decryptShare => exact (msg_decrypt_share_new htr hi hnew hold).imp_left Or.inl
+  | fbCommit e => exact gate_step htr (And.imp_left Or.inl (msg_fbcommit_sig_new htr hi hnew hold))
+  | chunk r j m => exact gate_step htr (And.imp_left Or.inl (msg_chunk_new htr hi hnew hold))
+  | commitqcPos j m => exact gate_step htr (And.imp_left Or.inl (msg_commitqc_pos_new htr hi hnew hold))
   | commitqcNeg j => exact gate_step htr (msg_commitqc_neg_new htr hi hnew hold)
-  | fbCommitQC e => exact gate_step htr (msg_fbcommitqc_new htr hi hnew hold)
-  | mvbaCert c => exact gate_step htr (msg_mvba_cert_new htr hi hnew hold)
+  | fbCommitQC e => exact gate_step htr (And.imp_left Or.inl (msg_fbcommitqc_new htr hi hnew hold))
+  | mvbaCert c => exact gate_step htr (And.imp_left Or.inl (msg_mvba_cert_new htr hi hnew hold))
+  | mvba c => exact absurd rfl (hm c)
+
+/-- **What a validator that does not participate sends, Chorus's own half**
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2, "these steps and no
+others"): a correct validator's new message of its own (every constructor
+but `mvba`), sent across a step after which it does not participate, is a
+message of the empty outcome (`Message.EmptyOutcome`), and its sender has
+declined and not abandoned. Every other row's correct writers require
+`participating` at the pre-state, and the decryption share goes out only in
+a step after which its sender participates (the per-row lemmas above). One
+step, read from the transition bodies, with no invariant; the MVBA's
+messages are `Chorus.nonparticipant_sent_new`'s other half
+([Chorus/Temporal.lean](Temporal.lean)). -/
+theorem nonparticipant_own_sent_new {l} {i : node} {msg : Message node merkle_root mentries mmsg}
+    (hm : ∀ c, msg ≠ .mvba c)
+    (htr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th s l s')
+    (hi : ¬ nset.is_byz i = true) (hnp : ¬ s'.participating i = true)
+    (hnew : Sent s' i msg) (hold : ¬ Sent s i msg) :
+    msg.EmptyOutcome ∧ s'.declined i = true ∧ s.abandoned i = false := by
+  have hp : ¬ s.participating i = true := fun h => hnp (Chorus.participating.mono htr i h)
+  have hg := own_sent_new hm htr hi hnew hold
+  refine ⟨?_, hg.1.resolve_left hnp, hg.2⟩
+  cases msg with
+  | proposal m => exact absurd (msg_proposer_signed_new htr hi hnew hold).1 hp
+  | votePos j m => exact absurd (msg_vote_pos_sig_new htr hi hnew hold).1 hp
+  | voteNeg j => exact True.intro
+  | voteCast => exact True.intro
+  | voteChunk j m => exact absurd (msg_vote_chunk_new htr hi hnew hold).1 hp
+  | fbPos j m => exact absurd (msg_fb_pos_sig_new htr hi hnew hold).1 hp
+  | fbNeg j => exact absurd (msg_fb_neg_sig_new htr hi hnew hold).1 hp
+  | fallback => exact absurd (msg_fallback_sig_new htr hi hnew hold).1 hp
+  | commitPos j m => exact absurd (msg_commit_pos_sig_new htr hi hnew hold).1 hp
+  | commitNeg j => exact True.intro
+  | commitCast => exact True.intro
+  | decryptShare => exact absurd (msg_decrypt_share_new htr hi hnew hold).1 hnp
+  | fbCommit e => exact absurd (msg_fbcommit_sig_new htr hi hnew hold).1 hp
+  | chunk r j m => exact absurd (msg_chunk_new htr hi hnew hold).1 hp
+  | commitqcPos j m => exact absurd (msg_commitqc_pos_new htr hi hnew hold).1 hp
+  | commitqcNeg j => exact True.intro
+  | fbCommitQC e => exact absurd (msg_fbcommitqc_new htr hi hnew hold).1 hp
+  | mvbaCert c => exact absurd (msg_mvba_cert_new htr hi hnew hold).1 hp
   | mvba c => exact absurd rfl (hm c)
 
 end Quiescence
@@ -1103,6 +1167,12 @@ info: 'Chorus.own_sent_new' depends on axioms: [propext, Classical.choice, Quot.
 -/
 #guard_msgs in
 #print axioms Chorus.own_sent_new
+
+/--
+info: 'Chorus.nonparticipant_own_sent_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.nonparticipant_own_sent_new
 
 /--
 info: 'Chorus.local_committed_pos_implies_decodable' depends on axioms: [propext, Classical.choice, Quot.sound]
