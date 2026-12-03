@@ -682,10 +682,10 @@ generic in the slot order and the time.
    the composed censorship resistance rests on it (§6;
    [Premises.md](Premises.md) §4.8).
 7. **The composed claims' non-vacuity**, one model of the whole composed
-   system meeting every premise of its timed claims at once, is stage X3
-   of [FixedSchedule.md](FixedSchedule.md) §6 ([Premises.md](Premises.md)
-   §0.5); for the paper's composed system at the Conductor it is proven
-   on `master`. What stays with the auditor is the premises'
+   system meeting every premise of its timed claims at once, is proven at
+   the gate, `Composed.Witness.corollary4_premises_satisfiable` and its
+   siblings ([Premises.md](Premises.md) §0.5), and for the paper's
+   composed system at the Conductor on `master`. What stays with the auditor is the premises'
    plausibility, which no witness settles.
 
 ### Vacuity does not compose
@@ -723,9 +723,10 @@ Chorus's termination takes no premise about the MVBA's progress
 ([Architecture.md](Architecture.md) §4 item 2).
 
 For the composed system at the gate, its timed claims and their joint
-witness are stages X2 and X3 of [FixedSchedule.md](FixedSchedule.md) §6
-([Premises.md](Premises.md) §0); `master` has both for the paper's
-composed system at the Conductor.
+witness are proven ([Premises.md](Premises.md) §0 and §0.5); the witness
+is a regular run, in which no correct validator declines a slot
+([FixedSchedule.md](FixedSchedule.md) §9). `master` has both for the
+paper's composed system at the Conductor.
 
 ## 8. Reproductions
 
