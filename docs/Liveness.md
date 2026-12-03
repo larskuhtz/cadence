@@ -793,5 +793,6 @@ proposer's `⊥` entry on the fast path). The contract instance
 `Chorus.chorusTemporal` has `Chorus.empty_termination` as its field
 `empty_termination`, with `AllDecline`, `NoParticipationBeforeFinalizing`
 and C1 as the field's own antecedents ([CompositionContracts.md](CompositionContracts.md)
-§5). The claim is untimed: [FixedSchedule.md](FixedSchedule.md) §4.3,
-Case B, argues the bound, and its §6 plans the timed theorem.
+§5). The claim is untimed. Its form with a deadline is
+`Chorus.timed_empty_termination`, the second case of Λ-finalization
+([Bounds.md](Bounds.md) §6.4.8).

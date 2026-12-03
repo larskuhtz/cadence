@@ -325,7 +325,10 @@ premise; their hypotheses are §2's and the trust items of
 | `Chorus.timed_termination`, `…_tight` — the same, for any MVBA contract `T` | as above, with `TimedMvbaAdmissible T` §4.3 in place of `MvbaOwnTiming`, and `0 ≤ ℓ_MVBA` §2.9 in place of the MVBA instance's §2.2 and §2.5–§2.7 | through the row above (at the system's MVBA, `0 ≤ ℓ_MVBA` is a theorem) |
 | `Chorus.totality` — once one correct validator finalizes at `c`, all do by `max(c, GST) + max(Δ, d) + 2δ` | §2.1 (finitely many validators), §2.8; `TimedJustice` §4.1; C1 §6.2, `SyncParticipationWithin d` and `SyncDecliningWithin d` §6.4 | `Chorus.totality_premises_satisfiable` |
 | `Chorus.empty_termination` — if every correct validator declines the slot and none participates before it has finalized, every correct validator finalizes the empty vector | §2.1, §2.4; `FJustice` §3.1; `AllDecline`, `NoParticipationBeforeFinalizing` §6.6, C1 §6.2 | `Chorus.empty_termination_premises_satisfiable` |
-| `Chorus.chorusTemporal`, `Chorus.chorusWithTotality`, `Chorus.slotConsensusFull` — Chorus ⊨ the full `SlotConsensus` contract | the four rows above (`Admissible` names their run premises), and the non-empty proposer set §2.10 | `Chorus.admissible_exists` (every initial state) |
+| `Chorus.timed_finalization_atMvba` — if every correct validator participates or has declined by `t`, every correct validator finalizes by `max(t, GST) + Λ`, `Λ = 8Δ + ℓ_MVBA + 13δ` ([FixedSchedule.md](FixedSchedule.md) §4.3) | those of `Chorus.timed_termination_atMvba`, with `AllParticipateOrDeclineBy t` §6.7 in place of `AllParticipateBy t` | `Chorus.timedFinalization_premises_satisfiable` |
+| `Chorus.timed_finalization` — the same, for any MVBA contract `T` | those of `Chorus.timed_termination`, with the same replacement | through the row above |
+| `Chorus.timed_empty_termination` — if every correct validator has declined by `t` and none participates up to `X = max(t, GST) + 2Δ + 4δ`, every correct validator finalizes the empty vector by `X` | §2.1, §2.8; `TimedJustice` §4.1; `AllDeclineBy t`, `NoneParticipatesUntil X` §6.7, C1 §6.2 | `Chorus.timedFinalization_premises_satisfiable` |
+| `Chorus.chorusTemporal`, `Chorus.chorusWithTotality`, `Chorus.slotConsensusFull` — Chorus ⊨ the full `SlotConsensus` contract | the rows above (`Admissible` names their run premises), and the non-empty proposer set §2.10 | `Chorus.admissible_exists` (every initial state) |
 | `Mvba.termination` — every correct validator decides | §2.1, §2.2, §2.3, §2.4; `Mvba.FJustice` §3.3, (A-viewsync) §3.4, (F-avail) §3.5; `AllPropose`, `NoEarlyAbandon`, (F-relay) §6.5 | `Mvba.termination_premises_satisfiable` |
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
@@ -1019,6 +1022,57 @@ are `FJustice` (§3.1), of which the proof uses the per-label clause, and C1
   proposer.
 * **Paper:** no counterpart; the paper's protocol has no `decline()`.
 
+### 6.7 `AllParticipateOrDeclineBy t`, `AllDeclineBy t`, `NoneParticipatesUntil x`
+
+The caller's conditions of the fixed schedule's timed claims
+([FixedSchedule.md](FixedSchedule.md) §4.3), stated in
+[Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean) and used in
+[Chorus/Finalization.lean](../Cadence/Chorus/Finalization.lean).
+
+`AllParticipateOrDeclineBy t` is the one condition that Λ-finalization
+(`Chorus.timed_finalization`) adds to the conditions of ℓ-termination, and
+it takes the place of `AllParticipateBy t` (§6.1), which implies it. It is
+the antecedent of the contract field
+`SlotConsensusWithTotality.bounded_finalization`. The other two are the
+conditions of Empty termination with a deadline
+(`Chorus.timed_empty_termination`), the timed forms of §6.6's. They are not
+premises of Λ-finalization: its proof derives them in the case in which it
+uses that theorem.
+
+* **Role:** by time `t` every correct validator has taken the slot up, by
+  invoking `participate()` or `decline()` (`AllParticipateOrDeclineBy t`).
+  For the empty outcome: every correct validator has invoked `decline()`
+  by `t` (`AllDeclineBy t`), and none invokes `participate()` at a clock
+  reading up to `x` (`NoneParticipatesUntil x`).
+* **Plausible:** on a fixed schedule a validator participates when it opens
+  a slot, and declines a slot it has not opened when the slot's deadline
+  passes, by its own clock ([FixedSchedule.md](FixedSchedule.md) §2.5). So
+  once the deadline has passed on every correct clock, and at the latest at
+  GST, every correct validator has done one or the other. A slot that no
+  correct validator has opened by then is one that all of them have
+  declined.
+* **Satisfiable:** `Chorus.timedFinalization_premises_satisfiable`
+  ([Chorus/FinalizationWitness.lean](../Cadence/Chorus/FinalizationWitness.lean)):
+  the instance of §6.6's witness with a clock (`Δ = 1`, `δ = 0`, the
+  deadline at `1`, GST `0`). The three correct validators decline at clock
+  `1` and finalize the proposer's `⊥` entry on the fast path; nobody
+  participates and nobody abandons. The run meets all three conditions at
+  `t = 1`, together with every other premise of the two claims. It is in
+  the case of Λ-finalization's proof in which nobody participates. The
+  case in which a correct validator participates is met by the witness of
+  ℓ-termination, in which everyone does
+  (`Chorus.timedTermination_premises_satisfiable`); the file checks that
+  run to be an instance of the claim too.
+* **Used in:** `AllParticipateOrDeclineBy t` by `timed_finalization`, in
+  the case in which no correct validator participates by
+  `max(t, GST) + 2Δ + 4δ`: every correct validator has then declined by
+  `t`. `AllDeclineBy t` by `exists_declined`, which gives one index by
+  which a correct supermajority's `⊥` votes are on the network.
+  `NoneParticipatesUntil x` by `within_committed_empty`: a validator that
+  does not participate is not on the fallback path, and a declined one
+  takes the empty outcome's steps.
+* **Paper:** no counterpart; the paper's protocol has no `decline()`.
+
 ## 7. Independence: every premise is used
 
 Every premise in §2–§6 is consumed by a step of its claim's proof, with
@@ -1071,6 +1125,12 @@ the analysis. Each of its four premises is used (§6.6). Of `FJustice` it
 uses the per-label clause, at six labels, and neither the families nor the
 phase markers; the premise is kept whole because it is the fairness
 premise of `Chorus.termination` and of the contract's `Admissible`.
+
+`Chorus.timed_finalization` and `Chorus.timed_empty_termination` were
+checked the same way, by reading their proofs. The first uses each of its
+premises: all of them where a correct validator participates, through
+`Chorus.timed_termination`, and (Δδ-justice) and C1 again where none does.
+The second uses each of its four (§6.7).
 
 ## 8. What is not a premise
 

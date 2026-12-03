@@ -442,7 +442,8 @@ and a human checks them, with the audit table, action by action.
    `Chorus.slotConsensusSafety` and the system's configuration, joined into
    the full `SlotConsensus` as `Chorus.slotConsensusFull`. Every field is
    proven: Termination from `Chorus.termination`, the timed fields from
-   `Chorus.timed_termination_atMvba` and `Chorus.totality`, Quiescence in
+   `Chorus.timed_termination_atMvba`, `Chorus.totality` and, for a caller
+   on a fixed schedule, `Chorus.timed_finalization_atMvba`, Quiescence in
    Lemma 6 (`lemma:chorus-quiescence`)'s two parts. Its `Admissible` is the
    claims' premises by name.
 

@@ -11,9 +11,11 @@ import Cadence.Chorus.Termination
 import Cadence.Chorus.Timeline
 import Cadence.Chorus.TimedTermination
 import Cadence.Chorus.EmptyTermination
+import Cadence.Chorus.Finalization
 import Cadence.Chorus.Temporal
 import Cadence.Chorus.Witness
 import Cadence.Chorus.EmptyWitness
+import Cadence.Chorus.FinalizationWitness
 
 -- The orchestration / pipelining leg, and the composed system.
 import Cadence.Composition
@@ -106,10 +108,13 @@ Each entry is the result, the file its statement lives in, and what it says.
   sends only while it participates or has declined, and has not abandoned. Its `Admissible` is the premises of
   `Chorus.termination` and of the timed claims, by name; `admissible_exists`
   is a run in which every proposer stays silent. **`Chorus.chorusWithTotality`**
-  adds the two timing strengthenings: `bounded_termination` at
+  adds the timing strengthenings: `bounded_termination` at
   `ℓ = 5Δ + ℓ_MVBA + 9δ` and `totality` at `d_tot = Δ + 2δ`, pinned by `rfl`
   (`Chorus.chorusWithTotality_ℓ`, `Chorus.chorusWithTotality_d_tot`) and the
-  paper's `5Δ + ℓ_MVBA` and `Δ` at `δ = 0`. Hypotheses: the MVBA instance's
+  paper's `5Δ + ℓ_MVBA` and `Δ` at `δ = 0`; and, for a caller on a fixed
+  schedule, `bounded_finalization` at `Λ = 8Δ + ℓ_MVBA + 13δ`
+  (`Chorus.chorusWithTotality_Λ`), which is `2Δ + d_tot + ℓ` at `δ = 0`
+  (`Chorus.chorusWithTotality_Λ_paper`). Hypotheses: the MVBA instance's
   (`ViewOrderEnum`, (A-leader-rotation-k), the time theory), and the slot's
   proposer set is non-empty
 * **`Chorus.evidence_pigeonhole_of_reachable`**
@@ -279,6 +284,49 @@ Each entry is the result, the file its statement lives in, and what it says.
   `Chorus.timed_termination` follows from it (`Chorus.Ltight_le_Lchorus`);
   **`Chorus.timed_termination_tight_atMvba`** is the bound at the system's
   MVBA
+* **`Chorus.timed_finalization`** ([Chorus/Finalization.lean](Cadence/Chorus/Finalization.lean)) —
+  **on a fixed schedule, every slot finalizes within a constant**
+  ([FixedSchedule.md](docs/FixedSchedule.md) §4.3; `FinalizationClaim` in
+  [Chorus/Schedule.lean](Cadence/Chorus/Schedule.lean)): if every correct
+  validator participates in the slot **or has declined it** by `t`, every
+  correct validator finalizes by `max(t, GST) + Λ`, with
+  `Λ = 8Δ + ℓ_MVBA + 13δ` (`Chorus.Lfinal`). At `δ = 0` that is
+  `2Δ + Δ + ℓ` with `ℓ = 5Δ + ℓ_MVBA` (`Chorus.Lfinal_paper`), the plan's
+  `2Δ + d_tot + ℓ` because `d_tot = Δ` in the paper's reading
+  (`Chorus.Lfinal_plan`). The paper has no counterpart: Lemma 11
+  (`lemma:chorus-termination`) takes every correct validator to
+  participate. The premises are those of `Chorus.timed_termination` with
+  one replaced: "participates by `t`" becomes the weaker "participates or
+  has declined by `t`" (`AllParticipateOrDeclineBy`). Declining need not be
+  synchronized. Hypotheses: as for `Chorus.timed_termination`;
+  **`Chorus.timed_finalization_atMvba`** is the claim at the system's MVBA
+  (`FinalizationClaimAtMvba`). The proof splits on whether a correct
+  validator participates by `X = max(t, GST) + 2Δ + 4δ`: if one does, all do
+  by `X + Δ` and `Chorus.timed_termination` applies from there; if none
+  does, the next row finalizes the slot empty by `X`
+* **`Chorus.timed_empty_termination`** ([Chorus/Finalization.lean](Cadence/Chorus/Finalization.lean)) —
+  **Empty termination with a deadline** (`TimedEmptyTerminationClaim`): if
+  every correct validator has declined by `t` and none participates up to
+  `X = max(t, GST) + 2Δ + 4δ` (`Chorus.Lempty`; `2Δ` at `δ = 0`,
+  `Chorus.Lempty_paper`), every correct validator finalizes the empty vector
+  by `X`. For **every** `n = 3f+1`, at every configuration. The premises:
+  (Δδ-justice) (`TimedJustice`) and no abandonment before finalizing. Neither
+  the phase timers nor the MVBA nor the bridge is a premise. Each validator
+  forms its own `⊥` commit certificate from the commit votes and commits on
+  it, a local read; a correct validator that finalized early, and may have
+  abandoned, is covered by totality's chain (`Chorus.totality_from`)
+* **`Chorus.timedFinalization_premises_satisfiable`**
+  ([Chorus/FinalizationWitness.lean](Cadence/Chorus/FinalizationWitness.lean)) —
+  **the two claims above are not vacuous**: one concrete model (four
+  validators, one Byzantine, one proposer, clock `ℕ`, `Δ = 1`, `δ = 0`) and
+  one timed run, in which the three correct validators decline at the
+  deadline and finalize the proposer's `⊥` entry on the fast path, meet
+  every premise of `FinalizationClaimAtMvba` at once, and every premise of
+  `TimedEmptyTerminationClaim`. The run is checked to be an instance of
+  both proven claims. It exercises the case in which nobody participates;
+  the run of [Chorus/Witness.lean](Cadence/Chorus/Witness.lean), in which
+  everyone participates, is checked there to be an instance of the first
+  claim as well
 * **`Chorus.termination_premises_satisfiable`,
   `Chorus.timedTermination_premises_satisfiable`,
   `Chorus.totality_premises_satisfiable`**
@@ -638,6 +686,38 @@ info: 'Chorus.empty_termination_premises_satisfiable' depends on axioms: [propex
 #print axioms Chorus.empty_termination_premises_satisfiable
 
 /--
+info: 'Chorus.timed_finalization' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.timed_finalization
+
+/--
+info: 'Chorus.timed_finalization_atMvba' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.timed_finalization_atMvba
+
+/--
+info: 'Chorus.timed_empty_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.timed_empty_termination
+
+/--
+info: 'Chorus.timedFinalization_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.timedFinalization_premises_satisfiable
+
+/-- info: 'Chorus.Lfinal_paper' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Chorus.Lfinal_paper
+
+/-- info: 'Chorus.Lfinal_plan' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Chorus.Lfinal_plan
+
+/--
 info: 'Chorus.totality' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
@@ -792,6 +872,18 @@ info: 'Chorus.chorusWithTotality_d_tot' depends on axioms: [propext, Classical.c
 -/
 #guard_msgs in
 #print axioms Chorus.chorusWithTotality_d_tot
+
+/--
+info: 'Chorus.chorusWithTotality_Λ' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.chorusWithTotality_Λ
+
+/--
+info: 'Chorus.chorusWithTotality_Λ_paper' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.chorusWithTotality_Λ_paper
 
 /--
 info: 'Chorus.within_input_of_fast' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -1,5 +1,6 @@
 import Cadence.Chorus.TimedTermination
 import Cadence.Chorus.EmptyTermination
+import Cadence.Chorus.Finalization
 
 /-! # Chorus.Temporal — the timed `SlotConsensusTemporal` instance, and the full `SlotConsensus`
 
@@ -41,7 +42,10 @@ Each class field and what proves it:
   `Chorus.timed_termination_atMvba` at `ℓ = 5Δ + ℓ_MVBA + 9δ`, and `totality`
   is `Chorus.totality` at `d_tot = Δ + 2δ`; at `δ = 0` these are the paper's
   `5Δ + ℓ_MVBA` and `Δ` (`chorusWithTotality_ℓ_paper`,
-  `chorusWithTotality_d_tot_paper`).
+  `chorusWithTotality_d_tot_paper`). `bounded_finalization` is
+  `Chorus.timed_finalization_atMvba` ([Finalization.lean](Finalization.lean))
+  at `Λ = 8Δ + ℓ_MVBA + 13δ`, which is `2Δ + d_tot + ℓ` at `δ = 0`
+  (`chorusWithTotality_Λ_paper`).
 
 `slotConsensusFull` joins the fragment and the temporal level through
 [Compose.lean](Compose.lean)'s `slotConsensus_of_temporal`, and
@@ -1219,7 +1223,7 @@ theorem syncDecliningWithin_of {fs : FamilySchedule slot view time}
   exact ⟨m, by rw [hclk, hclk, hgst]; exact hm, by rw [hat]; exact hpm⟩
 
 /-- **`Chorus ⊨ SlotConsensusWithTotality`** at the system's configuration:
-the two timing strengthenings, proven over the same `Admissible`.
+the three timing strengthenings, proven over the same `Admissible`.
 
 * `ℓ` is `Lchorus Δ δ ℓ_MVBA = 5Δ + ℓ_MVBA + 9δ`, the paper's
   `5Δ + ℓ_MVBA` at `δ = 0` (`chorusWithTotality_ℓ_paper`), with `ℓ_MVBA`
@@ -1230,6 +1234,11 @@ the two timing strengthenings, proven over the same `Admissible`.
   (`chorusWithTotality_d_tot_paper`); `totality` is `Chorus.totality` at
   tolerance `Δ`, with `SyncDeclining` its declining premise at that
   tolerance.
+* `Λ` is `Lfinal Δ δ ℓ_MVBA = 8Δ + ℓ_MVBA + 13δ`, which at `δ = 0` is
+  `2Δ + d_tot + ℓ` with this instance's `d_tot` and `ℓ`
+  (`chorusWithTotality_Λ_paper`), the constant of
+  [FixedSchedule.md](../../docs/FixedSchedule.md) §4.3;
+  `bounded_finalization` is `Chorus.timed_finalization_atMvba`.
 * `deadline` is the family schedule's per-slot deadline.
 
 The two caller antecedents, no abandonment before finalizing (C1) and no
@@ -1248,6 +1257,7 @@ noncomputable def chorusWithTotality (fs : FamilySchedule slot view time)
     (Δ := fs.mvba.Δ)
     (ℓ := Lchorus fs.mvba.Δ fs.mvba.δ (fs.mvba.ℓ vfin))
     (d_tot := Ltot fs.mvba.Δ fs.mvba.δ fs.mvba.Δ)
+    (Λ := Lfinal fs.mvba.Δ fs.mvba.δ (fs.mvba.ℓ vfin))
     (deadline := fs.D)
     (SyncParticipation := fun r => ∀ k i, ¬ (nsetF).is_byz i = true → (r.at' k).2.participating i = true →
       ∀ j, ¬ (nsetF).is_byz j = true →
@@ -1281,6 +1291,21 @@ noncomputable def chorusWithTotality (fs : FamilySchedule slot view time)
         (noAbandon_of n f hf is_byz hbyz hat hab) k i hi (by rw [hat]; exact hfin.1) j hj
       rw [TimedRun.byGstBound_iff]
       exact ⟨m, by rw [← hclk, ← hclk, ← hgst]; exact hm, _, by rw [← hat]; exact hc, rfl⟩)
+    (bounded_finalization := fun r hadm hsync hab hC2 t hall j hj => by
+      obtain ⟨r', hat, hclk, hgst, -, -, hbr, hsa⟩ := hadm
+      obtain ⟨m, hm, hc⟩ := timed_finalization_atMvba n f hf is_byz hbyz (fs.at (r.at' 0).1)
+        vfin hrot r' hsa hbr
+        (syncWithin_of n f hf is_byz hbyz hat hclk hgst hsync)
+        (noAbandon_of n f hf is_byz hbyz hat hab)
+        (fun k i hi hp => by
+          have h := hC2 k i hi (by show (r.at' k).2.participating i = true; rw [← hat]; exact hp)
+          rw [show (SC).tag (r.at' k) = (r.at' 0).1 from tag_run n f hf is_byz hbyz r k] at h
+          rw [hclk]; exact h)
+        t (fun i hi => by
+          obtain ⟨k, hk, hp⟩ := hall i hi
+          exact ⟨k, by rw [hclk]; exact hk, by rw [hat]; exact hp⟩) j hj
+      rw [TimedRun.byGstBound_iff]
+      exact ⟨m, by rw [← hclk, ← hgst]; exact hm, _, by rw [← hat]; exact hc, rfl⟩)
 
 /-- **`Chorus ⊨ SlotConsensus`**: the full contract, the proven fragment and
 the proven temporal level joined by `slotConsensus_of_temporal`. -/
@@ -1338,6 +1363,29 @@ theorem chorusWithTotality_d_tot_paper (fs : FamilySchedule slot view time)
     (chorusWithTotality (is_proposer := is_proposer) (well_encoded := well_encoded) (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader) n f hf is_byz hbyz fs hprop vfin hrot).d_tot = fs.mvba.Δ := by
   rw [chorusWithTotality_d_tot, hδ]
   exact Ltot_paper _
+
+/-- **`Λ`, pinned**: Chorus's finalization latency on a fixed schedule, over
+the MVBA's. -/
+theorem chorusWithTotality_Λ (fs : FamilySchedule slot view time)
+    (hprop : ∃ J, is_proposer J = true)
+    (vfin : ViewOrderEnum view vord) (hrot : Mvba.LeaderRotation (nset := nsetF) vfin fs.mvba.k thMC) :
+    (chorusWithTotality (is_proposer := is_proposer) (well_encoded := well_encoded) (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader) n f hf is_byz hbyz fs hprop vfin hrot).Λ =
+      Lfinal fs.mvba.Δ fs.mvba.δ (Mvba.mvbaTemporal (nset := nsetF) thMC (hqeFin n f hf is_byz hbyz) fs.mvba vfin hrot).ℓ :=
+  rfl
+
+/-- At `δ = 0`, `Λ` is `2Δ + d_tot + ℓ`, the constant of
+[FixedSchedule.md](../../docs/FixedSchedule.md) §4.3, with `d_tot` and `ℓ`
+this instance's own. -/
+theorem chorusWithTotality_Λ_paper (fs : FamilySchedule slot view time)
+    (hprop : ∃ J, is_proposer J = true)
+    (vfin : ViewOrderEnum view vord) (hrot : Mvba.LeaderRotation (nset := nsetF) vfin fs.mvba.k thMC)
+    (hδ : fs.mvba.δ = 0) :
+    (chorusWithTotality (is_proposer := is_proposer) (well_encoded := well_encoded) (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader) n f hf is_byz hbyz fs hprop vfin hrot).Λ =
+      2 • fs.mvba.Δ +
+        (chorusWithTotality (is_proposer := is_proposer) (well_encoded := well_encoded) (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader) n f hf is_byz hbyz fs hprop vfin hrot).d_tot +
+        (chorusWithTotality (is_proposer := is_proposer) (well_encoded := well_encoded) (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader) n f hf is_byz hbyz fs hprop vfin hrot).ℓ := by
+  rw [chorusWithTotality_Λ, chorusWithTotality_d_tot, chorusWithTotality_ℓ, hδ]
+  exact Lfinal_plan _ _
 
 end WithTotality
 
@@ -1472,3 +1520,15 @@ info: 'Chorus.chorusWithTotality_d_tot_paper' depends on axioms: [propext, Class
 -/
 #guard_msgs in
 #print axioms Chorus.chorusWithTotality_d_tot_paper
+
+/--
+info: 'Chorus.chorusWithTotality_Λ' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.chorusWithTotality_Λ
+
+/--
+info: 'Chorus.chorusWithTotality_Λ_paper' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.chorusWithTotality_Λ_paper

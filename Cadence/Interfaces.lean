@@ -604,8 +604,11 @@ Chorus that the Conductor's totality and recovery proofs consume
 conditioned on *Δ-synchronized participation*
 (Definition 5 (`def:delta-synchronized-participation`)), which is stated here as a predicate
 on the run. An orchestrator built on a slot consensus without these does not
-achieve the paper's bounds. Both are proven for Chorus at the system's
-configuration (`Chorus.chorusWithTotality`,
+achieve the paper's bounds. A third property, `Λ`-**finalization**, is what
+a caller on a fixed schedule consumes in their place
+([FixedSchedule.md](../docs/FixedSchedule.md) §4.3): it takes every correct
+validator to participate *or decline*. All three are proven for Chorus at
+the system's configuration (`Chorus.chorusWithTotality`,
 [Chorus/Temporal.lean](Chorus/Temporal.lean)), over timed runs that carry
 their own clock ([Bounds.md](../docs/Bounds.md) §6.4).
 
@@ -622,6 +625,11 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
   ℓ : time
   /-- Chorus's totality latency (`d_tot = Δ` in the paper). -/
   d_tot : time
+  /-- Chorus's finalization latency on a fixed schedule: the constant within
+      which a slot finalizes once every correct validator has participated
+      in it or declined it ([FixedSchedule.md](../docs/FixedSchedule.md)
+      §4.3, where it is `Λ = 2Δ + d_tot + ℓ`). -/
+  Λ : time
   /-- The slot's deadline `D` (`s.deadline`). Within Cadence it is
       `start_time s + Δ` (`OrchestratorSafety.start_time`). -/
   deadline : slot → time
@@ -691,6 +699,32 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
     (∀ i, ¬ byz i → ∀ n, S.abandoned (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
     ∀ n i V, ¬ byz i → S.finalized (r.at' n) i V →
     ∀ j, ¬ byz j → r.byGstBound (r.clk n) d_tot (fun st => ∃ V', S.finalized st j V')
+  /-- **Λ-Finalization** — under Δ-synchronized participation, if every
+      correct validator participates or has declined by `t`, every correct
+      validator finalizes by `max(t, GST) + Λ`
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §4.3).
+
+      The paper's Module 1 (`mod:slotconsensus`) has no `decline()` and no
+      such property; Lemma 11 (`lemma:chorus-termination`), which
+      `bounded_termination` states, takes every correct validator to
+      participate. This field is its counterpart for a caller on a fixed
+      schedule, where a correct validator whose view of the gate is closed
+      at a slot's starting time declines the slot. It says nothing about
+      what is finalized: a slot every correct validator declines finalizes
+      the empty vector (`SlotConsensusTemporal.empty_termination`), and one
+      in which a correct validator participates may finalize anything
+      Validity allows.
+
+      The two caller antecedents are those of `bounded_termination`, *no
+      abandonment before finalizing* and *no start before `D − Δ`*, and they
+      are needed for the same reasons. -/
+  bounded_finalization : ∀ r : TimedRun state time S.init S.trans,
+    T.Admissible r → SyncParticipation r →
+    (∀ i, ¬ byz i → ∀ n, S.abandoned (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
+    (∀ n i, ¬ byz i → S.participating (r.at' n) i →
+      TotalOrder.le (deadline (S.tag (r.at' n))) (r.clk n + Δ)) →
+    ∀ t, (∀ i, ¬ byz i → r.byTime t (fun st => S.participating st i ∨ S.declined st i)) →
+    ∀ j, ¬ byz j → r.byGstBound t Λ (fun st => ∃ V, S.finalized st j V)
 
 /-! ## Orchestrator, Module 2 (`mod:orchestrator_2`)
 

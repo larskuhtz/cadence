@@ -265,6 +265,11 @@ Cadence/
   Chorus/EmptyTermination.lean      the fixed schedule's Empty termination: a slot every
                                     correct validator declines is finalized empty
   Chorus/EmptyWitness.lean          one model meeting every premise of Empty termination
+  Chorus/Finalization.lean          the fixed schedule's Λ-finalization: once every correct
+                                    validator participates or has declined, all finalize
+                                    within Λ; Empty termination with a deadline
+  Chorus/FinalizationWitness.lean   one model meeting every premise of Λ-finalization, in
+                                    which every correct validator declines
   Mvba.lean                        leader-based MVBA MODEL, the internal supplement's
                                     instantiation; no sweep; VC registry
   Mvba/Proofs/, Mvba/Certify.lean  its proof files and certificate (audit-pinned)
