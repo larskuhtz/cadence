@@ -252,22 +252,28 @@ pair whose first component is the tag, and each finalized vector carries the
 same slot.
 
 Interface (Module 1 (`mod:slotconsensus`)): inputs `participate()`, `abandon()`,
-`propose(P)`; output `finalize(V)`.
+`propose(P)`, and on a fixed schedule `decline()`
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2); output `finalize(V)`.
 
-**The three inputs are in the fragment.** The paper's module lists them as
+**The four inputs are in the fragment.** The paper's module lists three as
 its interface ("a validator starts participating", "a validator stops
 participating", "a proposer submits its proposal"), and its prose calls the
 participation signals and the proposals "a validator's *inputs* to the
-instance". The glue gives all three (Algorithm 1, line 17
+instance". The fourth, `decline()`, is the input of a validator that has not
+opened the slot when its deadline passes
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2, §2.5). The glue gives the
+paper's three (Algorithm 1, line 17
 (`line:participate`); Algorithm 1, line 19 (`line:propose`); Algorithm 1,
-line 23 (`line:abandon`)), so they are transitions of the fragment the glue
+line 23 (`line:abandon`)) and gives `decline()` nowhere. All four are
+transitions of the fragment the glue
 instantiates, each recorded by an observable (`participating`, `abandoned`,
-`proposed`), with the same first-order facts every other contract states of
+`proposed`, `declined`), with the same first-order facts every other
+contract states of
 its inputs: the record is monotone, the input sets it, internal steps leave
 a correct validator's records alone, nothing is recorded initially, and an
 input records itself and nothing else (`complete_frame`'s pattern: the
 other validators' records of the same input, and every validator's records
-of the other two inputs, are unchanged). The last is what lets a consumer
+of the other three inputs, are unchanged). The last is what lets a consumer
 derive a state-level fact about one input from its own calls: without it, a
 `participate` could set `abandoned`, and "the glue abandons only after
 finalizing" would not give Module 1's assumed behaviour at the contract
@@ -308,18 +314,45 @@ and where it is discharged.
   slot); *safety*. First-order and proven by Chorus (`safety
   [hiding_until_deadline]`), so it sits in the fragment — see the field's
   docstring for what it does and does not say
+* **`payload_available`** — the availability counterpart of Hiding
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §4.5; in the paper a step of
+  the proof of Proposition 4 (`prop:chorus-totality`)); *safety*.
+  First-order and proven by Chorus
+  (`Chorus.local_committed_pos_implies_key_released`,
+  [Chorus/Compose.lean](Chorus/Compose.lean)): a correct validator that has
+  committed a positive entry finds the slot key released
 * **`participate`, `abandon`, `propose`** and their observables, effects,
-  frames and initial conditions — the interface's three inputs; *safety
+  frames and initial conditions — the paper's three inputs; *safety
   (first-order)*. Chorus, from its `participate`, `abandon` and `propose`
   actions' bodies and Veil's generated frame lemmas —
   `Chorus.slotConsensusSafety`
-* **`quiescence`** — Quiescence (Lemma 6 (`lemma:chorus-quiescence`));
+* **`decline`**, its observable `declined`, their effect, frames and initial
+  condition — the fixed schedule's fourth input
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2; the paper's module has
+  no such input); *safety (first-order)*. The same facts as for the other
+  three: `declined` is monotone, `decline()` sets it for its validator and
+  for no other, internal steps and the other three inputs leave it alone,
+  `decline()` leaves the other three records alone, and nobody has declined
+  initially. Chorus, from its `decline` action's body and Veil's generated
+  frame lemmas — `Chorus.slotConsensusSafety`
+* **`quiescence`** — Quiescence (Lemma 6 (`lemma:chorus-quiescence`), with
+  the declined validator admitted,
+  [FixedSchedule.md](../docs/FixedSchedule.md) §2.2);
   *safety (one-step form, from a reachable state)*. `Chorus.chorusTemporal`,
-  in the lemma's two parts: Chorus's own sending rules require
-  `participating i ∧ ¬ abandoned i` (`Chorus.own_sent_new`,
-  [Chorus/Compose.lean](Chorus/Compose.lean)), and the MVBA's sends are
+  in the lemma's two parts. Chorus's own sending rules require
+  `participating i ∧ ¬ abandoned i`, except the five rules of an empty
+  outcome, which require `(participating i ∨ declined i) ∧ ¬ abandoned i`,
+  and two inputs that send in the step that sets their record: `decline`,
+  the declining vote, and `participate`, the share of a validator that
+  declined (`Chorus.own_sent_new`,
+  [Chorus/Compose.lean](Chorus/Compose.lean)). The MVBA's sends are
   confined by the MVBA's own `quiescence` to the window between a gated
-  `mvba_propose` and a forwarded `abandon` (`Chorus.mvba_sent_new`)
+  `mvba_propose` and a forwarded `abandon` (`Chorus.mvba_sent_new`). What a
+  validator sends while it does not participate is narrower than the field
+  says, a message of the empty outcome and nothing else: that is a theorem
+  about Chorus (`Chorus.nonparticipant_sent_new`,
+  [Chorus/Temporal.lean](Chorus/Temporal.lean)) and no field of the
+  contract, whose message type is abstract
 
 `d_tot`-totality and `ℓ`-termination are *not* properties of Module 1 (`mod:slotconsensus`)
 — they are Chorus-specific strengthenings the Conductor's proofs consume —
@@ -353,7 +386,16 @@ class SlotConsensusSafety (slot validator proposal pvector state : Type)
       consequence inside an untimed implementation is a *state* fact
       (for Chorus: every honest validator has recorded `j`'s entry `P`,
       `all_honest_recorded`), which is what `on_time st j P` names. It is
-      monotone: once established it stays established. -/
+      monotone: once established it stays established.
+
+      On a fixed schedule a validator records a proposal only while it
+      participates ([FixedSchedule.md](../docs/FixedSchedule.md) §2.3). The
+      timed premise that yields this state fact therefore asks one thing
+      more than the paper's: every correct validator participates by the
+      slot's starting time `s.deadline − Δ`, at which the proposer sends
+      its chunks, so none declines the slot
+      (`Chorus.within_proposal_recorded_incl`,
+      [Chorus/Inclusion.lean](Chorus/Inclusion.lean)). -/
   on_time : state → validator → proposal → Prop
 
   /-- A finalization, once output, stands. -/
@@ -397,6 +439,30 @@ class SlotConsensusSafety (slot validator proposal pvector state : Type)
 
       First-order, and proven by Chorus, so it sits in the fragment. -/
   hiding_residue : ∀ st, reachable st → payload_recoverable st → deadline_passed st
+  /-- **Payload availability** — the availability counterpart of Hiding
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §4.5): once a correct
+      validator has finalized a proposal vector that includes some proposal,
+      the instance's payloads are recoverable (for Chorus: the slot key is
+      released, `f+1` decryption shares are on the network).
+      `hiding_residue` says the payloads are recoverable only after the
+      deadline; this field says they are recoverable whenever a non-empty
+      vector is finalized. It is a fact about a state, with no premise on
+      timing or on the caller.
+
+      The paper has it inside the proof of Proposition 4
+      (`prop:chorus-totality`), not as a property of the module: a
+      certificate rests on `2f+1` first-round votes, and each carries its
+      sender's share. On a fixed schedule a vote that is `⊥` in every entry
+      carries none ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4), so
+      the shares are those of the votes with a positive entry, and a vector
+      that includes no proposal can be finalized with no share released.
+
+      First-order, and proven by Chorus
+      (`Chorus.local_committed_pos_implies_key_released`,
+      [Chorus/Compose.lean](Chorus/Compose.lean)), so it sits in the
+      fragment. -/
+  payload_available : ∀ st, reachable st → ∀ i V j P,
+    ¬ byz i → finalized st i V → includes V j P → payload_recoverable st
 
   /-- Input `participate()` at validator `i`: "a validator starts
       participating" (Module 1 (`mod:slotconsensus`), Interface). -/
@@ -708,8 +774,9 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
       such property; Lemma 11 (`lemma:chorus-termination`), which
       `bounded_termination` states, takes every correct validator to
       participate. This field is its counterpart for a caller on a fixed
-      schedule, where a correct validator whose view of the gate is closed
-      at a slot's starting time declines the slot. It says nothing about
+      schedule, where a correct validator that has not opened a slot when
+      its deadline passes declines the slot
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2.5). It says nothing about
       what is finalized: a slot every correct validator declines finalizes
       the empty vector (`SlotConsensusTemporal.empty_termination`), and one
       in which a correct validator participates may finalize anything

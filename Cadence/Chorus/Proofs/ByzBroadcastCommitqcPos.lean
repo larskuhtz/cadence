@@ -118,6 +118,23 @@ the budget on CI's runner; the new certificate's correct signer holds a FastQC, 
         rw [hcf] at hy; simp at hy
   · exact h_old C J M (hrow (fun e1 e2 e3 => hnew ⟨e1, e2, e3⟩))
 
+/- Written out: the solver took 25 s on this cell locally, too close to the
+budget on CI's runner; the new certificate's correct signer holds a FastQC,
+whose backing supermajority is the vote quorum. -/
+#prove_vc Chorus byz_broadcast_commitqc_pos msg_commitqc_pos_votes by
+  unveil_local
+  veil_inv_have h_old := msg_commitqc_pos_votes
+  veil_inv_have h_cpf := commit_pos_sig_from_local_fastqc
+  veil_inv_have h_fqb := local_fastqc_pos_backed
+  intro _hbyz hsup hq C J M hrow
+  by_cases hnew : r = C ∧ j = J ∧ m = M
+  · obtain ⟨rfl, rfl, rfl⟩ := hnew
+    obtain ⟨a, ha_mem, ha_hon⟩ :=
+      nset.greater_than_third_one_honest q (nset.supermajority_greater_than_third q hsup)
+    have ha' := Bool.eq_false_iff.mpr ha_hon
+    exact h_fqb a j m ha' (h_cpf a j m ha' (hq a ha_mem).1)
+  · exact h_old C J M (hrow (fun e1 e2 e3 => hnew ⟨e1, e2, e3⟩))
+
 #prove_action Chorus byz_broadcast_commitqc_pos
 
 end Chorus.Proofs

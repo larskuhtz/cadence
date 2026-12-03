@@ -102,6 +102,12 @@ takes in the votes and certificates it receives whether or not it participates
 or has declined, as it does in the paper's protocol; the list is of the steps
 that send a message or finalize.
 
+In the model these steps are rules per proposer, as all of its rules are: a
+validator that has only declined can sign, certify, or adopt and re-broadcast
+the `⊥` entry of one proposer while another proposer's entry is positive.
+What it cannot do without participating is complete a vote or an outcome
+that has a positive entry.
+
 Every other step needs `participate()`: recording a proposal, a vote with a
 positive entry, a commit vote or a decision with a positive entry, the fallback
 vote, the MVBA. A declined validator may call `participate()` later; it then
@@ -115,7 +121,13 @@ of a quorum.
 Statements of Module 1 that change with it:
 
 * **Quiescence** reads: a correct validator sends no message before it
-  participates or declines, and none after it abandons.
+  participates or declines, and none after it abandons. While it does not
+  participate it sends only messages of the empty outcome: the `⊥` entries
+  of its vote and the vote, the `⊥` entries of its fast commit vote and the
+  commit vote, and `⊥` entries of the fast commit certificate. The second
+  sentence is a theorem about the model (`Chorus.nonparticipant_sent_new`,
+  [Chorus/Temporal.lean](../Cadence/Chorus/Temporal.lean)) and not part of
+  the contract, whose messages are abstract.
 * **Termination** keeps the paper's premise: every correct validator
   eventually participates. Declining does not replace it. One validator that
   declines and never participates can leave a slot with a positive vote, two
@@ -171,8 +183,9 @@ fallback entry, only once the sender's share has arrived. A validator sends
 its share with its ordinary vote, or, if it declined, in the step in which it
 participates, unless the instance has finalized at it or it has abandoned.
 The release is atomic with `participate()`, so a validator that declined and
-then participates never owes its share. §4.5 argues that every slot with a
-non-empty outcome still gets its shares.
+then participates never owes its share (the invariant
+`[participating_voted_share]` in [Chorus.lean](../Cadence/Chorus.lean)).
+§4.5 shows that every slot with a non-empty outcome still gets its shares.
 
 ### 2.5 The glue (Algorithm 1)
 
@@ -188,7 +201,12 @@ non-empty outcome still gets its shares.
   (`def:delta-synchronized-participation`)), which the bounds of Module 1
   assume. That the three calls are one step is a rule for implementations; the
   model admits the instance acting in between, and the properties hold either
-  way.
+  way. In a run in which it acts in between, a validator may send an MVBA
+  proposal for a slot that finalized while it declined: once it participates
+  it holds the complete all-`⊥` fast meta-block, and the MVBA proposal does
+  not ask that the validator has not finalized. The cost after `GST` that
+  §4.6 describes is that of an implementation that follows the one-step
+  rule; bounded concurrency holds either way.
 * **Removed.** No slot is skipped, so the skip bookkeeping goes, and a log is
   the list of the vectors of slots `1, 2, 3, …` with no gaps.
 
@@ -238,7 +256,12 @@ replaces the Conductor's four.
 Three statements are weaker at the module level and are named as such:
 Proposal inclusion and Totality each gain a premise, and Quiescence admits the
 declined validator. The glue supplies both premises, so the system-level
-properties are as strong as the paper's or stronger.
+properties are as strong as the paper's or stronger. The timing premise of
+every timed claim of the per-slot model asks more as well: the five steps of
+an empty outcome are owed within their bounds by a validator that has only
+declined too (`Chorus.gate` at `Gated`,
+[Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean)). In a run in which
+nobody declines it is the premise as before.
 
 Bounded concurrency (Lemma 5 (`lemma:cadence-bounded-concurrency`)) reads: a
 correct validator participates in at most `B` unfinished instances. The number
@@ -368,10 +391,25 @@ slot at its starting time, so the premise of §2.3 holds and Lemma 10 applies.
 
 ### 4.5 Share availability
 
-A non-empty outcome needs a correct validator's positive vote, on the fast path
-and on the fallback path alike. That validator participates. By the
-synchronized openings every correct validator then participates within `d_tot`
-after `GST`, and sends its share (§2.4).
+A non-empty outcome has a positive committed entry behind it, and that entry
+a positive certificate. On the fast path it is a positive FastQC; through the
+MVBA, after the fallback path, it is a positive FastQC or a positive
+FallbackQC. A FastQC's `2f+1` signers include `f+1` correct ones, and a
+correct validator's positive vote carries its share (§2.4). A FallbackQC has
+a correct signer, and a correct validator signs a positive fallback entry
+only on `f+1` positive votes each received with its sender's share. Shares are
+never withdrawn. So wherever a correct validator has committed a positive
+entry, `f+1` shares have been sent and the slot key is released.
+
+This is a fact about every reachable state of a slot's instance, with no
+premise on timing or on the caller:
+`Chorus.local_committed_pos_implies_key_released`
+([Chorus/Compose.lean](../Cadence/Chorus/Compose.lean)), and the contract's
+`payload_available` field. The paper counts the shares of the `2f+1`
+first-round votes behind a certificate, inside the proof of Proposition 4
+(`prop:chorus-totality`). Here a vote that is `⊥` in every entry carries no
+share, so the count is of the positive votes; a validator that participates
+after declining is not needed for it.
 
 ### 4.6 The attack the rules are shaped against
 
@@ -409,8 +447,17 @@ reaches it, at a constant number of messages per slot.
 
 ## 5. What the model shows, and what it leaves to argument
 
-* **Shown:** every property of §3 over the per-slot model, the gate model, the
-  glue and timed runs, as the paper's properties are shown on `master`.
+* **Shown, when §6 is done:** every property of §3 over the per-slot model,
+  the gate model, the glue and timed runs, as the paper's properties are
+  shown on `master`. **At this stage** the rows of the per-slot model are
+  theorems (Agreement, Slot safety, Proposal inclusion with its premise,
+  Hiding's per-slot half, Quiescence, Termination, Empty termination,
+  Totality with its premise, the per-slot bound of §4.3, and the share
+  availability of §4.5), and so are the gate model's (O1, O2), the timed
+  ones in rely form; "no slot is skipped" enters the contract at X1. The rows
+  of the composed protocol, Safety, Liveness, Censorship resistance, bounded
+  concurrency and Recovery with its rely discharged, wait for X1 and X2
+  (§9).
 * **Range messages** are below the model's abstraction. The model has the
   per-slot votes; that a range signature stands for them is one line in the
   network abstraction's soundness contract
@@ -424,7 +471,11 @@ reaches it, at a constant number of messages per slot.
 * **Local work.** Timed runs give local steps zero latency, so the work of
   catching up, which grows with the backlog (§3), is outside what they
   measure.
-* **Decryption.** The model finalizes on entries, so §4.5 stays an argument.
+* **Decryption.** The model finalizes on entries and releases shares as
+  messages. That the slot key is released wherever a positive entry is
+  committed is a theorem (§4.5), per slot and with no timing; that the
+  released key decrypts the payload is the encryption scheme's, below the
+  model.
 
 ## 6. The formalization plan
 
@@ -441,7 +492,7 @@ Three tracks. Each stage is one pull request, stacked on the stage before it
 O2 replaces the window induction and the recovery proof of
 [Conductor/](../Cadence/Conductor) with one induction on the slot number.
 
-### Track C — Chorus (the proof family re-solves cold at C1 and C2)
+### Track C — Chorus (the proof family re-solves cold at C1, C2 and C5)
 
 | Stage | Content | Done when |
 |---|---|---|
@@ -449,13 +500,14 @@ O2 replaces the window induction and the recovery proof of
 | C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating and has not abandoned, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, a positive entry counts only with the share, and `share_implies_voted` follows; `participate` releases the share of a validator that declined, in the same step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
 | C3 | Empty termination, untimed: if every correct validator declines and none participates before it has finalized, every correct validator finalizes the empty vector. | the theorem and its premise witness |
 | C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation and the caller's other conditions, once every correct validator has participated or declined by `t`, every correct validator finalizes by `max(t, GST) + Λ`, with `Λ = 2Δ + d_tot + ℓ` at zero local-step latency; X2 takes it at `t = T_s`. The contract field `SlotConsensusWithTotality.bounded_finalization`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
+| C5 | The findings of the review after C4. Share availability (§4.5) as invariants of the model and a theorem, `Chorus.local_committed_pos_implies_key_released`, with the contract field `SlotConsensusSafety.payload_available`. What a validator that does not participate sends, a message of the empty outcome (`Chorus.nonparticipant_sent_new`). Totality's premise on declining met by a run in which a correct validator finalizes having only declined. The documents. | the theorems and the pins |
 
 ### Track X — integration
 
 | Stage | Content | Needs |
 |---|---|---|
 | X1 | The switch. Contracts: `OrchestratorTemporal.recovery` takes the rely of O2 (`CallerFinalization`, moved into [Interfaces.lean](../Cadence/Interfaces.lean)), and `OrchestratorSafety` gains "no slot is skipped". The gate's temporal instance and its join into a full `Orchestrator`. The glue gains the decline rule of §2.5 and drops the skip bookkeeping. The system safety theorem at the gate, without an `ACSSafety` hypothesis. The Conductor, the ACS contract, their proofs and the composed timed theorems at the Conductor are removed in the same stage: with a decline rule in the glue they would be theorems about a protocol that is neither the paper's nor this one. | O2, C2 |
-| X2 | The composed timed theorems at the gate: the orchestrator's two relies discharged from the per-slot model and the glue, then Corollary 4, bounded concurrency, Liveness for every slot, Censorship resistance. | C4, X1 |
+| X2 | The composed timed theorems at the gate: the orchestrator's two relies discharged from the per-slot model and the glue, then Corollary 4, bounded concurrency, Liveness for every slot, Censorship resistance. The composed claims take three things. (i) Zero local-step latency, `δ = 0`, and participation tolerance `Δ`, as the composed claims at the Conductor do (`ConductorSchedule.δ_zero`, [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean)): the gate's synchronized openings come from per-slot Totality, which returns `max(Δ, d) + 2δ` from tolerance `d`, so the induction on the slot number closes only there. (ii) A row for the glue's decline that is punctual, "declined or opened by `max(D_s, GST)`", and ordered after the instance's deadline marker at the same clock reading, since `decline` requires the phase to have left `pre_deadline`. (iii) The per-slot admissibility of the composed run (`Composed.SlotAdmissible`) asked of every slot a correct validator participates in or has declined, not only of those it participates in. | C4, X1 |
 | X3 | Non-vacuity of the composed premises; a run with a stall before `GST`, if it comes at reasonable cost. | X2 |
 | X4 | The rows of [Cadence.lean](../Cadence.lean); README, guide, [Architecture.md](Architecture.md), [Premises.md](Premises.md), and the statement of what this branch corresponds to. | X3 |
 | X5 | §2.6 and §2.7: the soundness-contract line and the batching lemma; the block filter over the glue's log. | X1 |
@@ -519,6 +571,7 @@ into `fixed-schedule` in order.
 | C2 | `fixed-schedule-c2` | in review, pull request #113 |
 | C3 | `fixed-schedule-c3` | in review, pull request #114 |
 | C4 | `fixed-schedule-c4` | in review, pull request #115 |
+| C5 | `fixed-schedule-c5` | in review, pull request #116 |
 | X1 | | not started |
 | X2 | | not started |
 | X3 | | not started |

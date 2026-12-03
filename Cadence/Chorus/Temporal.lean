@@ -29,13 +29,17 @@ Each class field and what proves it:
   the vector the validators finalize has no entry because none committed a
   positive one;
 * **`quiescence`** is `sent_new`, in Lemma 6 (`lemma:chorus-quiescence`)'s two
-  parts: Chorus's own sends are gated on active participation
+  parts: Chorus's own sends are gated on their sender participating or
+  having declined, and not having abandoned
   (`own_sent_new`, [Compose.lean](Compose.lean)), and the MVBA's are confined
   by its own `quiescence` to the window between a gated `mvba_propose` and a
   forwarded `abandon` (`mvba_sent_new`, through the two invariants
-  `participating_of_mvba_proposed` and `mvba_abandoned_of_abandoned`);
+  `participating_of_mvba_proposed` and `mvba_abandoned_of_abandoned`).
+  `nonparticipant_sent_new` says what the field does not: a validator that
+  does not participate sends a message of the empty outcome and nothing
+  else ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2);
 * **`sent`** is `Chorus.Sent` ([Compose.lean](Compose.lean)), monotone
-  along every step (`sent_mono`). The three inputs, their records and
+  along every step (`sent_mono`). The four inputs, their records and
   their frames are fields of the fragment, proven with it
   (`Chorus.slotConsensusSafety`, [Compose.lean](Compose.lean));
 * **`SlotConsensusWithTotality`**: `bounded_termination` is
@@ -838,6 +842,36 @@ theorem sent_new {l} {i : node} {msg : Message node merkle_root (node → Option
   · obtain ⟨hp, ha⟩ := own_sent_new (mvba := Mvba.mvbaSafety thM) (fun c h => hm ⟨c, h⟩) htr hi hnew hold
     exact ⟨hp, by simp [ha]⟩
 
+/-- **What a validator that does not participate sends**
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2, "these steps and no
+others"): a correct validator's new message of the slot's instance, its own
+or its MVBA's, sent across a step out of a reachable state after which it
+does not participate, is a message of the empty outcome
+(`Message.EmptyOutcome`, [Compose.lean](Compose.lean)): a `⊥` entry of its
+vote or the vote, a `⊥` entry of its fast commit vote or the commit vote, or
+a `⊥` entry of the fast commit certificate. Its sender has declined and not
+abandoned. So such a validator sends no proposal, no positive entry of any
+kind, no chunk, no decryption share, nothing of the fallback path or of the
+fallback commit round, and no MVBA message or certificate.
+
+Chorus's own messages are `nonparticipant_own_sent_new`
+([Compose.lean](Compose.lean)), read from the sending rules' guards; an
+MVBA message finds its sender participating after the step
+(`mvba_sent_new`). `sent_new` is the weaker statement the contract's
+`quiescence` asks. -/
+theorem nonparticipant_sent_new {l} {i : node} {msg : Message node merkle_root (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root))}
+    (hr : (atMvba (slot := slot) (Phase := Phase) (PathChoice := PathChoice) thM).reachable thS s)
+    (htr : (atMvba thM).tr thS s l s') (hi : ¬ nset.is_byz i = true)
+    (hnp : ¬ s'.participating i = true)
+    (hnew : Sent (mvba := Mvba.mvbaSafety thM) s' i msg) (hold : ¬ Sent (mvba := Mvba.mvbaSafety thM) s i msg) :
+    msg.EmptyOutcome ∧ s'.declined i = true ∧ ¬ s.abandoned i = true := by
+  by_cases hm : ∃ c, msg = .mvba c
+  · obtain ⟨c, rfl⟩ := hm
+    exact absurd (mvba_sent_new hr htr hi hnew hold).1 hnp
+  · obtain ⟨he, hd, ha⟩ := nonparticipant_own_sent_new (mvba := Mvba.mvbaSafety thM)
+      (fun c h => hm ⟨c, h⟩) htr hi hnp hnew hold
+    exact ⟨he, hd, by simp [ha]⟩
+
 end Quiescence
 
 /-! ## The run model, and the instance's fields over any quorum family -/
@@ -1424,6 +1458,12 @@ info: 'Chorus.sent_new' depends on axioms: [propext, Classical.choice, Quot.soun
 -/
 #guard_msgs in
 #print axioms Chorus.sent_new
+
+/--
+info: 'Chorus.nonparticipant_sent_new' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.nonparticipant_sent_new
 
 /--
 info: 'Chorus.not_enabled_of_idle' depends on axioms: [propext, Classical.choice, Quot.sound]

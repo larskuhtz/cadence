@@ -689,8 +689,22 @@ participates, unless the instance has finalized at it or it has abandoned:
 `participate i` writes `msg_decrypt_share i` on those three reads of its
 own state. The release is part of the input and not a step of its own, so
 there is no state in which a participating validator that declined still
-owes its share. `[share_implies_voted]` holds as before: a validator that
-declined has voted.
+owes its share: `[participating_voted_share]` says that a correct
+validator that participates and has voted has released its share, or has
+finalized or abandoned. `[share_implies_voted]` holds as before: a
+validator that declined has voted.
+
+**Share availability** ([FixedSchedule.md](FixedSchedule.md) §4.5). The
+shares a slot needs come from its positive votes, since a vote that is `⊥`
+in every entry carries none. A correct positive vote carries its share
+(`[vote_pos_sig_share]`), and a correct positive fallback entry is signed
+only once the slot key is released (`[fb_pos_sig_key_released]`: the
+`f+1` positive votes `fb_sign_pos` counts each carry a share). From these
+two and the backing invariants, the theorem
+`Chorus.local_committed_pos_implies_key_released`
+([Chorus/Compose.lean](../Cadence/Chorus/Compose.lean)) shows that a
+correct validator that has committed a positive entry finds the slot key
+released, by every route to the commit. The quorum steps are plain Lean.
 
 ## 4. Cryptographic primitives
 
@@ -1027,8 +1041,8 @@ signed-implies-voted family (`vote_sig_pos_implies_voted`,
 `vote_unique_pos_neg`, `voted_entry_pos_signed`, `vote_cast_valid`,
 `vote_pos_sig_chunk`.
 
-Declining (§3.5.4): `vote_pos_sig_share`, `vote_rcv_pos_share`,
-`entry_pos_participating`, `declined_voted`,
+Declining (§3.5.4): `vote_pos_sig_share`, `participating_voted_share`,
+`vote_rcv_pos_share`, `entry_pos_participating`, `declined_voted`,
 `voted_participating_or_declined`, `declined_vote_neg`,
 `committed_pos_participating`, `committed_participating_or_declined`,
 `committed_neg_fast_cert`, `path_fallback_participating`,
@@ -1089,6 +1103,10 @@ representation it decided) and `mvba_complete_recorded`.
 from these and `local_committed_pos_backed`, the theorem
 `Chorus.local_committed_pos_implies_decodable` (§3.5.2), proven once at every
 reachable state in [Cadence/Chorus/Compose.lean](../Cadence/Chorus/Compose.lean).
+Share availability: `fb_pos_sig_key_released`; with `vote_pos_sig_share`,
+`msg_commitqc_pos_votes`, `mvba_decided_pos_backed` and
+`local_committed_pos_backed`, the theorem
+`Chorus.local_committed_pos_implies_key_released` (§3.5.4), in the same file.
 
 ### 6.6 Conditional-property support
 

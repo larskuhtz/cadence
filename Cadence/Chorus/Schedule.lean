@@ -141,7 +141,7 @@ theorem rcvHop_self {node : Type} (i : node) : rcvHop i i = .loc := by
 /-- **The hop table.** `some .net` for a step that consumes a message another
 party sent, or a certificate formed from others' signatures (a `Δ`-row),
 `some .loc` for a local step (a `δ`-row), `none` for a label under no bound —
-the adversary's, the oracle step, the caller's three inputs, and the three
+the adversary's, the oracle step, the caller's four inputs, and the three
 phase markers ((P-phase) times them).
 
 * `Δ`: the receivers' steps — a chunk (`record_chunk`), a vote
