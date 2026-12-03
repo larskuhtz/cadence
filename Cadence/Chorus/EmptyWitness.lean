@@ -9,8 +9,8 @@ that satisfies every premise of `Chorus.empty_termination`
 ([EmptyTermination.lean](EmptyTermination.lean)) at once:
 
 * `Chorus.empty_termination_premises_satisfiable`: `FJustice`, `AllDecline`,
-  `NoneParticipates` and `NoAbandonBeforeFinalizing` on one run, at a
-  configuration that meets the model's assumptions.
+  `NoParticipationBeforeFinalizing` and `NoAbandonBeforeFinalizing` on one
+  run, at a configuration that meets the model's assumptions.
 
 It proves the premises only, never the conclusion. Because the premises are
 hypotheses, one model suffices. [Premises.md](../../docs/Premises.md) §6.6
@@ -420,6 +420,11 @@ theorem noneParticipates : NoneParticipates run := by
   change (st n).participating i = true at hp
   simp [st] at hp
 
+/-- No correct validator participates before it has finalized: none
+participates at all. -/
+theorem noParticipationBeforeFinalizing : NoParticipationBeforeFinalizing run :=
+  noneParticipates.noParticipationBeforeFinalizing
+
 /-- **C1**, with nothing to check: nobody abandons. -/
 theorem noAbandonBeforeFinalizing : NoAbandonBeforeFinalizing run := by
   intro i _ n hab
@@ -437,8 +442,8 @@ Not needed for non-vacuity: this checks that the run is an instance of what
 `Chorus.empty_termination` quantifies over, at its own instance regime. -/
 
 example : FinalizesEmpty run :=
-  empty_termination 4 1 rfl Witness.isByz Witness.hbyz run fJustice allDecline noneParticipates
-    noAbandonBeforeFinalizing
+  empty_termination 4 1 rfl Witness.isByz Witness.hbyz run fJustice allDecline
+    noParticipationBeforeFinalizing noAbandonBeforeFinalizing
 
 end EmptyWitness
 
@@ -450,11 +455,12 @@ Some instance and run meet all of them at once: the theorem's hypotheses
 (the concrete family at some `n = 3f + 1` with at most `f` Byzantine
 validators), a configuration that meets the model's assumptions and has a
 proposer, and the claim's four premises — (F-justice), `AllDecline`,
-`NoneParticipates` and the caller premise C1.
+`NoParticipationBeforeFinalizing` and the caller premise C1.
 
 It rules out that the claim is vacuous: there is a run of the model in
-which every correct validator declines and none participates, under the
-fairness premise. The configuration has a proposer, so the vector the
+which every correct validator declines and none participates before it has
+finalized, under the fairness premise. In this run no correct validator
+participates at all. The configuration has a proposer, so the vector the
 validators finalize has an entry. -/
 theorem empty_termination_premises_satisfiable :
     ∃ (n f : Nat) (hf : n = 3 * f + 1) (is_byz : Fin n → Prop) (_ : DecidablePred is_byz)
@@ -473,12 +479,13 @@ theorem empty_termination_premises_satisfiable :
       ∃ r : ChorusRun (nset := byzNodeSetFin n f hf is_byz hbyz) thS thM,
         FJustice (nset := byzNodeSetFin n f hf is_byz hbyz) r ∧
         AllDecline (nset := byzNodeSetFin n f hf is_byz hbyz) r ∧
-        NoneParticipates (nset := byzNodeSetFin n f hf is_byz hbyz) r ∧
+        NoParticipationBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r ∧
         NoAbandonBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r :=
   ⟨4, 1, rfl, Witness.isByz, inferInstance, Witness.hbyz, Unit, Unit, ℕ, Witness.Ph, Witness.PC,
     inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, natViewOrder,
     inferInstance, inferInstance, inferInstance, Witness.thS, Witness.thM, Witness.holds,
-    ⟨0, proposer⟩, run, fJustice, allDecline, noneParticipates, noAbandonBeforeFinalizing⟩
+    ⟨0, proposer⟩, run, fJustice, allDecline, noParticipationBeforeFinalizing,
+    noAbandonBeforeFinalizing⟩
 
 end Chorus
 

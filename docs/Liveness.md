@@ -715,8 +715,8 @@ claims discharge them ([Premises.md](Premises.md) §0.4).
 Cadence on a fixed schedule gives Module 1 the input `decline()` and one
 more liveness property, Empty termination
 ([FixedSchedule.md](FixedSchedule.md) §2.2): *if every correct validator
-declines and none participates, every correct validator finalizes the
-empty vector.* The paper has no counterpart.
+declines and none participates before it has finalized, every correct
+validator finalizes the empty vector.* The paper has no counterpart.
 [Cadence/Chorus/EmptyTermination.lean](../Cadence/Chorus/EmptyTermination.lean)
 states it (`EmptyTerminationClaim`) and proves it
 (`Chorus.empty_termination`), over the same runs as `Chorus.termination`
@@ -724,12 +724,12 @@ and untimed like it.
 
 **The premises.** Four named definitions: `FJustice`, the fairness premise
 of `Chorus.termination`; the caller's `AllDecline` (every correct validator
-eventually invokes `decline()`) and `NoneParticipates` (none ever invokes
-`participate()`), in place of `AllParticipate`; and
-`NoAbandonBeforeFinalizing`, without which the claim is false for the
-reason `Chorus.termination` is: every step of the chain is closed to a
-validator that has abandoned. [Premises.md](Premises.md) §6.6 has the
-entry.
+eventually invokes `decline()`) and `NoParticipationBeforeFinalizing`
+(none invokes `participate()` before it has finalized), in place of
+`AllParticipate`; and `NoAbandonBeforeFinalizing`, without which the claim
+is false for the reason `Chorus.termination` is: every step of the chain is
+closed to a validator that has abandoned. [Premises.md](Premises.md) §6.6
+has the entry.
 
 **What it does not take.** Of `Chorus.termination`'s premises the proof
 uses neither `MvbaAdmissible` nor `ValidBridge`, and it needs no
@@ -776,16 +776,14 @@ level (`commit_entry_sigs`, `commit_cast_sigs`, `commitqc_sent_msg`), they
 give each step's guard until the step fires. No guard of the model blocks
 the chain for a validator that has only declined.
 
-**Late participation.** The run-level theorem needs less than
-`NoneParticipates`: `Chorus.empty_termination_sharp` proves the same
-conclusion when no correct validator participates before it has finalized
-(`NoParticipationBeforeFinalizing`). The step that finalizes does not
-change the record of participation, so a validator that has finalized did
-so while it was not participating (`first_committed_not_participating`),
-and what it finalized is the empty vector. This is the form a run of the
-fixed schedule's glue meets, which participates in a slot that was
-finalized while declined at the step that opens it
-([FixedSchedule.md](FixedSchedule.md) §2.5).
+**Participation after finalizing.** The premise on participation lets a
+correct validator participate once it has finalized. The fixed schedule's
+glue does so: it participates in a slot that was finalized while declined,
+at the step that opens it ([FixedSchedule.md](FixedSchedule.md) §2.5). The
+step that finalizes does not change the record of participation, so a
+validator that has finalized did so while it was not participating
+(`first_committed_not_participating`), and what it finalized is the empty
+vector.
 
 **What builds on it.** The premises are jointly satisfiable
 (`Chorus.empty_termination_premises_satisfiable`,
@@ -793,7 +791,7 @@ finalized while declined at the step that opens it
 three correct validators decline after the deadline and finalize the
 proposer's `⊥` entry on the fast path). The contract instance
 `Chorus.chorusTemporal` has `Chorus.empty_termination` as its field
-`empty_termination`, with `AllDecline`, `NoneParticipates` and C1 as the
-field's own antecedents ([CompositionContracts.md](CompositionContracts.md)
+`empty_termination`, with `AllDecline`, `NoParticipationBeforeFinalizing`
+and C1 as the field's own antecedents ([CompositionContracts.md](CompositionContracts.md)
 §5). The claim is untimed: [FixedSchedule.md](FixedSchedule.md) §4.3,
 Case B, argues the bound, and its §6 plans the timed theorem.

@@ -179,9 +179,9 @@ Each entry is the result, the file its statement lives in, and what it says.
 * **`Chorus.empty_termination`**
   ([Chorus/EmptyTermination.lean](Cadence/Chorus/EmptyTermination.lean)) —
   **a slot that every correct validator declines is finalized empty**: if
-  every correct validator declines the slot and none participates, every
-  correct validator finalizes the empty vector, a `⊥` entry for every
-  proposer and no proposal. For **every** `n = 3f+1`, at every
+  every correct validator declines the slot and none participates before it
+  has finalized, every correct validator finalizes the empty vector, a `⊥`
+  entry for every proposer and no proposal. For **every** `n = 3f+1`, at every
   configuration of Chorus and of the MVBA. It is Empty termination of
   Cadence on a fixed schedule ([FixedSchedule.md](docs/FixedSchedule.md)
   §2.2), untimed; the paper's Module 1 (`mod:slotconsensus`) has no
@@ -189,7 +189,10 @@ Each entry is the result, the file its statement lives in, and what it says.
   * `FJustice`, the fairness premise of `Chorus.termination`, of which the
     proof uses the clause for single labels;
   * `AllDecline`: every correct validator eventually invokes `decline()`;
-  * `NoneParticipates`: no correct validator ever invokes `participate()`;
+  * `NoParticipationBeforeFinalizing`: no correct validator invokes
+    `participate()` before it has finalized. The fixed schedule's glue
+    participates in a slot that was finalized while declined, at the step
+    that opens it ([FixedSchedule.md](docs/FixedSchedule.md) §2.5);
   * `NoAbandonBeforeFinalizing`, as in `Chorus.termination`.
 
   The last three are the caller's conditions, the antecedents of the
@@ -197,11 +200,8 @@ Each entry is the result, the file its statement lives in, and what it says.
   premise about the MVBA (`MvbaAdmissible`, `ValidBridge`, `ViewOrderEnum`),
   about the phase and its timers, or about the Byzantine validators: the
   correct supermajority's `⊥` votes and commit votes carry the fast path,
-  and nobody proposes to the MVBA. **`Chorus.empty_termination_sharp`**
-  proves the same conclusion when a correct validator may participate once
-  it has finalized (`NoParticipationBeforeFinalizing`), which is what the
-  fixed schedule's glue does when it opens a slot that was finalized while
-  declined. Hypothesis: at most `f` Byzantine validators among `Fin n`.
+  and nobody proposes to the MVBA. Hypothesis: at most `f` Byzantine
+  validators among `Fin n`.
   **`Chorus.empty_termination_premises_satisfiable`**
   ([Chorus/EmptyWitness.lean](Cadence/Chorus/EmptyWitness.lean)) — the
   claim is not vacuous: one model (four validators, one Byzantine, one
@@ -630,12 +630,6 @@ info: 'Chorus.empty_termination' depends on axioms: [propext, Classical.choice, 
 -/
 #guard_msgs in
 #print axioms Chorus.empty_termination
-
-/--
-info: 'Chorus.empty_termination_sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Chorus.empty_termination_sharp
 
 /--
 info: 'Chorus.empty_termination_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]

@@ -3,11 +3,12 @@ import Cadence.Chorus.Termination
 /-! # Chorus/EmptyTermination — a slot that every correct validator declines is finalized empty
 
 [FixedSchedule.md](../../docs/FixedSchedule.md) §2.2, "Empty termination":
-*if every correct validator declines and none participates, every correct
-validator finalizes the empty vector.* The paper's Module 1
-(`mod:slotconsensus`) has no `decline()` and no such property; it is the
-counterpart of Termination (Lemma 11 (`lemma:chorus-termination`)) for a slot
-that no correct validator opens. This file states the claim, with its
+*if every correct validator declines and none participates before it has
+finalized, every correct validator finalizes the empty vector.* The paper's
+Module 1 (`mod:slotconsensus`) has no `decline()` and no such property; it
+is the counterpart of Termination (Lemma 11 (`lemma:chorus-termination`))
+for a slot that no correct validator opens before the slot is finalized at
+it. This file states the claim, with its
 premises as named definitions, and proves it. It is untimed, as
 [Termination.lean](Termination.lean) is; [FixedSchedule.md](../../docs/FixedSchedule.md)
 §4.3, Case B, argues the bound.
@@ -17,18 +18,16 @@ premises as named definitions, and proves it. It is untimed, as
 **`Chorus.empty_termination`** — `EmptyTerminationClaim`, proven at every
 `n = 3f + 1` with at most `f` Byzantine validators, at every configuration of
 Chorus and of the MVBA: every run satisfying `FJustice`, `AllDecline`,
-`NoneParticipates` and `NoAbandonBeforeFinalizing` satisfies
+`NoParticipationBeforeFinalizing` and `NoAbandonBeforeFinalizing` satisfies
 `FinalizesEmpty`. Every correct validator finalizes, and the vector it
 finalizes has `⊥` for every proposer.
 
-**`Chorus.empty_termination_sharp`** — the same conclusion under a weaker
-premise on participation, `NoParticipationBeforeFinalizing` in place of
-`NoneParticipates`: a correct validator may participate once it has
-finalized. Within Cadence on a fixed schedule the glue participates in a
-slot that was finalized while declined, at the step that opens it
-([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5); such a run meets the
-weaker premise, and not `NoneParticipates`. `Chorus.empty_termination` is
-its corollary.
+The premise on participation lets a correct validator participate once it
+has finalized. Within Cadence on a fixed schedule the glue does so: it
+participates in a slot that was finalized while declined, at the step that
+opens it ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5). A run in
+which no correct validator participates at all (`NoneParticipates`) is a
+case of it.
 
 ## The premises it takes, and the ones it does not
 
@@ -38,8 +37,8 @@ its corollary.
   `broadcast_commitqc_neg`, `commit_assign_neg_fast` and `finalize_commit`.
   It uses none of the three families (the MVBA proposal, the handoff, the
   availability report) and none of the phase markers.
-* `AllDecline` and `NoneParticipates`, the caller's two premises that take
-  the place of `AllParticipate`.
+* `AllDecline` and `NoParticipationBeforeFinalizing`, the caller's two
+  premises that take the place of `AllParticipate`.
 * `NoAbandonBeforeFinalizing` ([Liveness.lean](Liveness.lean)), the caller
   premise `Chorus.termination` has. Without it the claim is false, for the
   reason it is false there: every step of an empty outcome requires that
@@ -128,30 +127,35 @@ antecedent of `SlotConsensusTemporal.empty_termination`. -/
 def AllDecline (r : ChorusRun thS thM) : Prop :=
   ∀ i, ¬ nset.is_byz i = true → ∃ n, (r.at' n).declined i = true
 
-/-- **The caller's premise that no correct validator participates** — none
-invokes `participate()`, at any point of the run
-([Premises.md](../../docs/Premises.md) §6.6).
+/-- **The caller's premise that no correct validator participates before it
+has finalized** — `participate()` is invoked only on an instance that has
+finalized ([Premises.md](../../docs/Premises.md) §6.6).
 
-It is the case of a slot that no correct validator opens. This is the second
-antecedent of `SlotConsensusTemporal.empty_termination`. With one correct
-validator that participates the claim does not hold as stated: that validator
-may vote for a proposal, and the outcome may have a positive entry or need
-the paper's Termination, whose premise is that every correct validator
-participates. -/
-def NoneParticipates (r : ChorusRun thS thM) : Prop :=
-  ∀ i, ¬ nset.is_byz i = true → ∀ n, ¬ (r.at' n).participating i = true
-
-/-- **No correct validator participates before it has finalized** — the
-weaker form of `NoneParticipates` that `Chorus.empty_termination_sharp`
-takes: `participate()` may be invoked on an instance that has finalized.
-
-Within Cadence on a fixed schedule the glue does that: when its gate opens
-a slot that was finalized while declined, the instance is participated in,
-the slot completed and the instance abandoned
-([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5). -/
+It is the case of a slot that no correct validator opens before the slot is
+finalized at it. Within Cadence on a fixed schedule the glue opens such a
+slot later: the instance is then participated in, the slot completed and
+the instance abandoned ([FixedSchedule.md](../../docs/FixedSchedule.md)
+§2.5). This is the second antecedent of
+`SlotConsensusTemporal.empty_termination`. With a correct validator that
+participates before it has finalized the claim does not hold: that
+validator may vote for a proposal, and the outcome may have a positive
+entry or need the paper's Termination, whose premise is that every correct
+validator participates. -/
 def NoParticipationBeforeFinalizing (r : ChorusRun thS thM) : Prop :=
   ∀ i, ¬ nset.is_byz i = true → ∀ n,
     (r.at' n).participating i = true → (r.at' n).local_committed i = true
+
+/-- **No correct validator participates**, at any point of the run: the case
+of `NoParticipationBeforeFinalizing` in which nobody opens the slot at all
+(`NoneParticipates.noParticipationBeforeFinalizing`). -/
+def NoneParticipates (r : ChorusRun thS thM) : Prop :=
+  ∀ i, ¬ nset.is_byz i = true → ∀ n, ¬ (r.at' n).participating i = true
+
+/-- A run in which no correct validator participates meets
+`NoParticipationBeforeFinalizing`. -/
+theorem NoneParticipates.noParticipationBeforeFinalizing {r : ChorusRun thS thM}
+    (h : NoneParticipates r) : NoParticipationBeforeFinalizing r :=
+  fun i hi n hp => absurd hp (h i hi n)
 
 /-- **Every correct validator finalizes the empty vector**: it finalizes
 (`local_committed`), every proposer's entry of what it finalized is `⊥`
@@ -163,16 +167,17 @@ def FinalizesEmpty (r : ChorusRun thS thM) : Prop :=
 
 /-- **Empty termination, stated**
 ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2): if every correct
-validator declines and none participates, every correct validator finalizes
-the empty vector. The four premises are named definitions: the fairness
-premise of `TerminationClaim`, the two caller premises above, and the caller
-premise C1 that `TerminationClaim` has. The proof is `Chorus.empty_termination`. -/
+validator declines and none participates before it has finalized, every
+correct validator finalizes the empty vector. The four premises are named
+definitions: the fairness premise of `TerminationClaim`, the caller's
+`AllDecline` and `NoParticipationBeforeFinalizing`, and the caller premise
+C1 that `TerminationClaim` has. The proof is `Chorus.empty_termination`. -/
 def EmptyTerminationClaim
     (thS : Chorus.Theory slot node nodeset merkle_root
       (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
     (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view) : Prop :=
-  ∀ r : ChorusRun thS thM, FJustice r → AllDecline r → NoneParticipates r →
+  ∀ r : ChorusRun thS thM, FJustice r → AllDecline r → NoParticipationBeforeFinalizing r →
     NoAbandonBeforeFinalizing r → FinalizesEmpty r
 
 end Claim
@@ -434,8 +439,7 @@ validator declines, none participates before it has finalized, and none
 abandons before it has finalized, every correct validator finalizes with a
 `⊥` entry for every proposer and no positive entry.
 
-The premise on participation is weaker than "none ever participates": a
-validator may participate once it has finalized, as the glue of the fixed
+A validator may participate once it has finalized, as the glue of the fixed
 schedule does when it opens a slot that was finalized while declined
 ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5).
 
@@ -527,48 +531,33 @@ variable {slot merkle_root view Phase PathChoice : Type}
       (MetaBlock (Fin n) merkle_root) (Fin n → Option merkle_root) (Mvba.Msg view (MetaBlock (Fin n) merkle_root) (Fin n → Option merkle_root)) Phase PathChoice}
   {thM : Mvba.Theory (Fin n) (ByzNSet n) (MetaBlock (Fin n) merkle_root) (Fin n → Option merkle_root) view}
 
-/-- **Empty termination, with late participation.** The conclusion of
-`Chorus.empty_termination` under a weaker premise on participation
-(`NoParticipationBeforeFinalizing` in place of `NoneParticipates`): a
-correct validator may participate once it has finalized. It is the form a
-run of Cadence on a fixed schedule meets, in which the glue participates in
-a slot that was finalized while declined at the step that opens it
-([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5). -/
-theorem empty_termination_sharp (r : ChorusRun (nset := byzNodeSetFin n f hf is_byz hbyz) thS thM)
-    (hfj : FJustice (nset := byzNodeSetFin n f hf is_byz hbyz) r)
-    (hdecl : AllDecline (nset := byzNodeSetFin n f hf is_byz hbyz) r)
-    (hW : NoParticipationBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r)
-    (hab : NoAbandonBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r) :
-    FinalizesEmpty (nset := byzNodeSetFin n f hf is_byz hbyz) r := by
-  intro i hi
-  obtain ⟨H, hH, hHh⟩ := honest_quorum_fin n f hf is_byz hbyz
-  exact finalizes_empty_of_declined r hfj.1 (List.ofFn (n := n) id) (by simp) hH hHh
-    hdecl hW hab hi
-
 /-- **Empty termination.** `EmptyTerminationClaim`, proven: at every
 `n = 3f + 1` with at most `f` Byzantine validators, and at every
 configuration of Chorus and of the MVBA, every run satisfying `FJustice`,
-`AllDecline`, `NoneParticipates` and `NoAbandonBeforeFinalizing` satisfies
-`FinalizesEmpty` — every correct validator finalizes the empty vector
+`AllDecline`, `NoParticipationBeforeFinalizing` and
+`NoAbandonBeforeFinalizing` satisfies `FinalizesEmpty` — every correct
+validator finalizes the empty vector
 ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2).
 
 Of `FJustice` the proof uses the per-label clause, for the six labels of
 the chain. Of `Chorus.termination`'s other premises it uses
 `NoAbandonBeforeFinalizing` and none of the rest: not `MvbaAdmissible`, not
 `ValidBridge`, not `AllParticipate`, whose place `AllDecline` and
-`NoneParticipates` take, and not the view order's enumeration. It has no
-premise about the phase or the timers, and none about the Byzantine
-validators. The configurations are arbitrary, where `Chorus.termination`
-fixes the system's: no step of the chain reads the MVBA.
+`NoParticipationBeforeFinalizing` take, and not the view order's
+enumeration. It has no premise about the phase or the timers, and none
+about the Byzantine validators. The configurations are arbitrary, where
+`Chorus.termination` fixes the system's: no step of the chain reads the
+MVBA.
 
 The quorum counting facts are the concrete family's own instance
 (`Cadence.byzNodeSetFin_counting`), not a hypothesis. -/
 theorem empty_termination :
     EmptyTerminationClaim (nset := byzNodeSetFin n f hf is_byz hbyz)
-      (cnt := Cadence.byzNodeSetFin_counting n f hf is_byz hbyz) thS thM :=
-  fun r hfj hdecl hnp hab =>
-    empty_termination_sharp n f hf is_byz hbyz r hfj hdecl
-      (fun i hi k hp => absurd hp (hnp i hi k)) hab
+      (cnt := Cadence.byzNodeSetFin_counting n f hf is_byz hbyz) thS thM := by
+  intro r hfj hdecl hW hab i hi
+  obtain ⟨H, hH, hHh⟩ := honest_quorum_fin n f hf is_byz hbyz
+  exact finalizes_empty_of_declined r hfj.1 (List.ofFn (n := n) id) (by simp) hH hHh
+    hdecl hW hab hi
 
 end Concrete
 
@@ -586,12 +575,6 @@ info: 'Chorus.empty_termination' depends on axioms: [propext, Classical.choice, 
 -/
 #guard_msgs in
 #print axioms Chorus.empty_termination
-
-/--
-info: 'Chorus.empty_termination_sharp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Chorus.empty_termination_sharp
 
 /--
 info: 'Chorus.finalizes_empty_of_declined' depends on axioms: [propext, Classical.choice, Quot.sound]

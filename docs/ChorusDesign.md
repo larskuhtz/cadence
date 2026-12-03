@@ -675,8 +675,8 @@ closed by a positive counterpart, and each positive counterpart needs
 participation: `[path_fallback_participating]`,
 `[commit_pos_sig_participating]` and `[commitqc_pos_participating]`. Empty
 termination rests on them: if every correct validator declines and none
-participates, every correct validator finalizes the empty vector
-(`Chorus.empty_termination`, [Liveness.md](Liveness.md) §4.8).
+participates before it has finalized, every correct validator finalizes the
+empty vector (`Chorus.empty_termination`, [Liveness.md](Liveness.md) §4.8).
 
 Local processing of received messages is not among the gated steps: the
 vote receipts and the FastQC aggregation send nothing, and a validator

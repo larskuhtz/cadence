@@ -502,13 +502,13 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   ([FixedSchedule.md](FixedSchedule.md) §2.2), and the paper's Module 1
   (`mod:slotconsensus`) has no counterpart. It has the shape of
   `termination`, with the caller's antecedents exchanged: if every correct
-  validator declines, none ever participates, and none abandons before it
-  has finalized, then every correct validator eventually finalizes a
-  vector that includes no proposal. Of an admissible run's premises the
-  proof takes `FJustice` alone. A run in which a correct validator
-  participates after it has finalized meets the antecedents of neither
-  field; the model's theorem covers it (`Chorus.empty_termination_sharp`),
-  and the field does not state that form;
+  validator declines, none participates before it has finalized, and none
+  abandons before it has finalized, then every correct validator
+  eventually finalizes a vector that includes no proposal. The antecedent
+  on participation has the form of the one on abandonment, because the
+  caller may participate in an instance once it has finalized
+  ([FixedSchedule.md](FixedSchedule.md) §2.5). Of an admissible run's
+  premises the proof takes `FJustice` alone;
 * Quiescence, in Lemma 6 (`lemma:chorus-quiescence`)'s two parts: Chorus's own
   sending rules are gated on a validator that participates or has declined
   and has not abandoned (`Chorus.own_sent_new`), and the MVBA's sends are

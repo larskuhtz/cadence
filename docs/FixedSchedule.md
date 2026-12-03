@@ -121,7 +121,9 @@ Statements of Module 1 that change with it:
   declines and never participates can leave a slot with a positive vote, two
   `⊥` votes and no quorum on either path.
 * **Empty termination** is new: if every correct validator declines and none
-  participates, every correct validator finalizes the empty vector.
+  participates before it has finalized, every correct validator finalizes
+  the empty vector. The premise on participation has this form because the
+  caller may participate in an instance once it has finalized (§2.5).
 * **Totality** (Proposition 4 (`prop:chorus-totality`)) gains a caller
   premise, the counterpart for declining of Δ-synchronized participation
   (Definition 5 (`def:delta-synchronized-participation`)): once a correct
@@ -436,7 +438,7 @@ O2 replaces the window induction and the recovery proof of
 |---|---|---|
 | C1 | §2.3: `record_chunk` requires `participating`. The timed inclusion lemma `Chorus.within_proposal_recorded_incl` gains its premise, and the (P-incl) premise `DeadlineInclusive` is restated so that it asks for participation while the phase is `pre_deadline`; [Composed/Censorship.lean](../Cadence/Composed/Censorship.lean) supplies both. | pins updated and green; `proposal_inclusion` in the contract is unchanged |
 | C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating and has not abandoned, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, a positive entry counts only with the share, and `share_implies_voted` follows; `participate` releases the share of a validator that declined, in the same step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
-| C3 | Empty termination, untimed: if every correct validator declines and none participates, every correct validator finalizes the empty vector. | the theorem and its premise witness |
+| C3 | Empty termination, untimed: if every correct validator declines and none participates before it has finalized, every correct validator finalizes the empty vector. | the theorem and its premise witness |
 | C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation, synchronized declining at the deadline and the caller's other conditions, every correct validator finalizes by `T_s + Λ` with `Λ = 2Δ + d_tot + ℓ`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
 
 ### Track X — integration

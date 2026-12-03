@@ -1086,6 +1086,18 @@ theorem noAbandon_of {r : TimedRun (SlotState slot (Fin n) (ByzNSet n) merkle_ro
   obtain ⟨V, hc, -⟩ := hab i hi k (by rw [← hat]; exact hk)
   rw [hat]; exact hc
 
+omit [AddCommMonoid time] [IsOrderedCancelAddMonoid time] [Archimedean time] in
+/-- From an admissible run's labelling: no correct validator participates
+before finalizing, read at the labelling. -/
+theorem noParticipation_of {r : TimedRun (SlotState slot (Fin n) (ByzNSet n) merkle_root view Phase PathChoice) time
+      (SC).init (SC).trans}
+    {r' : TChorusRun (nset := nsetF) thC thMC time} (hat : ∀ k, r'.at' k = (r.at' k).2)
+    (hpart : ∀ i, ¬ (nsetF).is_byz i = true → ∀ k, (r.at' k).2.participating i = true →
+      ∃ V, (SC).finalized (r.at' k) i V) :
+    NoParticipationBeforeFinalizing (nset := nsetF) r'.toLRun := fun i hi k hk => by
+  obtain ⟨V, hc, -⟩ := hpart i hi k (by rw [← hat]; exact hk)
+  rw [hat]; exact hc
+
 /-- **`Chorus ⊨ SlotConsensusTemporal`** at the system's configuration.
 Every field is proven, none is weakened:
 
@@ -1123,16 +1135,16 @@ noncomputable def chorusTemporal (fs : FamilySchedule slot view time)
           exact ⟨k, by rw [hat]; exact hk⟩)
         (noAbandon_of n f hf is_byz hbyz hat hab) j hj
       exact ⟨k, _, by rw [← hat]; exact hk, rfl⟩)
-    (empty_termination := fun r hadm hdecl hnp hab j hj => by
+    (empty_termination := fun r hadm hdecl hpart hab j hj => by
       obtain ⟨r', hat, -, -, hfj, -, -, -⟩ := hadm
       obtain ⟨k, hk, -, hpos⟩ := Chorus.empty_termination n f hf is_byz hbyz r'.toLRun hfj
         (fun i hi => by
           obtain ⟨k, hk⟩ := hdecl i hi
           exact ⟨k, by rw [hat]; exact hk⟩)
-        (fun i hi k hk => hnp i hi k (by rw [hat] at hk; exact hk))
+        (noParticipation_of n f hf is_byz hbyz hat hpart)
         (noAbandon_of n f hf is_byz hbyz hat hab) j hj
       refine ⟨k, _, ⟨by rw [← hat]; exact hk, rfl⟩, fun p P hP => ?_⟩
-      -- No entry of the decision vector is positive: `j` committed none.
+      -- No entry of the decision vector is positive: `j` has committed none.
       have hnone : decisionVector thC (r.at' k).2 j p = none := by
         unfold decisionVector
         split_ifs with h1 h2
