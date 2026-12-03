@@ -354,7 +354,9 @@ The proof has four parts: a **projection** from a composed run to a run of
 the MVBA (§4.1–§4.2), through which `Mvba.termination` is consumed; the
 **classification** of Chorus's actions and the premises (§4.3);
 **saturation** and the **commit route**, from (F-justice) alone (§4.4–§4.5);
-and the **MVBA arm** (§4.6). §4.7 assembles them.
+and the **MVBA arm** (§4.6). §4.7 assembles them. §4.8 is the fixed
+schedule's Empty termination, `Chorus.empty_termination`, which takes the
+commit route alone.
 
 ### 4.1 The projection is shared with the timed claims
 
@@ -707,3 +709,91 @@ instance `Chorus.chorusTemporal`
 the three run premises; the caller's two are the field's own antecedents.
 Within Cadence the glue meets the caller's conditions, and the composed
 claims discharge them ([Premises.md](Premises.md) §0.4).
+
+### 4.8 Empty termination: `Chorus.empty_termination`
+
+Cadence on a fixed schedule gives Module 1 the input `decline()` and one
+more liveness property, Empty termination
+([FixedSchedule.md](FixedSchedule.md) §2.2): *if every correct validator
+declines and none participates, every correct validator finalizes the
+empty vector.* The paper has no counterpart.
+[Cadence/Chorus/EmptyTermination.lean](../Cadence/Chorus/EmptyTermination.lean)
+states it (`EmptyTerminationClaim`) and proves it
+(`Chorus.empty_termination`), over the same runs as `Chorus.termination`
+and untimed like it.
+
+**The premises.** Four named definitions: `FJustice`, the fairness premise
+of `Chorus.termination`; the caller's `AllDecline` (every correct validator
+eventually invokes `decline()`) and `NoneParticipates` (none ever invokes
+`participate()`), in place of `AllParticipate`; and
+`NoAbandonBeforeFinalizing`, without which the claim is false for the
+reason `Chorus.termination` is: every step of the chain is closed to a
+validator that has abandoned. [Premises.md](Premises.md) §6.6 has the
+entry.
+
+**What it does not take.** Of `Chorus.termination`'s premises the proof
+uses neither `MvbaAdmissible` nor `ValidBridge`, and it needs no
+`ViewOrderEnum`: nobody proposes to the MVBA. Of `FJustice` it uses the
+per-label clause, at six labels, and none of the three families. It has no
+premise about the phase: a correct validator declines only after the
+deadline, so the phase is where the chain needs it whenever `AllDecline` is
+met, and no step of the chain waits for a later marker. It asks nothing of
+the Byzantine validators. And it holds at every configuration of Chorus
+and of the MVBA, where `Chorus.termination` fixes the system's.
+
+**The chain.** The proof splits on an early finalization, as §4.7 does.
+
+* **No correct validator ever finalizes** (`eventually_neg_certs`). Then
+  none abandons, so from the index at which all have declined every
+  correct validator takes part. Each one's vote is `⊥` for every proposer
+  (`[declined_vote_neg]`). Each correct validator forms the `⊥` FastQC of
+  every proposer from the correct supermajority's votes
+  (`aggregate_fastqc_neg`), signs the `⊥` entry of its fast commit vote
+  (`commit_sign_neg`) and casts the vote (`cast_fast_commit`); a correct
+  collector forms the `⊥` entry of the commit certificate from the correct
+  supermajority's commit votes and broadcasts it
+  (`broadcast_commitqc_neg`).
+* **Some correct validator has finalized.** At its first finalization it
+  was not participating, so every entry it committed is `⊥`
+  (`[committed_pos_participating]`) and it re-broadcast the commit
+  certificate of each (`[committed_neg_fast_cert]`).
+
+Either way every proposer's `⊥` entry has a fast commit certificate from a
+correct sender, and each correct validator adopts it
+(`commit_assign_neg_fast`) and finalizes (`finalize_commit`):
+`eventually_committed_of_neg_certs`. The split is needed for the reason it
+is in §4.7: a validator may finalize on a received certificate and abandon
+before it has cast its own commit vote, which leaves the others short of a
+quorum of commit votes; its re-broadcast certificate serves them instead.
+
+**What the chain takes from the model.** Three invariants keep the steps
+of an empty outcome open to a validator that has not participated: it is
+not on the fallback path (`[path_fallback_participating]`), it has signed
+no positive entry of a commit vote (`[commit_pos_sig_participating]`), and
+it has broadcast no positive entry of a commit certificate
+(`[commitqc_pos_participating]`). With the fired-once records read at run
+level (`commit_entry_sigs`, `commit_cast_sigs`, `commitqc_sent_msg`), they
+give each step's guard until the step fires. No guard of the model blocks
+the chain for a validator that has only declined.
+
+**Late participation.** The run-level theorem needs less than
+`NoneParticipates`: `Chorus.empty_termination_sharp` proves the same
+conclusion when no correct validator participates before it has finalized
+(`NoParticipationBeforeFinalizing`). The step that finalizes does not
+change the record of participation, so a validator that has finalized did
+so while it was not participating (`first_committed_not_participating`),
+and what it finalized is the empty vector. This is the form a run of the
+fixed schedule's glue meets, which participates in a slot that was
+finalized while declined at the step that opens it
+([FixedSchedule.md](FixedSchedule.md) §2.5).
+
+**What builds on it.** The premises are jointly satisfiable
+(`Chorus.empty_termination_premises_satisfiable`,
+[Cadence/Chorus/EmptyWitness.lean](../Cadence/Chorus/EmptyWitness.lean):
+three correct validators decline after the deadline and finalize the
+proposer's `⊥` entry on the fast path). The contract instance
+`Chorus.chorusTemporal` has `Chorus.empty_termination` as its field
+`empty_termination`, with `AllDecline`, `NoneParticipates` and C1 as the
+field's own antecedents ([CompositionContracts.md](CompositionContracts.md)
+§5). The claim is untimed: [FixedSchedule.md](FixedSchedule.md) §4.3,
+Case B, argues the bound, and its §6 plans the timed theorem.
