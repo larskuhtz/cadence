@@ -140,7 +140,7 @@ stage() {
 }
 
 # Composition-layer models: small, and they run their invariant sweeps in-file.
-stage Cadence.Cadence Cadence.Conductor Cadence.FixedSchedule
+stage Cadence.Cadence Cadence.FixedSchedule
 
 # Model files of the three proof families: VC registry only, no sweep.
 stage Cadence.Chorus
@@ -191,7 +191,7 @@ stage Cadence.Chorus.Compose Cadence.Chorus.Pigeonhole \
       Cadence.Mvba.BoundedTermination \
       Cadence.Composition Cadence.FixedSchedule.Compose \
       Cadence.FallbackReceipt.Totality
-# The composed system: the glue's end theorem at the Conductor and Chorus
+# The composed system: the glue's end theorems at the gate and Chorus
 # instances (imports both composition files).
 stage Cadence.System
 

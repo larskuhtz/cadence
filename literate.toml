@@ -22,7 +22,7 @@
 # the protocol: targeted check commands that make the inner loop faster.
 #
 # Nothing else is. The remaining support modules — the quorum instance, the
-# ACS median lemma, the counting and pigeonhole arguments, the build-totality
+# counting and pigeonhole arguments, the build-totality
 # proof — are technical in their *proofs* but each carries a header stating a
 # protocol-level claim, which is exactly what an auditor reads. The proofs
 # themselves are handled where they belong: `scripts/docs.sh` strips the
@@ -84,7 +84,6 @@ library = "Cadence"
   "Cadence.Interfaces",
   "Cadence.Chorus",
   "Cadence.Mvba",
-  "Cadence.Conductor",
   "Cadence.FixedSchedule",
   "Cadence.Cadence",
   "Cadence.FallbackReceipt",
@@ -93,7 +92,6 @@ library = "Cadence"
   "Cadence.Primitives",
   "Cadence.QuorumCounting",
   "Cadence.ByzQuorum",
-  "Cadence.Windows",
   "Cadence.ProofPrelude",
 ]
 "Cadence.Chorus" = [

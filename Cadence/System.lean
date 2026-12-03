@@ -1,4 +1,5 @@
 import Cadence.Composition
+import Cadence.FixedSchedule.Compose
 import Cadence.Chorus.Compose
 import Cadence.Mvba.Compose
 
@@ -7,31 +8,27 @@ import Cadence.Mvba.Compose
 [Cadence.lean](Cadence.lean) is verified against the two module
 contracts as *class constraints*: its theorems hold for every orchestrator
 satisfying `OrchestratorSafety` and every slot consensus satisfying
-`SlotConsensusSafety`. [Composition.lean](Composition.lean) proves that
-the Conductor is such an orchestrator (`Conductor.orchestratorSafety`) and
+`SlotConsensusSafety`. [FixedSchedule/Compose.lean](FixedSchedule/Compose.lean)
+proves that the gate is such an orchestrator
+(`FixedSchedule.orchestratorSafety`) and
 [Chorus/Compose.lean](Chorus/Compose.lean) that Chorus is such a slot
 consensus (`Chorus.slotConsensusSafety`) — Chorus itself being verified
 against the MVBA contract `MVBASafety` as a class constraint, which
 [Mvba/Compose.lean](Mvba/Compose.lean) instantiates from the
 leader-based MVBA model (`Mvba.mvbaSafety`). This file does the last step: it
-**instantiates** the glue's end theorem at those instances, with Chorus's
-MVBA constraint filled by `Mvba.mvbaSafety` — it speaks about the glue
-running the Conductor's and Chorus's own transition systems, Chorus running
+**instantiates** the glue's end theorems at those instances, with Chorus's
+MVBA constraint filled by `Mvba.mvbaSafety` — they speak about the glue
+running the gate's and Chorus's own transition systems, Chorus running
 the `Mvba` model's.
 
-What remains as a hypothesis:
+No module contract remains as a hypothesis. What does:
 
-* **one module contract, `ACSSafety`** — the agreement-on-a-common-subset
-  primitive the Conductor runs once per window, which it consumes as a class
-  constraint. The ACS is a standard primitive whose implementation is out of
-  scope, so the theorem holds for every ACS meeting that contract, and its
-  fields are read as an assumption;
-* the three modules' immutable configurations (`thC`, `thS`, `thM` — who is
-  Byzantine, the slots' starting times, the proposers, the well-encoded
-  roots, the MVBA's leader schedule and validity predicate, and the
-  abstract MVBA state Chorus starts from), and
-* that the Conductor and Chorus agree on **who is Byzantine** (`hbyz`): the
-  system's fault model `fm` — the one the Conductor and the glue are stated
+* the three modules' immutable configurations (`thG`, `thS`, `thM` — who is
+  Byzantine, the gate's start times, genesis time and `behind` relation, the
+  proposers, the well-encoded roots, the MVBA's leader schedule and
+  validity predicate, and the abstract MVBA state Chorus starts from), and
+* that the gate and Chorus agree on **who is Byzantine** (`hbyz`): the
+  system's fault model `fm` — the one the gate and the glue are stated
   against — and Chorus's `ByzNodeSet.is_byz` are one fault pattern. The
   contracts are stated against one `byz`, so Chorus's instance has to be
   brought to it; this hypothesis is that transport, and it is the only
@@ -70,36 +67,37 @@ temporal levels (`OrchestratorTemporal`, `SlotConsensusTemporal`,
 instances in this development, from named hypotheses: `Mvba.mvbaTemporal`
 ([Mvba/Temporal.lean](Mvba/Temporal.lean)), `Chorus.chorusTemporal`
 ([Chorus/Temporal.lean](Chorus/Temporal.lean)), at the concrete quorum
-family and the configurations below, and `Conductor.conductorTemporal`
-([Conductor/Temporal.lean](Conductor/Temporal.lean)), for an arbitrary ACS
-meeting its contract. The composed system's timed claims are proven from
-them in [Composed/](Composed/Schedule.lean). The theorem here keeps the
-fragments: it holds for every Chorus theory, and safety needs nothing more.
+family and the configurations below, and `FixedSchedule.gateTemporal`
+([FixedSchedule/Temporal.lean](FixedSchedule/Temporal.lean)). The composed
+system's timed claims on the fixed schedule are stage X2 of
+[FixedSchedule.md](../docs/FixedSchedule.md) §6. The theorems here keep the
+fragments: they hold for every gate and Chorus theory, and safety needs
+nothing more.
 
 The one composition claim this file does *not* make is the one declared out
 of scope throughout ([CompositionContracts.md](../docs/CompositionContracts.md)
 §7): that running the
-Conductor and Chorus *implements* the glue's oracle steps — trace-level
+gate and Chorus *implements* the glue's oracle steps — trace-level
 refinement. Here the glue's `orch_step`/`sc_step` are the modules' own
 transitions, and Chorus's `mvba_step` is the `Mvba` model's own internal
 transition, which is as close as a state-based composition comes. The
 glue's handlers give their inputs through the modules' own input
-transitions (`complete_slot`; Chorus's `participate`, `propose` and
-`abandon`), so the composed system's Chorus participates, proposes and
-abandons exactly when the glue calls it to. -/
+transitions (the gate's `complete_slot`; Chorus's `participate`, `propose`,
+`decline` and `abandon`), so the composed system's Chorus participates,
+proposes, declines and abandons exactly when the glue calls it to. -/
 
 namespace Cadence
-open Classical Conductor
+open Classical
 
 section System
 
-variable {slot window time node acsstate nodeset merkle_root view Phase PathChoice : Type}
-  [Inhabited slot] [Inhabited window] [Inhabited time] [Inhabited node] [Inhabited acsstate]
+variable {slot time node nodeset merkle_root view Phase PathChoice : Type}
+  [Inhabited slot] [Inhabited time] [Inhabited node]
   [Inhabited nodeset] [Inhabited merkle_root] [Inhabited view] [Inhabited Phase] [Inhabited PathChoice]
-  [TotalOrderWithMinimum slot] [TotalOrderWithMinimum window] [TotalOrder time]
-  -- The MVBA's views are ordered as the Conductor's slots and windows are.
+  [TotalOrder slot] [TotalOrder time]
+  -- The MVBA's views are ordered, with a least view.
   [TotalOrderWithMinimum view]
-  [fm : FaultModel node] [acs : ACSSafety node slot acsstate fm.byz]
+  [fm : FaultModel node]
   [nset : ByzNodeSet node nodeset]
   -- The quorum counting facts beyond `ByzNodeSet`'s intersection axioms,
   -- which Chorus consumes; proven for the concrete quorum families in
@@ -144,61 +142,92 @@ noncomputable def chorusInstance
     (Chorus.slotConsensusSafety (mvba := Mvba.mvbaSafety thM) thS)
 
 /-- The glue's transition system at the verified instances: slots ordered
-by the Conductor's slot order, the fault model the system's `fm`, the
-orchestrator state the Conductor's state, each slot's consensus state a
+by the system's slot order, the fault model the system's `fm`, the
+orchestrator state the gate's state, each slot's consensus state a
 Chorus state (whose MVBA is the `Mvba` model), proposal vectors the tagged
 Chorus decision vectors. -/
-noncomputable abbrev systemRTS (thC : Conductor.Theory slot window time node acsstate)
+noncomputable abbrev systemRTS (thG : FixedSchedule.Theory slot time node)
     (thS : Chorus.Theory slot node nodeset merkle_root
       (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
     (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view)
     (hbyz : ∀ i, (nset.is_byz i = true) ↔ fm.byz i) :=
   @Cadence.relationalTransitionSystem slot node (slot × (node → Option merkle_root)) merkle_root
-    (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
+    (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
     (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
       (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time
-    _ _ _ _ _ _ _ TotalOrderWithMinimum.toTotalOrder _ fm
-    (Conductor.orchestratorSafety thC) (chorusInstance thS thM hbyz)
+    _ _ _ _ _ _ _ _ _ fm
+    (FixedSchedule.orchestratorSafety thG) (chorusInstance thS thM hbyz)
 
 /-- **MCP Safety, positional form, for the composed system** (Definition 1
 (`def:safety`), Lemma 1 (`lemma:cadence-safety`)): in every reachable state of the glue running the
-Conductor and Chorus — Chorus running the `Mvba` model as its MVBA — two
-correct validators never disagree on the log entry at a given position. The
-one contract hypothesis left is `ACSSafety`, the ACS primitive the Conductor
-consumes; beyond it, only the three modules' configurations and the
-Conductor's and Chorus's agreement on the fault pattern. -/
+gate and Chorus — Chorus running the `Mvba` model as its MVBA — two
+correct validators never disagree on the log entry at a given position. No
+contract hypothesis is left: only the three modules' configurations and the
+gate's and Chorus's agreement on the fault pattern. -/
 theorem system_positional_log_safety
-    (thC : Conductor.Theory slot window time node acsstate)
+    (thG : FixedSchedule.Theory slot time node)
     (thS : Chorus.Theory slot node nodeset merkle_root
       (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
     (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view)
     (hbyz : ∀ i, (nset.is_byz i = true) ↔ fm.byz i)
     {th : Cadence.Theory slot node (slot × (node → Option merkle_root)) merkle_root
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
       (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
         (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
         (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time}
     {st : Cadence.State (Cadence.FieldAbstractType slot node (slot × (node → Option merkle_root)) merkle_root
-      (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
       (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
         (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
         (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time)}
-    (hreach : (systemRTS thC thS thM hbyz).reachable th st)
+    (hreach : (systemRTS thG thS thM hbyz).reachable th st)
     {i j : node} (hi : ¬ fm.byz i) (hj : ¬ fm.byz j)
     {Li Lj : List (slot × (slot × (node → Option merkle_root)))}
     (hLi : Cadence.IsLog st i Li) (hLj : Cadence.IsLog st j Lj) :
     ∀ k (h₁ : k < Li.length) (h₂ : k < Lj.length), Li[k]'h₁ = Lj[k]'h₂ :=
   @Cadence.positional_log_safety slot node (slot × (node → Option merkle_root)) merkle_root
-    (Conductor.State (Conductor.FieldAbstractType slot window time node acsstate))
+    (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
     (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
       (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time
-    _ _ _ _ _ _ _ TotalOrderWithMinimum.toTotalOrder _ fm
-    (Conductor.orchestratorSafety thC) (chorusInstance thS thM hbyz)
+    _ _ _ _ _ _ _ _ _ fm
+    (FixedSchedule.orchestratorSafety thG) (chorusInstance thS thM hbyz)
     th st hreach i j hi hj Li Lj hLi hLj
+
+/-- **No gap in a correct log, for the composed system** (the second half
+of the Safety row of [FixedSchedule.md](../docs/FixedSchedule.md) §3): in
+every reachable state of the glue running the gate and Chorus, a correct
+validator whose log holds slot `s` holds every slot below `s`. With
+`system_positional_log_safety` this is the paper's MCP Safety on a fixed
+schedule: two correct logs agree position by position, and neither skips a
+slot. The hypotheses are the same. -/
+theorem system_log_gapless
+    (thG : FixedSchedule.Theory slot time node)
+    (thS : Chorus.Theory slot node nodeset merkle_root
+      (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+      (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
+    (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view)
+    (hbyz : ∀ i, (nset.is_byz i = true) ↔ fm.byz i)
+    {th : Cadence.Theory slot node (slot × (node → Option merkle_root)) merkle_root
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
+      (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
+        (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+        (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time}
+    {st : Cadence.State (Cadence.FieldAbstractType slot node (slot × (node → Option merkle_root)) merkle_root
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
+      (slot × Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root
+        (Mvba.State (Mvba.FieldAbstractType node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view))
+        (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)) time)}
+    (hreach : (systemRTS thG thS thM hbyz).reachable th st)
+    {i : node} (hi : ¬ fm.byz i) {s s' : slot} {v : slot × (node → Option merkle_root)}
+    (hv : Cadence.AppendedIn st i s v) (hlt : TotalOrder.le s' s ∧ s' ≠ s) :
+    ∃ v', Cadence.AppendedIn st i s' v' := by
+  letI := FixedSchedule.orchestratorSafety (fm := fm) thG
+  letI := chorusInstance thS thM hbyz
+  exact Cadence.reachable_log_gapless hreach i s s' v ⟨hi, hv, hlt⟩
 
 /-! ### The configurations, and Chorus's assumptions discharged
 
@@ -240,7 +269,7 @@ noncomputable def chorusTheory (is_proposer : node → Bool) (well_encoded : mer
     fun v j => decide ((v j).map Prod.snd = some CertKind.fallbackQC),
     mvba_init_state⟩
 
-omit [TotalOrderWithMinimum slot] fm in
+omit [TotalOrder slot] fm in
 /-- At `chorusTheory`, Chorus's three assumptions reduce to the one that is a
 genuine hypothesis: the abstract MVBA state Chorus starts from is an initial
 state of the `Mvba` model (the two projection assumptions hold by
@@ -274,9 +303,9 @@ end Cadence
 
 /-! ## The pinned trust base
 
-The composed theorem rests on the standard Lean trio alone: it is the glue's
-theorem applied to kernel-checked instances (the Conductor's, given an
-`ACSSafety`; Chorus's, with the `Mvba` model's plugged into it; and the transport of Chorus's
+The composed theorems rest on the standard Lean trio alone: each is the
+glue's theorem applied to kernel-checked instances (the gate's; Chorus's,
+with the `Mvba` model's plugged into it; and the transport of Chorus's
 instance to the system's fault model, a rewrite along a propositional
 equality of predicates). -/
 
@@ -285,3 +314,9 @@ info: 'Cadence.system_positional_log_safety' depends on axioms: [propext, Classi
 -/
 #guard_msgs in
 #print axioms Cadence.system_positional_log_safety
+
+/--
+info: 'Cadence.system_log_gapless' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Cadence.system_log_gapless
