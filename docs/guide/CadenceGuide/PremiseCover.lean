@@ -26,8 +26,8 @@ either.
 
 The block renders its contents as they are.
 
-    :::premises (claims := "Composed.liveness Composed.censorship")
-    * …, {decl}`Composed.SysSync` …
+    :::premises (claims := "Chorus.termination")
+    * …, {decl}`Chorus.FJustice` …
     :::
 -/
 import VersoManual

@@ -105,9 +105,9 @@ _One sentence per term the guide uses, and a key to the codes in it and in the d
 
 : Practical Conductor
 
-  The supplement's deployable variant of the Conductor. The development
-  verifies the main body's Conductor; the practical one is outside the
-  verified surface.
+  The supplement's deployable variant of the Conductor. On `master` the
+  development verifies the main body's Conductor; the practical one is
+  outside the verified surface.
 
 : Meta-block
 
@@ -146,5 +146,5 @@ _One sentence per term the guide uses, and a key to the codes in it and in the d
 : The V line and the A line
 
   Two lines of further work. The V line builds a checker that applies the
-  locality rules to every action; the A line builds a reference ACS from
-  the MVBA ({chapter OpenIssues}[chapter 8]).
+  locality rules to every action; the A line builds, on `master`, a
+  reference ACS from the MVBA ({chapter OpenIssues}[chapter 8]).

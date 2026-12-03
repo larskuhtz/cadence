@@ -6,8 +6,8 @@ as an image, `![…](diagrams/modules-contracts.svg)` from `docs/`.
 
 | File | Shows | Used in |
 |---|---|---|
-| [modules-contracts.svg](modules-contracts.svg) | the composed claims on top; the glue and the two contracts it consumes; the Conductor and Chorus, each with the contract it meets; the MVBA under Chorus; the assumed ACS under the Conductor, with its ideal model named as a consistency witness; the receipt layer beside Chorus | guide chapters 0 and 1; the README's landing section; [Architecture.md](../Architecture.md) §1.1 |
-| [claim-premise-witness.svg](claim-premise-witness.svg) | one claim, `Composed.liveness`, with its premises, the proof step that uses each, the witness model that meets all of them, and plausibility as the part no tool checks | guide chapter 2; the opener of [Premises.md](../Premises.md) |
+| [modules-contracts.svg](modules-contracts.svg) | the composed claims on top; the glue and the two contracts it consumes; the gate of the fixed schedule and Chorus, each with the contract it meets; the MVBA under Chorus; the receipt layer beside Chorus | guide chapters 0 and 1; the README's landing section; [Architecture.md](../Architecture.md) §1.1 |
+| [claim-premise-witness.svg](claim-premise-witness.svg) | one claim of the paper's protocol, `Composed.liveness` (its Lean development is on `master`), with its premises, the proof step that uses each, the witness model that meets all of them, and plausibility as the part no tool checks | the opener of [Premises.md](../Premises.md) |
 | [model-to-theorem.svg](model-to-theorem.svg) | the pipeline for Chorus, from the model to the axiom pin, with what is trusted at each step | guide chapter 7; the README's "How the proof fits together" |
 | [chorus-slot.svg](chorus-slot.svg) | one slot of Chorus on its `phase` axis: the proposal, the vote, the fast path and the fallback path, and the adversary, with the actions the guide quotes | guide chapter 3 |
 
@@ -23,10 +23,9 @@ paper by its rendered numbers. The labels behind those numbers:
   Lemma 5 (`lemma:cadence-bounded-concurrency`).
 * Algorithm 1 (`algorithm:cadence`), the glue;
   Module 1 (`mod:slotconsensus`), met by Chorus;
-  Module 2 (`mod:orchestrator_2`), met by the Conductor, which is
-  Algorithm 7 (`algorithm:conductor`);
+  Module 2 (`mod:orchestrator_2`), met by the gate of the fixed schedule
+  ([FixedSchedule.md](../FixedSchedule.md) §2.1);
   Module 3 (`mod:mvba`), met by the supplement's MVBA;
-  Module 4 (`mod:acs`), the ACS;
   Algorithm 5 (`alg:fallback`), the receipt layer's rules.
 
 The facts come from [Cadence.lean](../../Cadence.lean),

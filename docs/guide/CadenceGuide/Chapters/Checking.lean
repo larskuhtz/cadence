@@ -57,9 +57,10 @@ layer):
 6. *The axiom pins* check that every end result depends on Lean's three
    standard axioms and nothing else.
 
-The two small models, the glue and the Conductor, prove all their conditions
+The two small models, the glue and the gate, prove all their conditions
 in the model file itself and persist the proofs as theorems there; the
-induction over them is in [Composition.lean](../../../../Cadence/Composition.lean).
+induction over them is in [Composition.lean](../../../../Cadence/Composition.lean)
+and [FixedSchedule/Compose.lean](../../../../Cadence/FixedSchedule/Compose.lean).
 The large models split the proofs over one file per action because a
 module's proofs otherwise have to be held in one process, which does not fit
 in memory at Chorus's size.

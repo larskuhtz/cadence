@@ -255,8 +255,8 @@ for entry `j` against Chorus's network, and marks the entry handled in its
 own row. Once every entry is handled, `mvba_terminate` records the decision
 as complete, and the fallback commit vote waits for that record.
 
-The certificate check is the *MVBA certificate bridge*, one of the
-composition's two bridges ({chapter Approach}[chapter 1]). The class's
+The certificate check is the *MVBA certificate bridge*, the
+composition's one bridge ({chapter Approach}[chapter 1]). The class's
 validity predicate is fixed before Chorus's network exists, so it cannot
 speak about Chorus's signatures, and the guard says what a valid
 certificate means there. For safety it can only remove

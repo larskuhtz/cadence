@@ -29,9 +29,9 @@ sending them is open, and each stays open on the paper side until the authors
 resolve it. Two further items keep the development tied to the paper: a
 re-check at each new paper commit, by the procedure of
 [PaperAlignment.md](../../../PaperAlignment.md) §1, before that commit can
-become the target; and a check that the supplement's practical Conductor,
-its deployable variant of the Conductor, behaves as the verified
-Conductor's contract allows.
+become the target; and, on `master`, a check that the supplement's
+practical Conductor, its deployable variant of the Conductor, behaves as the
+verified Conductor's contract allows.
 
 *Soundness instruments.* Evidence a machine could add to what a human
 checks:
@@ -41,8 +41,9 @@ checks:
   audit table records for Chorus, and a checker applying them would make
   the audit a machine check (the V line); every model conforms to the
   rules (§7), and every receiver check is the correct receiver's (§4.2);
-* a reference ACS built from the MVBA (the A line), so that the assumed
-  module has a message-passing implementation beside its ideal model;
+* on `master`, a reference ACS built from the MVBA (the A line), so that
+  the assumed module has a message-passing implementation beside its ideal
+  model; on this branch the gate replaces the ACS;
 * a model of the threshold-encryption class, the one primitive class without
   an instance, to show its assumptions are consistent;
 * a Chorus run through the MVBA path, so the certificate bridge between Chorus
