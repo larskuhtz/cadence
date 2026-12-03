@@ -89,6 +89,8 @@ library = "Cadence"
   "Cadence.FallbackReceipt",
   "Cadence.Composition",
   "Cadence.System",
+  "Cadence.Blocks",
+  "Cadence.Batching",
   "Cadence.Primitives",
   "Cadence.QuorumCounting",
   "Cadence.ByzQuorum",

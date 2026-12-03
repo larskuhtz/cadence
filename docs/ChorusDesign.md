@@ -245,6 +245,46 @@ visible (so `equiv_evidence j` can be witnessed), but who recorded
 which chunk locally is per-validator — exactly the protocol-relevant
 granularity.
 
+**Range messages.** On a fixed schedule a validator may send the decline
+votes, and the all-`⊥` fast commit votes, of consecutive slots under one
+signature each, and the all-`⊥` fast meta-block and commit certificate in
+range form ([FixedSchedule.md](FixedSchedule.md) §2.6). The model has the
+per-slot messages only, and a range message enters this simulation as the
+per-slot messages it stands for. `RangeVote(a, b)` from `r` is
+`msg_vote_cast r` together with `msg_vote_neg_sig r j` for every proposer
+`j`, in the instance of every slot `a ≤ s < b`; `RangeCommit(a, b)` is
+`msg_commit_cast r` together with `msg_commit_neg_sig r j`; a range commit
+certificate from `c` is `msg_commitqc_neg c j` for every proposer `j`; the
+all-`⊥` fast meta-block, whose dissemination this model folds into
+re-aggregation (§3.4), is in range form the range votes it aggregates. A
+receiver adds these to its `R_i` as per-slot messages, a certificate counts
+a range signature as the per-slot signature of each slot it covers, and a
+message two ranges carry is one message, since every message relation is a
+set. The simulation stays sound under two conditions on the encoding and
+none on the model: a correct validator signs a range only over per-slot
+messages it has already sent in the model, and it sends each per-slot
+message at the step that sends it in the model, alone or inside a range.
+The first is all that safety needs. With the second, a receiver holds a
+correct sender's per-slot message no earlier than the model sends it and
+within `Δ` of the later of that time and GST, as it would hold the message
+sent alone (`Cadence.Batching.batching`,
+[Batching.lean](../Cadence/Batching.lean)); the rule of §2.6 there, which
+extends the range as deadlines pass, meets both conditions
+(`Cadence.Batching.encodes_of_extending`); and in a composed run a receiver
+holds a correct validator's decline vote of slot `s` by `max(GST, D_s) + Δ`
+(`Composed.decline_votes_delivered`,
+[Composed/Batching.lean](../Cadence/Composed/Batching.lean)). The all-`⊥`
+fast commit votes are covered by the batching lemma alone: they are sent by
+a step internal to each slot's instance, and no composed claim reads their
+timing. A Byzantine range stands for per-slot rows under its sender's name
+that the adversary's per-slot actions (`byz_sign_vote_neg`,
+`byz_cast_vote`, `byz_sign_commit_neg`, `byz_cast_commit`,
+`byz_broadcast_commitqc_neg`) write at any time, so ranges give the
+adversary no new behaviour. The range types are signed objects of their
+own, domain-separated from each other and from the per-slot types like
+every signed type (§3.1). The premises of the batching lemma are
+[Premises.md](Premises.md) §11.
+
 ### 3.3 Why GST is not needed here
 
 This is the standard DLS-style decomposition for partially-synchronous
