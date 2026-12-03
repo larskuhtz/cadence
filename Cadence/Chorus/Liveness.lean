@@ -42,7 +42,7 @@ caller, and they are exactly the antecedents of the contract's own
 
 
 * **(F-justice)** — `FJustice`: every honest label that is neither the
-  oracle step nor one of the module's three inputs is weakly fair for the
+  oracle step nor one of the module's four inputs is weakly fair for the
   messages of correct senders, the MVBA proposal as one family per
   validator and value and the decision handoff as one family per receiver.
   Weakly fair means: if it is enabled from some point on, and what it
@@ -1244,7 +1244,7 @@ def availOwed (i : node) (v : MetaBlock node merkle_root)
 messages from correct senders ([Premises.md](../../docs/Premises.md) §3.1).
 
 Weak fairness of every honest action that is neither the oracle step nor
-one of the three inputs: if from some point on a correct validator's action
+one of the four inputs: if from some point on a correct validator's action
 is enabled at every point, and the messages it consumes came from correct
 validators (`Owed`), it eventually fires. The premise asks nothing of a
 step on a Byzantine validator's message: such a message may reach some validators

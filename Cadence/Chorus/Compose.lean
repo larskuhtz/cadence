@@ -344,6 +344,61 @@ theorem local_committed_pos_implies_decodable {st : Chorus.State (Chorus.FieldAb
   · exact Chorus.reachable_msg_commitqc_pos_chunks_decodable hr C J M hC
   · exact Chorus.reachable_mvba_decided_pos_chunks_decodable hr J M haux
 
+/-- **A positive FastQC releases the slot key.** Its `2f+1` positive
+signatures include `f+1` correct ones (`honest_third_in_supermajority`),
+and a correct positive vote carries its sender's decryption share
+(`vote_pos_sig_share`). -/
+theorem vote_quorum_pos_key_released {st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)}
+    (hr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).reachable th st)
+    {J : node} {M : merkle_root}
+    (hq : ∃ q, nset.supermajority q ∧ ∀ r, nset.member r q = true →
+      st.msg_vote_pos_sig r J M = true) :
+    ∃ q, nset.greater_than_third q ∧ ∀ r, nset.member r q = true →
+      st.msg_decrypt_share r = true := by
+  obtain ⟨q, hq, hall⟩ := hq
+  obtain ⟨t, ht, hsub⟩ := cnt.honest_third_in_supermajority q hq
+  exact ⟨t, ht, fun r hrt =>
+    Chorus.reachable_vote_pos_sig_share hr r J M ⟨(hsub r hrt).2, hall r (hsub r hrt).1⟩⟩
+
+/-- **A positive FallbackQC releases the slot key.** Its `f+1` signers
+include a correct one (`greater_than_third_one_honest`), and a correct
+validator signs a positive fallback entry only once the key is released
+(`fb_pos_sig_key_released`). -/
+theorem fb_quorum_pos_key_released {st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)}
+    (hr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).reachable th st)
+    {J : node} {M : merkle_root}
+    (hq : ∃ q, nset.greater_than_third q ∧ ∀ r, nset.member r q = true →
+      st.msg_fb_pos_sig r J M = true) :
+    ∃ q, nset.greater_than_third q ∧ ∀ r, nset.member r q = true →
+      st.msg_decrypt_share r = true := by
+  obtain ⟨q, hq, hall⟩ := hq
+  obtain ⟨r, hrq, hrh⟩ := nset.greater_than_third_one_honest q hq
+  exact Chorus.reachable_fb_pos_sig_key_released hr r J M ⟨hrh, hall r hrq⟩
+
+/-- **Share availability of every correct positive commit**
+([FixedSchedule.md](../../docs/FixedSchedule.md) §4.5): at every reachable
+state, a correct validator that has committed a positive entry finds the
+slot key released, `f+1` decryption shares on the network. The commit is
+backed by a fast commit certificate or an MVBA record
+(`local_committed_pos_backed`). A fast commit certificate rests on a
+positive FastQC (`msg_commitqc_pos_votes`); an MVBA record on a positive
+FastQC or a positive FallbackQC (`mvba_decided_pos_backed`). Either releases
+the key (`vote_quorum_pos_key_released`, `fb_quorum_pos_key_released`).
+No premise on timing: the shares are those of the positive votes behind
+the commit, so a vote that is `⊥` in every entry, which carries none, does
+not enter. -/
+theorem local_committed_pos_implies_key_released {st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)}
+    (hr : (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).reachable th st)
+    {I J : node} {M : merkle_root} (hI : ¬ nset.is_byz I = true)
+    (hc : st.local_committed_pos I J M = true) :
+    ∃ q, nset.greater_than_third q ∧ ∀ r, nset.member r q = true →
+      st.msg_decrypt_share r = true := by
+  rcases Chorus.reachable_local_committed_pos_backed hr I J M ⟨hI, hc⟩ with ⟨C, hC⟩ | haux
+  · exact vote_quorum_pos_key_released th hr (Chorus.reachable_msg_commitqc_pos_votes hr C J M hC)
+  · rcases Chorus.reachable_mvba_decided_pos_backed hr J M haux with hv | ⟨hfb, -⟩
+    · exact vote_quorum_pos_key_released th hr hv
+    · exact fb_quorum_pos_key_released th hr hfb
+
 /-! ### The participation interface, from the transition bodies
 
 Module 1 (`mod:slotconsensus`)'s three inputs and `decline` are Chorus
@@ -577,6 +632,24 @@ noncomputable def slotConsensusSafety :
   payload_recoverable p := Chorus.slot_key_released (nset := nset)
     (χ := Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice) th p.2
   hiding_residue _ hr hk := reachable_hiding_until_deadline hr hk
+  -- Availability, the dual: a finalized vector that includes a proposal
+  -- has a positive committed entry behind it, and every correct positive
+  -- commit finds the key released (`local_committed_pos_implies_key_released`).
+  payload_available p hr i V j P hi hf hinc := by
+    obtain ⟨s, st⟩ := p
+    obtain ⟨-, hV⟩ := hf
+    subst hV
+    change decisionVector th st i j = some P at hinc
+    unfold decisionVector at hinc
+    by_cases hp : th.is_proposer j = true
+    · rw [if_pos hp] at hinc
+      by_cases hpos : ∃ M, CommittedPos st i j M
+      · obtain ⟨M, hM⟩ := hpos
+        exact local_committed_pos_implies_key_released th hr hi hM
+      · rw [dif_neg hpos] at hinc
+        exact absurd hinc (by simp)
+    · rw [if_neg hp] at hinc
+      exact absurd hinc (by simp)
   -- The participation interface: Module 1's three inputs, each a Chorus
   -- action, and their records.
   participate p i p' := p.1 = p'.1 ∧ (Chorus.relationalTransitionSystem slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice).tr th p.2 (.participate i) p'.2
@@ -1179,3 +1252,9 @@ info: 'Chorus.local_committed_pos_implies_decodable' depends on axioms: [propext
 -/
 #guard_msgs in
 #print axioms Chorus.local_committed_pos_implies_decodable
+
+/--
+info: 'Chorus.local_committed_pos_implies_key_released' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.local_committed_pos_implies_key_released

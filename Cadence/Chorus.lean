@@ -541,17 +541,20 @@ relation local_avail_marked (i : node) (v : mvalue)
 
 /-! ## Participation (Module 1 (`mod:slotconsensus`)'s inputs)
 
-The slot-consensus module has three inputs: `participate()`, `abandon()` and
-`propose(P)`. The paper's standing convention
+The slot-consensus module has four inputs: the paper's `participate()`,
+`abandon()` and `propose(P)`, and on a fixed schedule `decline()` ("Declining"
+below). The paper's standing convention
 (Appendix C.3 (`subsection:chorus-protocol-overview`)) makes a validator send nothing
 unless it is *actively participating*, which means it has invoked
 `participate()` and not yet `abandon()`. The two records below are that
 state, one row per validator, and the input actions `participate` and
 `abandon` are their only writers. The third input is the existing
 `propose j m`. Every rule that sends is gated on `participating i ∧ ¬
-abandoned i`; the rules that only process are exempt, except that recording
-a proposal requires `participating i` (see "Participation inputs" below for
-the list). Both records are local state
+abandoned i`, except `decline` itself and the five rules of an empty
+outcome, which a validator that has declined takes too ("Declining" below);
+the rules that only process are exempt, except that recording a proposal
+requires `participating i` (see "Participation inputs" below for the
+list). Both records are local state
 ([Locality.md](../docs/Locality.md) §2). They carry the contract's
 observable names rather than a `local_` prefix, because they are exactly
 the contract's `participating` and `abandoned`. -/
@@ -2289,6 +2292,16 @@ invariant [vote_pos_sig_share]
   ∀ (R : node) (J : node) (M : merkle_root),
     ¬ is_byz R ∧ msg_vote_pos_sig R J M → msg_decrypt_share R
 
+/-- A correct validator that participates and has voted has released its
+share, unless it has finalized or abandoned: by `vote`, which sends it with
+the vote, or by `participate` after `decline`, which sends it then
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.4). So a validator that
+declined and then participates owes no share. -/
+invariant [participating_voted_share]
+  ∀ (R : node),
+    ¬ is_byz R ∧ participating R ∧ local_voted R →
+    msg_decrypt_share R ∨ local_committed R ∨ abandoned R
+
 /-! ### Declining ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2)
 
 What a validator's participation and its decline say about its state. A
@@ -2734,6 +2747,27 @@ invariants above and `local_committed_pos_backed`; it is the theorem
 ([Chorus/Compose.lean](Chorus/Compose.lean)), proven once at every reachable
 state rather than re-derived by the solver at every action. -/
 
+/-! ### Share availability ([FixedSchedule.md](../docs/FixedSchedule.md) §4.5)
+
+Every correct positive commit finds the slot key released: `f+1` decryption
+shares are on the network. A vote that is `⊥` in every entry carries no
+share (§2.4), so the shares come from the positive votes behind the commit.
+A positive FastQC's `2f+1` signers include `f+1` correct ones, each of
+which released its share with its vote (`[vote_pos_sig_share]`). A positive
+fallback entry signed by a correct validator rests on `f+1` positive votes
+each received with its share (`fb_sign_pos`'s guard), which the invariant
+below records; a FallbackQC has a correct signer. The quorum steps are
+plain Lean: the theorem `Chorus.local_committed_pos_implies_key_released`
+([Chorus/Compose.lean](Chorus/Compose.lean)) composes them with
+`local_committed_pos_backed` and `mvba_decided_pos_backed`. -/
+
+/-- A correct validator's positive fallback entry is signed only once the
+slot key is released: `fb_sign_pos` requires `f+1` positive votes each with
+its sender's decryption share, and shares are never withdrawn. -/
+invariant [fb_pos_sig_key_released]
+  ∀ (R : node) (J : node) (M : merkle_root),
+    ¬ is_byz R ∧ msg_fb_pos_sig R J M → slot_key_released
+
 /-! ### Proposal inclusion — inductive support
 
 All invariants below are relativised to the premise
@@ -2936,7 +2970,7 @@ category:
   and whose messages came from correct senders (`Chorus.Owed`: the paper's
   network delivers only between correct validators), is fired eventually.
   That is every action that is neither Byzantine, nor the oracle step, nor
-  one of the module's three inputs, which is how `Chorus.JusticeLabel`
+  one of the module's four inputs, which is how `Chorus.JusticeLabel`
   ([Chorus/Liveness.lean](Chorus/Liveness.lean)) states it. A message is
   acted on by its receiver's own step, so the eventual delivery of a
   correct sender's message is the fairness of that step.
