@@ -7,8 +7,8 @@ timed claims of [Schedule.lean](Schedule.lean), proven in the
 tolerance-parametric form R7 stated (F3):
 
 **`Chorus.totality`** — `TotalityClaim sch d`, at every schedule and every
-participation tolerance `d`: under (Δδ-justice), participation synchronized
-within `d`, and no abandonment before finalizing (C1), if a correct
+participation tolerance `d`: under (Δδ-justice), participation and declining
+synchronized within `d`, and no abandonment before finalizing (C1), if a correct
 validator finalizes at an index whose clock reads `c`, every correct
 validator finalizes by `max(c, GST) + max(Δ, d) + 2δ` (`Ltot`).
 
@@ -24,18 +24,26 @@ The finalizer's commitment proof is on the network from its finalization on
 (`proofs_of_finalized`: it committed an entry for every proposer, and its
 finalization re-broadcast the proof). For another correct validator `j`:
 
-* **the gate.** The finalizer participated at or before its finalization
-  (`committed_participating`), so `j` participates by `max(c, GST) + d`
-  (synchronized participation). If `j` abandons, it has already finalized
-  (C1). So whenever `j` has not finalized, its gate `Active j` is open from
-  that index on;
+* **the gate.** The finalizer participates or has declined at its
+  finalization (the invariant `committed_participating_or_declined`). If it
+  participates, `j` participates by `max(c, GST) + d` (synchronized
+  participation). If it does not, it has declined, and `j` participates or
+  has declined by `max(c, GST) + d` (synchronized declining). If `j`
+  abandons, it has already finalized (C1). So whenever `j` has not
+  finalized, its gate is open from that index on: `Active j` in the first
+  case, `Gated j` in the second;
 * **the assignments**, one per proposer, in parallel: `commit_assign_*` is
   at most a `Δ`-row (a `δ`-row on `j`'s own proof, `rcvHop`) whose message
   part — the proof the finalizer re-broadcast, from a correct sender — holds
   from the finalization, and whose gate opens by
   `max(c, GST) + d`. (Δδ-justice) fires it by
-  `max(max(c, GST) + Δ, max(c, GST) + d + δ) ≤ max(c, GST) + max(Δ, d) + δ`;
-* **the finalization**, a `δ`-row with the same gate: a further `δ`.
+  `max(max(c, GST) + Δ, max(c, GST) + d + δ) ≤ max(c, GST) + max(Δ, d) + δ`.
+  A finalizer that does not participate committed `⊥` for every proposer,
+  each on a fast commit certificate it re-broadcast
+  (`committed_pos_participating`, `committed_neg_fast_cert`), and the route
+  that reads one, `commit_assign_neg_fast`, is a rule a validator that
+  declined runs too ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2);
+* **the finalization**, a `δ`-row gated on `Gated j`: a further `δ`.
 
 The proof never needs `δ ≤ Δ`, the phase timers, the MVBA or the bridge,
 which is why `TotalityClaim` does not take them. Payload recovery
@@ -137,72 +145,6 @@ namespace Chorus
 open Cadence
 open scoped Cadence.Timed
 
-/-- Expose an action's transition body. -/
-local macro "chorus_tr" h:ident : tactic =>
-  `(tactic| (simp only [Chorus.relationalTransitionSystem, Chorus.Next, Chorus.NextAct] at $h:ident
-             simp only [trSimp] at $h:ident))
-
-/-- Evaluate the field-representation `get`/`set` pair. -/
-local macro "chorus_field_simp" : tactic =>
-  `(tactic| simp +unfoldPartialApp [
-      Veil.FieldRepresentation.set, Veil.FieldRepresentation.get,
-      Veil.CanonicalField.set, Veil.FieldUpdateDescr.fieldUpdate, Veil.FieldUpdatePat.match,
-      Veil.IteratedArrow.curry, Veil.IteratedArrow.uncurry, Veil.IteratedProd.patCmp,
-      instIsSubStateOfRefl.setIn_overwrite, instIsSubStateOfRefl.getFrom_id,
-      instIsSubReaderOfRefl.readFrom_id] at *)
-
-/-! ## A finalizer participated -/
-
-section Steps
-
-open Classical
-
-variable {slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice : Type}
-  [Inhabited slot] [Inhabited node] [Inhabited nodeset] [Inhabited merkle_root]
-  [Inhabited mstate] [Inhabited mvalue] [Inhabited mentries] [Inhabited mmsg]
-  [Inhabited Phase] [Inhabited PathChoice]
-  [nset : ByzNodeSet node nodeset]
-  [cnt : Cadence.ByzNodeSetCounting node nodeset nset]
-  [mvba : MVBASafety node mvalue mentries mmsg mstate nodeset nset (fun i => nset.is_byz i = true)]
-  [Phase_Enum : Chorus.Phase_EnumClass Phase] [PathChoice_Enum : Chorus.PathChoice_EnumClass PathChoice]
-  {th : Chorus.Theory slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice}
-  {s s' : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)}
-
-/-- The generic Chorus transition system (any quorum instance, any MVBA). -/
-local notation "RTS" => Chorus.relationalTransitionSystem slot node nodeset merkle_root
-  mstate mvalue mentries mmsg Phase PathChoice
-
-set_option maxHeartbeats 1000000 in
-/-- **The finalization is the validator's own `finalize_commit`**, whose
-guard is its participation: `local_committed i` is written only by
-`finalize_commit i`, and every other action frames it. -/
-theorem committed_flip {l} {i : node}
-    (htr : (RTS).tr th s l s')
-    (h0 : ¬ s.local_committed i = true) (h1 : s'.local_committed i = true) :
-    s.participating i = true := by
-  cases l
-  case finalize_commit i' =>
-    chorus_tr htr
-    obtain ⟨-, hp, -, -, -, rfl⟩ := htr
-    chorus_field_simp
-    rcases eq_or_ne i' i with rfl | hne
-    · exact hp
-    · simp_all
-  frame_rest htr local_committed hfr=> exact absurd (hfr ▸ h1) h0
-
-/-- **A validator that has finalized participates**, at every point of every
-run: the finalization was its own gated `finalize_commit` (`committed_flip`),
-and participation is monotone. -/
-theorem committed_participating (r : LRun RTS th) {i : node} :
-    ∀ n, (r.at' n).local_committed i = true → (r.at' n).participating i = true :=
-  record_backed r (F := fun st => st.local_committed i = true)
-    (Q := fun st => st.participating i = true)
-    (by simp [Chorus.local_committed.init r.starts i])
-    (fun n h0 h1 => Chorus.participating.mono (r.steps n) i (committed_flip (r.steps n) h0 h1))
-    (fun n h => Chorus.participating.mono (r.steps n) i h)
-
-end Steps
-
 /-! ## Totality -/
 
 section Totality
@@ -244,6 +186,37 @@ theorem AssignedOrDone.step {r : TChorusRun thS thM time} {n : Nat} {j J : node}
   · exact Or.inl ⟨m, Chorus.local_committed_pos.mono (r.steps n) j J m hm⟩
   · exact Or.inr (Or.inl (Chorus.local_committed_neg.mono (r.steps n) j J hm))
   · exact Or.inr (Or.inr (Chorus.local_committed.mono (r.steps n) j hm))
+
+omit [IsOrderedAddMonoid time] in
+/-- **The assignment link on a fast `⊥` certificate**
+(`commit_assign_neg_fast`, a `rcvHop`-row): from an index `N` at which the
+correct `c` has sent a fast commit certificate for `⊥` at proposer `J`, and
+an index `P` at which `j` participates or has declined, `j` has an entry
+for `J` — or has finalized — by any `B` that bounds both parts of the
+buffered window. This is the one assignment route a validator that declined
+runs ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2), so its gate is
+`Gated`. -/
+theorem within_assigned_neg_fast (sch : Schedule view time) {r : TChorusRun thS thM time}
+    (hTJ : TimedJustice sch r) (hab : NoAbandonBeforeFinalizing r.toLRun)
+    {j : node} (hj : ¬ nset.is_byz j = true) {J : node} (hJ : thS.is_proposer J = true)
+    {N P : Nat} {c : node} (hc : ¬ nset.is_byz c = true)
+    (hq : (r.at' N).msg_commitqc_neg c J = true)
+    (hP : (r.at' P).participating j = true ∨ (r.at' P).declined j = true) {B : time}
+    (hB : r.bufWindow N (max N P) (sch.bound (rcvHop j c)) sch.δ ≤ B) :
+    r.WithinFrom N B (fun st => AssignedOrDone st j J) := by
+  mvba_inst
+  have hq' := r.mono (P := fun st => st.msg_commitqc_neg c J = true)
+    (fun k h => Chorus.msg_commitqc_neg.mono (r.steps k) c J h) hq
+  exact r.withinFrom_of_bufferedFair
+    (hTJ.rows (.commit_assign_neg_fast j J c) (rcvHop j c) rfl (fun h => h)) (le_max_left _ _) hB
+    (fun _ _ h => Or.inr (Or.inl (commit_assign_neg_fast_effect h).1))
+    (fun n hn _ hnot => ⟨hc, fun hg => enabled_commit_assign_neg_fast hj hg
+      (fun h => hnot (Or.inr (Or.inr h))) hJ (hq' n hn)
+      (fun m' h => hnot (Or.inl ⟨m', h⟩)) (fun h => hnot (Or.inr (Or.inl h)))⟩)
+    (fun n hn _ hnot => ⟨r.mono (P := fun st => st.participating j = true ∨ st.declined j = true)
+        (fun k hk => hk.imp (Chorus.participating.mono (r.steps k) j)
+          (Chorus.declined.mono (r.steps k) j)) hP n (by omega),
+      fun h => hnot (Or.inr (Or.inr (hab j hj n h)))⟩)
 
 omit [IsOrderedAddMonoid time] in
 /-- **The assignment link, from one sender** (`commit_assign_*`, a
@@ -305,14 +278,7 @@ theorem within_assigned_from (sch : Schedule view time) {r : TChorusRun thS thM 
       (fun n hn _ hnot => ⟨hc, fun hg => enabled_commit_assign_pos_mvba hj hg (hnc n hnot) hJ
         (hall n hn).1 (hall n hn).2.1 hv (hall n hn).2.2 (hnp n hnot) (hnn n hnot)⟩)
       (fun n hn _ hnot => hact n hn hnot)
-  · have hq' := r.mono (P := fun st => st.msg_commitqc_neg c J = true)
-      (fun k h => Chorus.msg_commitqc_neg.mono (r.steps k) c J h) hq
-    exact r.withinFrom_of_bufferedFair
-      (hTJ.rows (.commit_assign_neg_fast j J c) (rcvHop j c) rfl (fun h => h)) (le_max_left _ _) hB
-      (fun _ _ h => Or.inr (Or.inl (commit_assign_neg_fast_effect h).1))
-      (fun n hn _ hnot => ⟨hc, fun hg => enabled_commit_assign_neg_fast hj hg (hnc n hnot) hJ
-        (hq' n hn) (hnp n hnot) (hnn n hnot)⟩)
-      (fun n hn _ hnot => hact n hn hnot)
+  · exact within_assigned_neg_fast sch hTJ hab hj hJ hc hq (Or.inl hP) hB
   · have he' := r.mono (P := fun st => st.msg_fbcommitqc c e = true)
       (fun k h => Chorus.msg_fbcommitqc.mono (r.steps k) c e h) he
     exact r.withinFrom_of_bufferedFair
@@ -359,13 +325,14 @@ theorem within_assigned (sch : Schedule view time) {r : TChorusRun thS thM time}
 omit [IsOrderedAddMonoid time] in
 /-- **The finalization link** (`finalize_commit`, a `δ`-row): from an index
 `N` at which `j` has an entry for every proposer, and an index `P` at which
-it participates, `j` has finalized by any `B` bounding the buffered window. -/
+it participates or has declined, `j` has finalized by any `B` bounding the
+buffered window. -/
 theorem within_finalized (sch : Schedule view time) {r : TChorusRun thS thM time}
     (hTJ : TimedJustice sch r) (hab : NoAbandonBeforeFinalizing r.toLRun)
     {j : node} (hj : ¬ nset.is_byz j = true) {N P : Nat}
     (hall : ∀ J, thS.is_proposer J = true →
       (∃ m, (r.at' N).local_committed_pos j J m = true) ∨ (r.at' N).local_committed_neg j J = true)
-    (hP : (r.at' P).participating j = true) {B : time}
+    (hP : (r.at' P).participating j = true ∨ (r.at' P).declined j = true) {B : time}
     (hB : r.bufWindow N (max N P) sch.δ sch.δ ≤ B) :
     r.WithinFrom N B (fun st => st.local_committed j = true) := by
   mvba_inst
@@ -379,59 +346,74 @@ theorem within_finalized (sch : Schedule view time) {r : TChorusRun thS thM time
     (hTJ.rows (.finalize_commit j) .loc rfl (fun h => h)) (le_max_left _ _) hB
     (fun _ _ h => finalize_commit_effect h)
     (fun n hn _ hnot => ⟨trivial, fun hg => enabled_finalize_commit hj hg hnot (hall' n hn)⟩)
-    (fun n hn _ hnot => ⟨r.mono (P := fun st => st.participating j = true)
-        (fun k hk => Chorus.participating.mono (r.steps k) j hk) hP n (by omega),
+    (fun n hn _ hnot => ⟨r.mono (P := fun st => st.participating j = true ∨ st.declined j = true)
+        (fun k hk => hk.imp (Chorus.participating.mono (r.steps k) j)
+          (Chorus.declined.mono (r.steps k) j)) hP n (by omega),
       fun h => hnot (hab j hj n h)⟩)
 
-/-- **`d_tot`-totality** (Proposition 4 (`prop:chorus-totality`)), in the tolerance-parametric
-form: `TotalityClaim sch d` at every schedule and every tolerance `d`, over a
-finite validator set. If a correct validator `i` finalizes at index `n`,
-every correct validator `j` finalizes by `max(clk n, GST) + max(Δ, d) + 2δ`.
+/-- **Totality, from the gate.** A correct `i` has finalized at index `n`,
+and at an index `P` the correct `j` participates — or `j` has declined and
+`i` does not participate at `n`. With `u` a bound on `max(clk n, GST)`,
+`Δ ≤ e` and `clk P ≤ u + e`, `j` finalizes by `u + e + 2δ`.
 
-Write `u = max(clk n, GST)` and `e = max(Δ, d)`. `i` participated
-(`committed_participating`), so `j` participates at some `P` with clock at
-most `u + d ≤ u + e`. Every proposer's entry has a commitment proof from `n`
-on (`proofs_of_finalized`), so each assignment fires by
-`max(u + Δ, u + e + δ) = u + e + δ` (`within_assigned`), all of them at one
-index (`withinFrom_forall`); then `finalize_commit` by `u + e + 2δ`
+Every proposer's entry has a commitment proof from `n` on. If `j`
+participates, each assignment fires on the proof of its form
+(`proofs_of_finalized`, `within_assigned`). If `i` does not participate, it
+committed `⊥` for every proposer on a fast commit certificate it
+re-broadcast (`committed_pos_participating`, `committed_neg_fast_cert`),
+and `j` takes each by `commit_assign_neg_fast`, the route a validator that
+declined runs (`within_assigned_neg_fast`). Either way by `u + e + δ`, all
+at one index (`withinFrom_forall`); then `finalize_commit` by `u + e + 2δ`
 (`within_finalized`). At every step, a `j` that has already finalized is
 done; otherwise it has not abandoned (C1), so its gate is open. -/
-theorem totality [Fintype node] (sch : Schedule view time) (d : time) :
-    TotalityClaim (nset := nset) sch d thS thM := by
+theorem totality_from [Fintype node] (sch : Schedule view time) {r : TChorusRun thS thM time}
+    (hTJ : TimedJustice sch r) (hab : NoAbandonBeforeFinalizing r.toLRun)
+    {n : Nat} {i : node} (hi : ¬ nset.is_byz i = true)
+    (hci : (r.at' n).local_committed i = true)
+    {j : node} (hj : ¬ nset.is_byz j = true) {P : Nat} {u e : time}
+    (hu : r.ref n ≤ u) (he : sch.Δ ≤ e) (hPc : r.clk P ≤ u + e)
+    (hP : (r.at' P).participating j = true ∨
+      ((r.at' P).declined j = true ∧ ¬ (r.at' n).participating i = true)) :
+    ∃ m, r.clk m ≤ u + e + sch.δ + sch.δ ∧ (r.at' m).local_committed j = true := by
   mvba_inst
-  intro r hTJ hsync hab n i hi hci j hj
-  set u := r.ref n with hu
-  set e := max sch.Δ d with he
   have hδ : 0 ≤ sch.δ := sch.mvba.δ_nonneg
-  have he0 : 0 ≤ e := le_trans sch.mvba.Δ_pos.le (le_max_left _ _)
+  have he0 : 0 ≤ e := le_trans sch.mvba.Δ_pos.le he
   have hue : u ≤ u + e := le_add_of_nonneg_right he0
-  have hgu : r.gst ≤ u := r.gst_le_ref n
-  have hcu : r.clk n ≤ u := r.clk_le_ref n
-  -- `j` participates by `u + e`.
-  obtain ⟨P, hPc, hP⟩ := hsync n i hi (committed_participating r.toLRun n hci) j hj
-  have hPc' : r.clk P ≤ u + e := le_trans hPc (add_le_add_right (le_max_right _ _) _)
-  have hrefP : r.ref (max n P) ≤ u + e :=
-    r.ref_le (r.clk_max_le' (le_trans hcu hue) hPc') (le_trans hgu hue)
-  -- Every proposer's entry assigned (or `j` done) by `u + e + δ`.
+  have hgu : r.gst ≤ u := le_trans (r.gst_le_ref n) hu
+  have hcu : r.clk n ≤ u := le_trans (r.clk_le_ref n) hu
   have hB1 : u + e ≤ u + e + sch.δ := le_add_of_nonneg_right hδ
+  have hrefP : r.ref (max n P) ≤ u + e :=
+    r.ref_le (r.clk_max_le' (le_trans hcu hue) hPc) (le_trans hgu hue)
+  have hgate : (r.at' P).participating j = true ∨ (r.at' P).declined j = true :=
+    hP.imp id And.left
+  -- Every proposer's entry assigned (or `j` done) by `u + e + δ`.
   obtain ⟨N2, hN2, hc2, hall⟩ := r.withinFrom_forall
     (fun J st => thS.is_proposer J = true → AssignedOrDone st j J)
     (fun J k h hJ => (h hJ).step) n (u + e + sch.δ) (le_trans hcu (le_trans hue hB1))
     (Finset.univ : Finset node).toList
     (fun J _ => by
       by_cases hJ : thS.is_proposer J = true
-      · obtain ⟨k, hk, hck, hk'⟩ := within_assigned sch hTJ hab hj hJ
-          (proofs_of_finalized r.toLRun hi hci J hJ) hP (B := u + e + sch.δ)
-          (r.bufWindow_le
-            (le_trans (add_le_add_right (le_max_left _ _) _) hB1)
-            (by gcongr))
+      · have hk : r.WithinFrom n (u + e + sch.δ) (fun st => AssignedOrDone st j J) := by
+          rcases hP with hP | ⟨hd, hnp⟩
+          · exact within_assigned sch hTJ hab hj hJ
+              (proofs_of_finalized r.toLRun hi hci J hJ) hP
+              (r.bufWindow_le (le_trans (add_le_add hu he) hB1) (by gcongr))
+          · have hneg : (r.at' n).msg_commitqc_neg i J = true := by
+              rcases Chorus.reachable_local_committed_complete (r.reachable n) i ⟨hi, hci⟩ J hJ
+                with ⟨M, hM⟩ | hN
+              · exact absurd (Chorus.reachable_committed_pos_participating (r.reachable n)
+                  i J M ⟨hi, hM⟩) hnp
+              · exact (Chorus.reachable_committed_neg_fast_cert (r.reachable n) i J
+                  ⟨hi, hN⟩).resolve_left hnp
+            exact within_assigned_neg_fast sch hTJ hab hj hJ hi hneg (Or.inr hd)
+              (r.bufWindow_le
+                (le_trans (add_le_add hu (le_trans (sch.bound_le_Δ _) he)) hB1) (by gcongr))
+        obtain ⟨k, hk, hck, hk'⟩ := hk
         exact ⟨k, hk, hck, fun _ => hk'⟩
       · exact ⟨n, le_rfl, le_trans hcu (le_trans hue hB1), fun h => absurd h hJ⟩)
-  have hbound : u + e + sch.δ + sch.δ = max (r.clk n) r.gst + sch.dtot d := by
-    simp only [hu, he, Schedule.dtot, Ltot, TLRun.ref, two_nsmul, add_assoc]
   have hB2 : u + e + sch.δ ≤ u + e + sch.δ + sch.δ := le_add_of_nonneg_right hδ
   by_cases hdone : (r.at' N2).local_committed j = true
-  · exact ⟨N2, by rw [← hbound]; exact le_trans hc2 hB2, hdone⟩
+  · exact ⟨N2, le_trans hc2 hB2, hdone⟩
   · have hall2 : ∀ J, thS.is_proposer J = true →
         (∃ m, (r.at' N2).local_committed_pos j J m = true) ∨
           (r.at' N2).local_committed_neg j J = true := fun J hJ => by
@@ -441,23 +423,57 @@ theorem totality [Fintype node] (sch : Schedule view time) (d : time) :
       · exact absurd h hdone
     have hrefN2 : r.ref N2 ≤ u + e + sch.δ := r.ref_le hc2 (le_trans hgu (le_trans hue hB1))
     have hrefN2P : r.ref (max N2 P) ≤ u + e + sch.δ :=
-      r.ref_le (r.clk_max_le' hc2 (le_trans hPc' hB1)) (le_trans hgu (le_trans hue hB1))
-    obtain ⟨k, -, hck, hk⟩ := within_finalized sch hTJ hab hj hall2 hP
+      r.ref_le (r.clk_max_le' hc2 (le_trans hPc hB1)) (le_trans hgu (le_trans hue hB1))
+    obtain ⟨k, -, hck, hk⟩ := within_finalized sch hTJ hab hj hall2 hgate
       (B := u + e + sch.δ + sch.δ)
       (r.bufWindow_le (by gcongr) (by gcongr))
-    exact ⟨k, by rw [← hbound]; exact hck, hk⟩
+    exact ⟨k, hck, hk⟩
+
+/-- **`d_tot`-totality** (Proposition 4 (`prop:chorus-totality`)), in the tolerance-parametric
+form: `TotalityClaim sch d` at every schedule and every tolerance `d`, over a
+finite validator set. If a correct validator `i` finalizes at index `n`,
+every correct validator `j` finalizes by `max(clk n, GST) + max(Δ, d) + 2δ`.
+
+Write `u = max(clk n, GST)` and `e = max(Δ, d)`. `i` participates or has
+declined at `n` (`committed_participating_or_declined`). If it participates,
+`j` participates at some `P` with clock at most `u + d ≤ u + e`
+(synchronized participation). If it does not, it has declined, and `j`
+participates or has declined at such a `P` (synchronized declining). Either
+way `totality_from` at the base `u`. -/
+theorem totality [Fintype node] (sch : Schedule view time) (d : time) :
+    TotalityClaim (nset := nset) sch d thS thM := by
+  mvba_inst
+  intro r hTJ hsync hdecl hab n i hi hci j hj
+  set u := r.ref n with hu
+  set e := max sch.Δ d with he
+  have hbound : u + e + sch.δ + sch.δ = max (r.clk n) r.gst + sch.dtot d := by
+    simp only [hu, he, Schedule.dtot, Ltot, TLRun.ref, two_nsmul, add_assoc]
+  have key : ∃ P, r.clk P ≤ u + e ∧ ((r.at' P).participating j = true ∨
+      ((r.at' P).declined j = true ∧ ¬ (r.at' n).participating i = true)) := by
+    by_cases hpi : (r.at' n).participating i = true
+    · obtain ⟨P, hPc, hP⟩ := hsync n i hi hpi j hj
+      exact ⟨P, le_trans hPc (add_le_add_right (le_max_right _ _) _), Or.inl hP⟩
+    · obtain ⟨P, hPc, hP⟩ := hdecl n i hi
+        ((Chorus.reachable_committed_participating_or_declined (r.reachable n) i
+          ⟨hi, hci⟩).resolve_left hpi) j hj
+      exact ⟨P, le_trans hPc (add_le_add_right (le_max_right _ _) _),
+        hP.imp id (fun h => ⟨h, hpi⟩)⟩
+  obtain ⟨P, hPc, hP⟩ := key
+  obtain ⟨m, hm, hc⟩ := totality_from sch hTJ hab hi hci hj le_rfl (le_max_left _ _) hPc hP
+  exact ⟨m, by rw [← hbound]; exact hm, hc⟩
 
 /-- **The paper's `d_tot = Δ`** (Proposition 4 (`prop:chorus-totality`)): at `δ = 0` and the
-paper's tolerance `d = Δ` (Δ-synchronized participation), once a correct
+paper's tolerance `d = Δ` (Δ-synchronized participation and declining), once a correct
 validator finalizes at clock `c`, every correct validator finalizes by
 `max(c, GST) + Δ`. `totality` at `d = Δ`, read through `Ltot_paper`. -/
 theorem totality_paper [Fintype node] (sch : Schedule view time) (hδ0 : sch.δ = 0)
     (r : TChorusRun thS thM time) (hTJ : TimedJustice sch r)
-    (hsync : SyncParticipationWithin sch.Δ r) (hab : NoAbandonBeforeFinalizing r.toLRun)
+    (hsync : SyncParticipationWithin sch.Δ r) (hdecl : SyncDecliningWithin sch.Δ r)
+    (hab : NoAbandonBeforeFinalizing r.toLRun)
     (n : Nat) (i : node) (hi : ¬ nset.is_byz i = true) (hc : (r.at' n).local_committed i = true)
     (j : node) (hj : ¬ nset.is_byz j = true) :
     ∃ m, r.clk m ≤ max (r.clk n) r.gst + sch.Δ ∧ (r.at' m).local_committed j = true := by
-  have h := totality (nset := nset) sch sch.Δ r hTJ hsync hab n i hi hc j hj
+  have h := totality (nset := nset) sch sch.Δ r hTJ hsync hdecl hab n i hi hc j hj
   have hd : sch.dtot sch.Δ = sch.Δ := by
     simp only [Schedule.dtot]; rw [hδ0]; exact Ltot_paper sch.Δ
   rwa [hd] at h
@@ -477,10 +493,10 @@ info: 'Cadence.TLRun.withinFrom_of_bufferedFair' depends on axioms: [propext, Cl
 #print axioms Cadence.TLRun.withinFrom_of_bufferedFair
 
 /--
-info: 'Chorus.committed_participating' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Chorus.totality_from' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms Chorus.committed_participating
+#print axioms Chorus.totality_from
 
 /--
 info: 'Chorus.totality' depends on axioms: [propext, Classical.choice, Quot.sound]

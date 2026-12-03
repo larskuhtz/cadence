@@ -521,8 +521,12 @@ ACS's `Δ` the system's: in every composed run that meets the timing model
 (`SysSync`), every slot's Chorus part meets every condition Chorus's
 contract instance (`Chorus.chorusWithTotality`) takes from its caller —
 Δ-synchronized participation (Definition 5
-(`def:delta-synchronized-participation`)), no abandonment before
-finalizing (C1), no start before `D − Δ` (C2). So Chorus's timed claims
+(`def:delta-synchronized-participation`)), Δ-synchronized declining, no
+abandonment before finalizing (C1), no start before `D − Δ` (C2). The
+declining condition is there because the contract's Totality asks it of
+every caller ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2); within
+Cadence no correct validator declines a slot (the glue's
+`[never_declined]`), so it holds with nothing to synchronize. So Chorus's timed claims
 hold of every slot with no caller premise left
 (`corollary4_bounded_termination`, `corollary4_totality`,
 `corollary4_termination`). -/
@@ -549,6 +553,7 @@ def Corollary4Claim (sch : ConductorSchedule view time vfin)
           well_encoded mvba_init_state)
         (Cadence.mvbaTheory (nodeset := ByzNSet n) mvalid mleader)
       CWT.SyncParticipation (partRun ps) ∧
+      CWT.SyncDeclining (partRun ps) ∧
       (∀ i, ¬ (nsetF).is_byz i = true → ∀ k,
         SCI.abandoned ((partRun ps).at' k) i → ∃ V, SCI.finalized ((partRun ps).at' k) i V) ∧
       (∀ k i, ¬ (nsetF).is_byz i = true → SCI.participating ((partRun ps).at' k) i →

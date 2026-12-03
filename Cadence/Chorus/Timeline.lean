@@ -460,6 +460,9 @@ theorem within_received [Fintype node] (sch : Schedule view time) {r : TChorusRu
             (fun _ _ h => Or.inl ⟨m, receive_vote_pos_effect h⟩)
             (fun n hn _ hnot => ⟨ha, fun _ => enabled_receive_vote_pos hi hJ
               (correct_vote_valid (r.reachable n) ha (hcast n hn))
+              (Chorus.reachable_vote_pos_sig_share (r.reachable n) a J m ⟨ha,
+                r.mono (P := fun st => st.msg_vote_pos_sig a J m = true)
+                  (fun k hk => msg_vote_pos_sig_mono (r.steps k) a J m hk) hsm n hn⟩)
               (r.mono (P := fun st => st.msg_vote_pos_sig a J m = true)
                 (fun k hk => msg_vote_pos_sig_mono (r.steps k) a J m hk) hsm n hn)
               (r.mono (P := fun st => st.msg_vote_chunk a J m = true)
@@ -568,7 +571,9 @@ theorem within_fb_sig [Fintype node] (sch : Schedule view time) {r : TChorusRun 
        (correct_vote_pos (r.reachable n) (hqvh a0 (hq2 a0 ha0).1) (hsig n hn a0 ha0)).2)
       (fun a ha => ⟨hsig n hn a ha,
         (correct_vote_pos (r.reachable n) (hqvh a (hq2 a ha).1) (hsig n hn a ha)).1,
-        correct_vote_valid (r.reachable n) (hqvh a (hq2 a ha).1) (hcast n hn a (hq2 a ha).1)⟩)
+        correct_vote_valid (r.reachable n) (hqvh a (hq2 a ha).1) (hcast n hn a (hq2 a ha).1),
+        Chorus.reachable_vote_pos_sig_share (r.reachable n) a J M0
+          ⟨hqvh a (hq2 a ha).1, hsig n hn a ha⟩⟩)
       hwe hnf
   · -- None, and none ever appears among `i`'s receipts: each receipt is the
     -- sender's signed entry, frozen since `Nv`. `fb_sign_neg` once `i` holds

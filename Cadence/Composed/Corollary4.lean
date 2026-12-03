@@ -262,6 +262,21 @@ theorem sync_slot [IsOrderedAddMonoid time] (sch : ConductorSchedule view time v
   rw [partRun_at'] at hp
   exact partSync_composed n f hf is_byz hbyz sch rows po sch.mvba.Δ_pos.le h hi hp hj
 
+omit [IsOrderedCancelAddMonoid time] [Archimedean time] in
+/-- **Δ-synchronized declining on slot `x`'s part**, the form Chorus's
+`SyncDeclining` takes: within Cadence no correct validator declines a slot
+(the glue's `[never_declined]`), so there is nothing to synchronize. -/
+theorem decl_slot (Δ : time) {x : ℕ} (ps : (PS x).Projection ((LS x) r).toLRun) :
+    ∀ k i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true →
+      ((partRun ps).at' k).2.declined i = true →
+      ∀ j, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz j = true →
+        (partRun ps).byGstBound ((partRun ps).clk k) Δ
+          (fun st => st.2.participating j = true ∨ st.2.declined j = true) := by
+  intro k i hi hd
+  rw [partRun_at'] at hd
+  exact absurd hd (inv_never_declined (slot_ord := GI) (fm := fmF n f hf is_byz hbyz) (orch := OSI)
+    (sc := SCI) (r.reachable _) hi)
+
 /-! ### The two directions of the loop -/
 
 variable (sch : ConductorSchedule view time vfin)
@@ -312,6 +327,7 @@ theorem caller_totality
     (orch := OSI) (sc := SCI) rows (sc_participate_exists n f hf is_byz hbyz) hi ho
   obtain ⟨ps, hps⟩ := hslot x ⟨m0, i, hi, hp0⟩
   have htot := (CWT).totality (partRun ps) hps (sync_slot n f hf is_byz hbyz sch rows po hos ps)
+    (decl_slot n f hf is_byz hbyz sch.Δ ps)
     (c1_slot n f hf is_byz hbyz ps) ((PS x).cover ((LS x) r).toLRun (po.entry k)) i v hi
     (by rw [partRun_at'_cover]; exact hfin) j hj
   obtain ⟨m1, hm1, V', hV'⟩ := composed_byGst_of_cover ps (po.entry k) _ _ htot
@@ -429,15 +445,18 @@ include hprop hrot in
 conditions** — in every admissible composed run, every started slot's
 Chorus part meets every condition Chorus's timed claims take from their
 caller: Δ-synchronized participation (Definition 5
-(`def:delta-synchronized-participation`)), no abandonment before finalizing
-(C1) and no start before `D − Δ` (C2). The first is the Conductor's
-`d_tot`-Totality (Lemma 15 (`lemma:conductor-totality`)) read through the
-glue's `on_open`, as the paper's proof says; C1 and C2 are the glue's
-invariants with the Conductor's integrity. -/
+(`def:delta-synchronized-participation`)), Δ-synchronized declining, no
+abandonment before finalizing (C1) and no start before `D − Δ` (C2). The
+first is the Conductor's `d_tot`-Totality (Lemma 15
+(`lemma:conductor-totality`)) read through the glue's `on_open`, as the
+paper's proof says; the second holds because no correct validator declines
+a slot within Cadence (`decl_slot`); C1 and C2 are the glue's invariants
+with the Conductor's integrity. -/
 theorem corollary4_conditions (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r)
     (hstart : StartTimes sch thO) (hunb : StartsUnbounded thO) (hΔ : TA.Δ = sch.Δ)
     {x : ℕ} (ps : (PS x).Projection ((LS x) r).toLRun) :
     (CWT).SyncParticipation (partRun ps) ∧
+    (CWT).SyncDeclining (partRun ps) ∧
     (∀ i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true → ∀ k,
       (SCI).abandoned ((partRun ps).at' k) i → ∃ V, (SCI).finalized ((partRun ps).at' k) i V) ∧
     (∀ k i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true →
@@ -446,6 +465,7 @@ theorem corollary4_conditions (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r
   obtain ⟨rows, ⟨po, hpo⟩, hslot⟩ := hs
   have hsync := openings_sync n f hf is_byz hbyz sch TA hprop hrot rows hslot po hpo hunb hΔ
   exact ⟨((CWT).syncParticipation_def _).2 (sync_slot n f hf is_byz hbyz sch rows po (hsync x) ps),
+    ((CWT).syncDeclining_def _).2 (decl_slot n f hf is_byz hbyz sch.Δ ps),
     c1_slot n f hf is_byz hbyz ps, c2_slot n f hf is_byz hbyz sch TA hstart po hpo ps⟩
 
 include hprop hrot in
@@ -471,7 +491,7 @@ theorem corollary4_bounded_termination (hs : SysSync n f hf is_byz hbyz (A := A)
         (partRun ps).byTime t (fun st => (SCI).participating st i)) →
       ∀ j, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz j = true →
         (partRun ps).byGstBound t (CWT).ℓ (fun st => ∃ V, (SCI).finalized st j V) := by
-  obtain ⟨h1, h2, h3⟩ := corollary4_conditions n f hf is_byz hbyz sch TA hprop hrot hs hstart hunb hΔ ps
+  obtain ⟨h1, -, h2, h3⟩ := corollary4_conditions n f hf is_byz hbyz sch TA hprop hrot hs hstart hunb hΔ ps
   exact (CWT).bounded_termination (partRun ps) hps h1 h2 h3
 
 include hprop hrot in
@@ -491,6 +511,7 @@ theorem corollary4_totality (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r)
   have hsync := openings_sync n f hf is_byz hbyz sch TA hprop hrot rows hslot po hpo hunb hΔ
   exact (CWT).totality (partRun ps) hps
     (((CWT).syncParticipation_def _).2 (sync_slot n f hf is_byz hbyz sch rows po (hsync x) ps))
+    (((CWT).syncDeclining_def _).2 (decl_slot n f hf is_byz hbyz sch.Δ ps))
     (c1_slot n f hf is_byz hbyz ps)
 
 include hprop hrot in

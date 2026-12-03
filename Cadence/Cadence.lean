@@ -646,7 +646,12 @@ that invokes `S[s].decline()`
 frames keep the instance's record still under its internal steps and under
 the three inputs the handlers do give. So the caller condition Chorus's
 totality takes for declining (`SyncDeclining`) holds of every slot's
-instance with nothing to synchronize. -/
+instance with nothing to synchronize.
+
+The invariant belongs to this glue, which has no gate. The glue of the
+fixed schedule invokes `decline()` from its gate, and this invariant goes
+with the stage that brings the gate here
+([FixedSchedule.md](../docs/FixedSchedule.md) §6, stage X1). -/
 invariant [never_declined]
   ∀ (i : node) (s : slot),
     ¬ fm.byz i → ¬ declined i s

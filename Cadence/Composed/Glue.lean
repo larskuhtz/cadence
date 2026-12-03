@@ -149,6 +149,12 @@ theorem inv_participating_opened {i : node} {x : slot} (hi : ¬ fm.byz i)
     (h : sc.participating (st.sc_state x) i) : orch.opened st.os i x :=
   Cadence.reachable_participating_opened hr i x ⟨hi, h⟩
 
+/-- No correct validator has declined a slot (the glue's
+`[never_declined]`). -/
+theorem inv_never_declined {i : node} {x : slot} (hi : ¬ fm.byz i) :
+    ¬ sc.declined (st.sc_state x) i :=
+  Cadence.reachable_never_declined hr i x hi
+
 theorem inv_abandoned_finalized {i : node} {x : slot} (hi : ¬ fm.byz i)
     (h : sc.abandoned (st.sc_state x) i) : ∃ v, sc.finalized (st.sc_state x) i v :=
   Cadence.reachable_abandoned_after_finalize hr i x ⟨hi, h⟩

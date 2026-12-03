@@ -28,6 +28,25 @@ veil_large_clump_budgets
 
 namespace Chorus.Proofs
 
+/- Written out: the solver took over 10 s on this cell locally, and `vote`'s
+cell for the same property varies up to the budget on CI's runner
+([Vote.lean](Vote.lean)). `decline` signs only `⊥` entries, so the
+post-state's premise `no_equivocation` gives the pre-state's, and the
+pre-state invariant is the goal: no positive signature changes. -/
+#prove_vc Chorus decline fb_neg_qv_no_pos_quorum by
+  unveil_local
+  veil_inv_have h_old := fb_neg_qv_no_pos_quorum
+  intro _hbyz _hpart _hab _hph _hnv hne1 hne2 hne3 hnie R J QV q M hR haux hq
+  have hne2' : ∀ r j m, st.msg_vote_pos_sig r j m = true → st.msg_vote_neg_sig r j = false := by
+    intro r j m h
+    have hn := hne2 r j m h
+    cases hneg : st.msg_vote_neg_sig r j
+    · rfl
+    · exfalso; apply hn; split
+      · rename_i hir; subst hir; exact Or.inl hneg
+      · exact hneg
+  exact h_old hne1 hne2' hne3 hnie R J QV q M hR haux hq
+
 #prove_action Chorus decline
 
 end Chorus.Proofs
