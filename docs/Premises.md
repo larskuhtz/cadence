@@ -65,37 +65,152 @@ its own section, §10.
 
 ## 0. The composed system: the premises of the end claims
 
-*On this branch the composed system runs the gate in place of the
-Conductor ([FixedSchedule.md](FixedSchedule.md) §2.1). Its timed claims on
-the fixed schedule (Corollary 4, bounded concurrency, Liveness, censorship
-resistance) and their premises are stage X2 of
-[FixedSchedule.md](FixedSchedule.md) §6. The paper's composed claims at the
-Conductor, with the premises this section lists for them, are proven on
-`master`; [FixedSchedule.md](FixedSchedule.md) §6 (X1) says what this
-branch removed. The composed system's safety claims take no run premise
-(§1).*
+*Read this section first. It is the whole list of what the composed timed
+claims on the fixed schedule assume, with the gate in place of the
+Conductor ([FixedSchedule.md](FixedSchedule.md) §2.1). Every condition one
+module needs from the other is discharged inside the composition (§0.4), so
+what remains is about the environment and the configuration: the network
+and the schedule, the fairness of each module's correct steps, and the seam
+between Chorus and the MVBA. The premises are fixed and type-checked in
+[Composed/Schedule.lean](../Cadence/Composed/Schedule.lean) and
+[Composed/GateSchedule.lean](../Cadence/Composed/GateSchedule.lean); each
+line names the Lean lemma that uses it. One model meeting them all at once
+is stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0.5). The paper's
+composed claims at the Conductor are proven on `master`. The composed
+system's safety claims take no run premise (§1).*
+
+**The premises by name.** The right column says where the premise sits in
+the claims' statements, and the sections below take them in that order.
+
+| Premise (tag) | In the statement | Below |
+|---|---|---|
+| Validators and faults | `n`, `f`, the fault pattern `fmF`; the time theory | §0.2 |
+| Partial synchrony, (Δδ-justice), (Δ-justice) | inside `SlotAdmissible` | §0.3 |
+| Local steps take no time (`δ = 0`) | `GateSchedule.δ_zero`, `GlueRows` | §0.2, §0.3 |
+| Synchronized clocks, (P-phase), (T-timer), (P-open) | inside `SlotAdmissible` and `OrchAdmissible` | §0.3 |
+| Fair scheduling, (F-justice) | inside `SlotAdmissible` | §0.3 |
+| The configuration | `GateSchedule`, `GateWidth`, `StartTimes`; `GenesisBeforeStart` (Liveness, Recovery, censorship resistance); `ParamAssumption` (Recovery, censorship resistance) | §0.2 |
+| Correct MVBA leaders, (A-leader-rotation-k) | `hrot : Mvba.LeaderRotation …` | §0.2 |
+| A proposer per slot | `hprop` | §0.2 |
+| The certificate bridge, (ValidBridge) | inside `SlotAdmissible` | §0.3 |
+| On time at the deadline, (P-incl) | `SlotInclusive` (censorship resistance only) | §0.3 |
+| A proposal to make | `∃ m, well_encoded m` (censorship resistance only) | §0.2 |
+
+`SysSync` is `GlueRows ∧ OrchAdmissible ∧ SlotAdmissible`: the whole run
+premise. `OrchAdmissible` is the gate's timing model on its part of the
+run (§10.3), `SlotAdmissible` Chorus's on the part of every slot a correct
+validator participates in or has declined (§3–§5).
 
 ### 0.1 The claims
 
-At the gate, stage X2 (§0).
+| Claim | What it says | Proven by |
+|---|---|---|
+| `Composed.Corollary4Claim` — Corollary 4 (`cor:chorus-correctness-within-cadence`) | in every admissible composed run, every slot's Chorus part meets every condition Chorus's timed contract takes from its caller: Δ-synchronized participation, Δ-synchronized declining, C1, C2, and participation or decline by `T_s = max(GST, D_s)`. Chorus's finalization by `T_s + Λ`, `ℓ`-Termination, `d_tot`-Totality and Termination then hold of every slot with no caller premise left | `Composed.corollary4`; `Composed.corollary4_finalization`, `…_bounded_termination`, `…_totality`, `…_termination` ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)) |
+| `Composed.BoundedConcurrencyClaim B` — Lemma 5 (`lemma:cadence-bounded-concurrency`) at `𝓑 = B` | at every reachable state, no correct validator participates in `B + 1` slot instances it has not abandoned | `Composed.boundedConcurrency` ([Composed/Concurrency.lean](../Cadence/Composed/Concurrency.lean)) |
+| `Composed.LivenessClaim` — Liveness (Definition 2 (`def:liveness`)) in the fixed schedule's form | every slot `s` has a vector of slot `s` in every correct validator's local log by `T_s + Λ` | `Composed.liveness` ([Composed/Liveness.lean](../Cadence/Composed/Liveness.lean)) |
+| `Composed.RecoveryClaim` — `Λ`-Recovery (the paper's counterpart is Lemma 16 (`lemma:conductor-recovery`)) | every slot starting at least `Λ` after GST is opened, and participated in, by every correct validator by its starting time | `Composed.recovery` ([Composed/Liveness.lean](../Cadence/Composed/Liveness.lean)) |
+| `Composed.CensorshipClaim` — censorship resistance (Definition 3 (`def:censorship-resistance`)) with `c = Λ` | for every slot `s` starting at least `Λ` after GST and every correct proposer `j` of `s`, `j` proposes some `P`, and every correct validator appends by `T_s + Λ` a vector of slot `s` that holds `P` for `j` | `Composed.censorship` ([Composed/Censorship.lean](../Cadence/Composed/Censorship.lean)) |
+
+The constants are Chorus's contract instance's: `Λ`, `d_tot = Δ` and the
+deadlines of `Chorus.chorusWithTotality` (`Composed.cwt_Λ`,
+`Composed.cwt_d_tot`, `Composed.cwt_deadline`). Lemma 5 takes only
+`GateWidth`. Corollary 4 takes the lines marked (C4) below; Liveness takes
+those and `GenesisBeforeStart`; Recovery takes Liveness's and the parameter
+assumption; censorship resistance takes Recovery's and the two marked (CR).
 
 ### 0.2 The instance and the configuration
 
-At the gate, stage X2 (§0).
+* **`n = 3f + 1`, at most `f` Byzantine, one fault pattern** (`fmF`) —
+  "correct" is one notion for the gate, every slot's Chorus and the glue,
+  used in every Chorus quorum argument through Chorus's instance (§2.1).
+  (C4)
+* **Chorus's configuration** at the system's (`Cadence.chorusTheory`,
+  `Cadence.mvbaTheory`), with the view enumeration, (A-leader-rotation-k)
+  (`hrot`, §2.3, §2.5) and a cancellative, Archimedean time (§2.6) — the
+  configuration at which Chorus's contract instance
+  `Chorus.chorusWithTotality` is formed, used in `Composed.caller_totality`
+  and `Composed.caller_finalization`. (C4)
+* **The slot has a proposer** (`hprop`, §2.10) — forms Chorus's contract
+  instance, and no step of the composed proofs uses it otherwise. (C4)
+* **The proposers** — the glue's per-slot proposer assignment is Chorus's
+  by construction in the censorship claim (`is_proposer j` in every slot),
+  so no tie between the two is assumed.
+* **A well-encoded root exists** (`∃ m, well_encoded m`) — a correct
+  proposer has a proposal to submit, used in the `on_propose` row's
+  enabledness (`Chorus.propose_exists` in `Composed.censorship_of`). (CR)
+* **`GateSchedule`** — one `Δ`, one `δ`, the MVBA's constants, each slot's
+  deadline, the gate's width `B ≥ 1` and the spacing `τ ≥ 0` of the
+  starting times, with two ties:
+  * **`D_eq`** — each slot's deadline is its starting time plus `Δ`, used
+    in C2 (`Composed.c2_slot`) and where `T_s` meets the gate's
+    `start(s) + Δ` (`Composed.caller_finalization`,
+    `Composed.completion_in`). (C4)
+  * **`δ_zero`** — each glue handler runs with its event, and per-slot
+    Totality returns tolerance `Δ` as `Δ`, used in every glue row
+    (`Composed.participating_by`, `Composed.ref_le_bound`) and in
+    `d_tot = Δ` (`Composed.caller_totality`, `Composed.openings_sync`).
+    (C4)
+* **`GateWidth sch.B`** (§10.2) — the gate is `B` slots wide, used in the
+  gate's Totality inside `Composed.openings_sync`, and the only premise of
+  Lemma 5 (`Composed.bounded_concurrency`). (C4)
+* **`StartTimes start₀ τ`** (§10.2) — slot `s` starts at
+  `start₀ + s • τ`, used in C2 (`Composed.c2_slot`), in the gate's
+  completion (`Composed.completion_in`) and in Recovery
+  (`Composed.recovery_in`). (C4)
+* **`GenesisBeforeStart`** (§10.2) — the run does not begin after slot 1
+  starts, used in the gate's completion (`Composed.completion_in`, hence
+  Liveness) and Recovery (`Composed.recovery_in`).
+* **The parameter assumption** `Δ + Λ ≤ B • τ` (`ParamAssumption`, §10.2)
+  — the slot `B` below `s` is finalized before `s` starts, used only in
+  Recovery (`Composed.recovery_in`), hence in censorship resistance.
 
 ### 0.3 The run: `Composed.SysSync`
 
-At the gate, stage X2 (§0).
+* **`GlueRows`** — each glue handler fires within `δ` of its gate, and
+  each correct validator has opened or declined each slot `s` by
+  `max(GST, D_s) + δ` (the decline rule, [FixedSchedule.md](FixedSchedule.md)
+  §2.5): the timed form of the glue's handlers, Algorithm 1, lines 17–26
+  (`line:participate`–`line:pending-remove`), with `open_` used in
+  `Composed.participating_by` and `decline` in `Composed.pod_composed`
+  (C4), `finalize` in `Composed.caller_totality` and
+  `Composed.caller_finalization`, `append` in `Composed.appended_by`, and
+  `propose` in `Composed.censorship_of` (CR).
+* **`OrchAdmissible`** — the gate meets its timing model on its part of
+  the run (`FixedSchedule.Admissible`, which is `FixedSchedule.Sync`,
+  §10.3), used in its clock (`Composed.clock_le`, hence C2) and in the
+  gate's Totality, completion and Recovery (`Composed.openings_sync`,
+  `Composed.completion_in`, `Composed.recovery_in`). (C4)
+* **`SlotAdmissible`** — every slot a correct validator participates in
+  or has declined meets Chorus's timing model on its part of the run
+  (`Chorus.Admissible`, which names §3.1, §3.2, §4.1–§4.3 and §5.1 at the
+  slot's deadline), used in every use of a Chorus field and, through
+  (P-phase), in `Composed.deadline_le_of_passed`. (C4)
+* **`SlotInclusive`** — (P-incl), Chorus's `DeadlineInclusive` (§4.8), on
+  every started slot's part of the run, used in
+  `Chorus.within_proposal_recorded_incl` in `Composed.censorship_of`.
+  (CR)
 
 ### 0.4 What is not a premise: the caller conditions
 
-At the gate, stage X2 (§0): the conditions each module's claims take from
-its caller, Chorus's of §6 and the gate's of §10.4, are to be discharged
-inside the composition.
+Every condition one module's claims take from its caller is a theorem
+about the composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean)):
+
+| condition | of | discharged by |
+|---|---|---|
+| `AllParticipateOrDeclineBy T_s` (§6.7) | Chorus | `Composed.pod_slot` |
+| C1, `NoAbandonBeforeFinalizing` (§6.2) | Chorus | `Composed.c1_slot` |
+| C2, `NoEarlyStart` (§6.3) | Chorus | `Composed.c2_slot` |
+| `SyncParticipationWithin Δ` (§6.4) | Chorus | `Composed.sync_slot` with `Composed.openings_sync` |
+| `SyncDecliningWithin Δ` (§6.4) | Chorus | `Composed.decl_slot`: a decline is never before the deadline (`Composed.declined_phase`, `Composed.deadline_le_of_passed`), and by `max(GST, D_s)` every correct validator participates or has declined |
+| (R-tot) (§10.4) | the gate | `Composed.caller_totality` |
+| (R-fin) (§10.4) | the gate | `Composed.caller_finalization` |
+
+The MVBA's caller conditions (§6.5) are derived inside Chorus's claims
+(§8).
 
 ### 0.5 The composed witness: every line at once
 
-At the gate, stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0).
+At the gate, stage X3 of [FixedSchedule.md](FixedSchedule.md) §6.
 
 ## 1. The claims and their premises
 
@@ -119,6 +234,7 @@ premise; their hypotheses are §2's and the trust items of
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
 | `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` — two correct validators never disagree on a log position, and no correct log has a gap, in the composed system at the gate | the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the gate and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (safety claims: they hold in every reachable state) |
+| `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | stage X3 of [FixedSchedule.md](FixedSchedule.md) §6 (§0.5) |
 
 "Finitely many validators" in the Chorus rows is `Fin n`; the timed claims
 need it through the totality step, and `Chorus.totality` takes it as
@@ -1113,7 +1229,8 @@ first `B` slots and no other.
 * **(R-tot)** `OrchestratorSafety.CallerTotality` at `d` — *Role:* a slot
   whose openings are synchronized within `d` has its completions
   synchronized within `d`. *Plausible:* Chorus's Proposition 4
-  (`prop:chorus-totality`) through the glue.
+  (`prop:chorus-totality`) through the glue; within Cadence it is a
+  theorem, `Composed.caller_totality` (§0.4).
   *Satisfiable:* `FixedSchedule.eagerRun_callerTotality`. *Used in:*
   `FixedSchedule.comp_of_open` in `FixedSchedule.open_sync`, hence all
   three timed claims.
@@ -1129,8 +1246,8 @@ first `B` slots and no other.
   not it is opened ([FixedSchedule.md](FixedSchedule.md) §4.3), and
   passes a finalization on once the slot is opened (§2.5 there; Algorithm
   1, lines 20–22 (`line:upon-finalize`–`line:complete`)).
-  [FixedSchedule.md](FixedSchedule.md) §6 has the stages that discharge it
-  from Chorus and the glue. *Satisfiable:*
+  Within Cadence it is a theorem, `Composed.caller_finalization` (§0.4).
+  *Satisfiable:*
   `FixedSchedule.eagerRun_callerFinalization`. *Used in:*
   `FixedSchedule.complete_by` (the slot itself) and
   `FixedSchedule.opened_by` (the slots behind it).

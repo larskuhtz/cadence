@@ -2,8 +2,9 @@
 
 **Status: a proposal, with its formalization in progress.** §9 says which
 stages are done. The composed protocol's safety is proven for the change
-from stage X1 on; until stage X2 none of its timed properties is: the stages
-before it prove the parts, each under what it assumes of the others. The rules of §2 and the sketches of §4 have had two
+from stage X1 on, and its timed properties from stage X2 on: the stages
+before X2 prove the parts, each under what it assumes of the others, and X2
+discharges those assumptions inside the composition. The rules of §2 and the sketches of §4 have had two
 adversarial readings that were not their author's, one of the rules and one of
 the orchestrator's theorems against this document. Neither found an execution
 that breaks safety, and the second found none that violates what the
@@ -299,8 +300,15 @@ whose Recovery takes the caller's (R-tot) and (R-fin)
 (`OrchestratorSafety.CallerFinalization`,
 [Interfaces.lean](../Cadence/Interfaces.lean)), and "no slot is skipped"
 is the contract field `OrchestratorSafety.no_skip` (§6, X1). The rows assume
-of the caller what §4.3 argues, and no theorem discharges that assumption
-from the per-slot theorem before stage X2. The Safety row is a theorem of
+of the caller what §4.3 argues, and within Cadence that assumption is a
+theorem: (R-tot) and (R-fin) follow from the per-slot theorems through the
+glue (`Composed.caller_totality`, `Composed.caller_finalization`,
+[Composed/Corollary4.lean](../Cadence/Composed/Corollary4.lean); §6, X2).
+The Liveness, Recovery, Censorship resistance and bounded-concurrency rows,
+and Termination by `T_s + Λ`, are theorems of the composed system at the
+gate (`Composed.liveness`, `Composed.recovery`, `Composed.censorship`,
+`Composed.boundedConcurrency`, `Composed.corollary4_finalization`), under
+the premises of [Premises.md](Premises.md) §0. The Safety row is a theorem of
 the composed system at the gate: logs agree position by position
 (`Cadence.system_positional_log_safety`) and a correct log has no gap
 (`Cadence.system_log_gapless`, [System.lean](../Cadence/System.lean)),
@@ -472,8 +480,10 @@ reaches it, at a constant number of messages per slot.
   `Orchestrator`, `FixedSchedule.gateFull` (X1). Of the rows of the composed
   protocol, Safety is a theorem at the gate, logs without gaps included
   (`Cadence.system_positional_log_safety`, `Cadence.system_log_gapless`;
-  X1). Liveness, Censorship resistance, bounded concurrency and Recovery
-  with its rely discharged wait for X2 (§9).
+  X1), and so are Corollary 4, bounded concurrency, Liveness, Recovery and
+  Censorship resistance, with every rely between the two modules discharged
+  inside the composition (X2; [Premises.md](Premises.md) §0 lists what they
+  take). That their premises hold together in one model waits for X3 (§9).
 * **Range messages** are below the model's abstraction. The model has the
   per-slot votes; that a range signature stands for them is one line in the
   network abstraction's soundness contract
@@ -605,7 +615,7 @@ into `fixed-schedule` in order.
 | C4 | `fixed-schedule-c4` | in review, pull request #115 |
 | C5 | `fixed-schedule-c5` | in review, pull request #116 |
 | X1 | `fixed-schedule-x1` | in review, pull request #117 |
-| X2 | | not started |
+| X2 | `fixed-schedule-x2` | in review, pull request #118 |
 | X3 | | not started |
 | X4 | | not started |
 | X5 | | not started |
