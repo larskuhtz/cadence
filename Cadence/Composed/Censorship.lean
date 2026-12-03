@@ -10,13 +10,16 @@ validator appends a vector for `s` that holds `j`'s proposal. The paper's
 proof, in Appendix B.3 (`subsection:correctness_cadence`), followed step by
 step (`censorship_of`):
 
-* Recovery within Cadence opens `s` at `j` by its starting time
-  (`recovery_in`); `j` participates and proposes then (`on_open`,
-  `on_propose`, at `δ = 0`). It has not abandoned `s`, since a finalization
+* Recovery within Cadence opens `s` at every correct validator by its
+  starting time (`recovery_in`), and each participates then (`on_open`, at
+  `δ = 0`), before the deadline. The proposer `j` proposes then
+  (`on_propose`). It has not abandoned `s`, since a finalization
   postdates the deadline (`Chorus.committed_post_deadline`);
-* its chunk reaches every correct validator by the deadline, which records
-  it (`Chorus.within_proposal_recorded_incl`, with (P-incl)), so its
-  proposal is on time;
+* its chunk reaches every correct validator by the deadline, which
+  participates and so records it (`Chorus.within_proposal_recorded_incl`,
+  with (P-incl); recording needs participation,
+  [FixedSchedule.md](../../docs/FixedSchedule.md) §2.3), so its proposal is
+  on time;
 * `𝓡`-Liveness appends a vector for `s` everywhere (`liveness_in`), and
   Chorus's proposal inclusion puts the proposal in it.
 
@@ -85,21 +88,27 @@ variable (sch : ConductorSchedule view time vfin)
 
 omit [Archimedean time] in
 /-- **The core of censorship resistance** (Definition 3
-(`def:censorship-resistance`)): if a correct proposer `j` of slot `s` opens
-it by its starting time, at or after GST, and every correct validator
-appends a vector for `s`, then `j` proposes some `P` and every correct
-validator's vector for `s` includes `P` for `j`. The paper's proof, step by
-step: `j` participates and proposes at the starting time (`on_open`,
-`on_propose`); its chunk reaches every correct validator by the deadline,
-which records it (Chorus's `within_proposal_recorded_incl`, with (P-incl)); so the
-proposal is on time, and Chorus's proposal inclusion puts it in every
-finalized vector, hence in every appended one. -/
+(`def:censorship-resistance`)): if every correct validator opens slot `s`
+by its starting time, at or after GST, and appends a vector for `s`, then a
+correct proposer `j` of `s` proposes some `P` and every correct validator's
+vector for `s` includes `P` for `j`. The paper's proof, step by step:
+every correct validator participates at the starting time (`on_open`), and
+`j` proposes then (`on_propose`); its chunk reaches every correct validator
+by the deadline, which participates before the deadline and so records it
+(Chorus's `within_proposal_recorded_incl`, with (P-incl)); so the proposal
+is on time, and Chorus's proposal inclusion puts it in every finalized
+vector, hence in every appended one. The paper's proof needs the opening of
+the proposer only, because its chunk ingestion needs no participation; here
+the rule records only while the validator participates
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.3), and Recovery opens
+the slot at every correct validator. -/
 theorem censorship_of (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r)
     (hincl : SlotInclusive n f hf is_byz hbyz (A := A) sch r) (hstart : StartTimes sch thO)
     (hwe : ∃ m, well_encoded m = true) {s : ℕ} (hgs : r.gst ≤ thO.start_time s)
     {j : Fin n} (hj : ¬ (fmF n f hf is_byz hbyz).byz j) (hJ : is_proposer j = true)
     (hJg : thG.is_proposer j s = true)
-    (hoj : ∃ m, r.clk m ≤ thO.start_time s ∧ (OSI).opened (r.at' m).os j s)
+    (hopen : ∀ i, ¬ (fmF n f hf is_byz hbyz).byz i →
+      ∃ m, r.clk m ≤ thO.start_time s ∧ (OSI).opened (r.at' m).os i s)
     (hlive : ∀ i, ¬ (fmF n f hf is_byz hbyz).byz i → ∃ m v, (r.at' m).appended i s v = true) :
     ∃ P, (∃ k, (SCI).proposed ((r.at' k).sc_state s) j P) ∧
       ∀ i, ¬ (fmF n f hf is_byz hbyz).byz i →
@@ -112,7 +121,7 @@ theorem censorship_of (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r)
       (ByzNSet n) (byzNodeSetFin n f hf is_byz hbyz) (fun i => (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true) :=
     Mvba.mvbaSafety (Cadence.mvbaTheory (nodeset := ByzNSet n) mvalid mleader)
   obtain ⟨rows, ⟨po, hpo⟩, hslot⟩ := hs
-  obtain ⟨m0, hc0, ho0⟩ := hoj
+  obtain ⟨m0, hc0, ho0⟩ := hopen j hj
   obtain ⟨m1, hc1, hp1⟩ := participating_by n f hf is_byz hbyz sch rows hj hc0 ho0
   rw [max_eq_left hgs] at hc1
   have hstarted : ∃ k i, ¬ (fmF n f hf is_byz hbyz).byz i ∧
@@ -179,22 +188,43 @@ theorem censorship_of (hs : SysSync n f hf is_byz hbyz (A := A) sch TA r)
   have hweP : well_encoded P = true :=
     run_proposed_of (slot_ord := GI) (fm := fmF n f hf is_byz hbyz) (orch := OSI) (sc := SCI)
       (W := fun p => well_encoded p = true) (fun _ _ _ _ h => Chorus.propose_well_encoded h.2) hj s np P hP
-  -- Every correct validator records it, on the slot's labelled run.
-  set cp := (PS s).cover ((LS s) r).toLRun np with hcpdef
-  have hsig : (r'.at' cp).msg_proposer_signed j P = true := by rw [(hcov np).1]; exact hP
+  -- Every correct validator records it, on the slot's labelled run: it has
+  -- opened the slot by the starting time, so it participates then, before
+  -- the deadline (`record_chunk`'s guard).
   have hX : max (thO.start_time s) r'.gst + (sch.toFamilySchedule.at s).Δ ≤
       (sch.toFamilySchedule.at s).D := by
     rw [hgst, show (partRun ps).gst = r.gst from rfl, max_eq_left hgs, hD]
     exact le_rfl
-  have hrec := fun i (hi : ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true) =>
-    Chorus.within_proposal_recorded_incl (sch.toFamilySchedule.at s) hDI hj hJ ((hcov np).2.trans hcnp') hsig hX hi
+  have hrec : ∀ i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true →
+      ∃ k, (r'.at' k).local_entry_pos i j P = true := fun i hi => by
+    obtain ⟨mi0, hci0, hoi0⟩ := hopen i hi
+    obtain ⟨mi1, hci1, hpi1⟩ := participating_by n f hf is_byz hbyz sch rows hi hci0 hoi0
+    rw [max_eq_left hgs] at hci1
+    have hcM : r.clk (max np mi1) ≤ thO.start_time s := r.clk_max_le' hcnp' hci1
+    -- The slot's state at a composed index by the starting time at which
+    -- `j` has proposed and `i` participates.
+    have hPM : (r'.at' ((PS s).cover ((LS s) r).toLRun (max np mi1))).msg_proposer_signed j P = true := by
+      rw [(hcov (max np mi1)).1]
+      exact run_proposed_mono (slot_ord := GI) (fm := fmF n f hf is_byz hbyz) (orch := OSI)
+        (sc := SCI) hP _ (le_max_left np mi1)
+    have hpM : (r'.at' ((PS s).cover ((LS s) r).toLRun (max np mi1))).participating i = true := by
+      rw [(hcov (max np mi1)).1]
+      exact run_participating_mono (slot_ord := GI) (fm := fmF n f hf is_byz hbyz) (orch := OSI)
+        (sc := SCI) hpi1 _ (le_max_right np mi1)
+    have hphM : (r'.at' ((PS s).cover ((LS s) r).toLRun (max np mi1))).phase =
+        Chorus.Phase_EnumClass.pre_deadline := by
+      rw [(hcov (max np mi1)).1]
+      exact hpre _ hcM
+    obtain ⟨k, -, hk⟩ := Chorus.within_proposal_recorded_incl (sch.toFamilySchedule.at s) hDI hj hJ
+      ((hcov (max np mi1)).2.trans hcM) hPM hX hi hpM hphM
+    exact ⟨k, hk⟩
   obtain ⟨K, -, hK⟩ := r'.toLRun.eventually_forall
     (P := fun i st => ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true → st.local_entry_pos i j P = true)
     (fun a k h hi => Chorus.local_entry_pos.mono (r'.steps k) a j P (h hi)) 0 (List.finRange n)
     (fun a _ => by
       by_cases ha : (byzNodeSetFin n f hf is_byz hbyz).is_byz a = true
       · exact ⟨0, le_rfl, fun h => absurd ha h⟩
-      · obtain ⟨k, -, hk⟩ := hrec a ha
+      · obtain ⟨k, hk⟩ := hrec a ha
         exact ⟨k, Nat.zero_le _, fun _ => hk⟩)
   have hon : (SCI).on_time ((r.at' (ps.entry K)).sc_state s) j P := by
     have h2 : ((r.at' (ps.entry K)).sc_state s).2 = r'.at' K := by rw [hat, partRun_at']; rfl
@@ -223,7 +253,9 @@ include hprop hrot in
 (`thm:conductor-correctness`)'s `𝓡`): Recovery within Cadence opens the
 slot at the proposer by its starting time (`recovery_in`), `𝓡`-Liveness
 appends a vector for it everywhere (`liveness_in`), and
-`censorship_of` puts the proposal in each. -/
+`censorship_of` puts the proposal in each. Recovery also supplies the
+participation that recording a proposal needs: it opens the slot at every
+correct validator by the starting time, not only at the proposer. -/
 theorem censorship :
     CensorshipClaim n f hf is_byz hbyz (A := A) (is_proposer := is_proposer) (well_encoded := well_encoded)
       (mvba_init_state := mvba_init_state) (mvalid := mvalid) (mleader := mleader)
@@ -231,9 +263,9 @@ theorem censorship :
   fun hstart hshift hunb hwin hΔ hℓ hwe _ _ r hs hincl s hs' j hj hJ => by
     have hgs : r.gst ≤ thO.start_time s :=
       le_trans (le_add_of_nonneg_right (nsmul_nonneg sch.τ_pos.le _)) hs'
-    obtain ⟨m, hm, ho⟩ := recovery_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift hunb hwin hΔ hℓ
-      s hs' j hj
-    exact censorship_of n f hf is_byz hbyz sch TA hs hincl hstart hwe hgs hj hJ hJ ⟨m, hm, ho⟩
+    exact censorship_of n f hf is_byz hbyz sch TA hs hincl hstart hwe hgs hj hJ hJ
+      (fun i hi => recovery_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift hunb hwin hΔ hℓ
+        s hs' i hi)
       (fun i hi => by
         obtain ⟨m, v, ha, -⟩ := liveness_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift hunb hwin
           hΔ hℓ s hs' i hi
@@ -249,9 +281,9 @@ theorem censorship_sharp :
   fun hstart hshift hunb hwin hΔ hℓ hwe _ _ r hs hincl s hs' j hj hJ => by
     have hgs : r.gst ≤ thO.start_time s :=
       le_trans (le_add_of_nonneg_right (nsmul_nonneg sch.τ_pos.le _)) hs'
-    obtain ⟨m, hm, ho⟩ := recovery_sharp_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift hunb hwin
-      hΔ hℓ s hs' j hj
-    exact censorship_of n f hf is_byz hbyz sch TA hs hincl hstart hwe hgs hj hJ hJ ⟨m, hm, ho⟩
+    exact censorship_of n f hf is_byz hbyz sch TA hs hincl hstart hwe hgs hj hJ hJ
+      (fun i hi => recovery_sharp_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift hunb hwin
+        hΔ hℓ s hs' i hi)
       (fun i hi => by
         obtain ⟨m, v, ha, -⟩ := liveness_sharp_in n f hf is_byz hbyz sch TA hprop hrot hs hstart hshift
           hunb hwin hΔ hℓ s hs' i hi

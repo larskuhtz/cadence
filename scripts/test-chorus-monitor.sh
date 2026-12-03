@@ -36,6 +36,7 @@ check "positive fast-path is ACCEPTED"     "$TRACES/fast_path_positive.jsonl"   
 check "negative fast-path (impl) ACCEPTED"  "$TRACES/fast_path_negative.jsonl"       "ACCEPTED"     0
 check "vote before deadline rejected"       "$TRACES/reject_early_vote.jsonl"        "NOT ACCEPTED" 1
 check "premature finalize rejected"         "$TRACES/reject_premature_finalize.jsonl" "NOT ACCEPTED" 1
+check "record before participating rejected" "$TRACES/reject_record_before_participate.jsonl" "NOT ACCEPTED" 1
 
 echo
 if [[ "$fail" == 0 ]]; then echo "ALL PASS"; else echo "SOME FAILED"; fi

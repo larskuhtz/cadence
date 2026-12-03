@@ -34,6 +34,13 @@ documentation (§5.10). What the paper side should look at is §6. The tag
 target, arXiv v2 with the MVBA from the supplement at `eb1bb51`, is tagged
 `paper-target/arxiv-v2`.
 
+**On the branch `fixed-schedule` the protocol is changed on purpose.**
+[FixedSchedule.md](FixedSchedule.md) is the specification of the change,
+and its §9 says which stages have reached the models. A model a stage has
+changed differs from the target in that stage's rules and in nothing else;
+for Chorus that is `record_chunk`'s participation guard (its §2.3). These
+differences are the branch's subject and are not findings of §6.
+
 This section is the one home of the target revision. Model headers point
 here and name no revision, so a later re-pin edits this section, the label
 map, the README (its opening and § "The protocol paper"), the guide (the claims

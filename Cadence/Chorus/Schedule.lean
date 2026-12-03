@@ -499,12 +499,17 @@ def fbCommitGate (i : node) (v : MetaBlock node merkle_root)
 (Appendix C.3 (`subsection:chorus-protocol-overview`)), and a rule that waits for a landmark
 on the landmark's phase. The processing rules (`record_chunk`, the vote
 receipts `receive_vote_*`, `aggregate_fastqc_*`, the decision handlers, the
-certificate handoff, and the availability report) have no participation
-gate, as in the model, and no phase gate: the paper's decision handler is
+certificate handoff, and the availability report) have no gate here, and no
+phase gate: the paper's decision handler is
 "upon `MVBA[s].decide(B′)`" (Algorithm 5, line 37 (`line:fb-mvba-decide`)). A
 chunk is due at its recipient `Δ` after its correct sender sent it, whatever
-the sender does next (F15, the proposer's half). The fallback commit vote
-is gated on its trigger (`fbCommitGate`). -/
+the sender does next (F15, the proposer's half). `record_chunk` requires its
+recipient's participation in the model
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.3); its row has no gate
+all the same, so the participation is part of the row's enabledness, and the
+row is owed `Δ` after the first index at which the recipient participates
+and holds the chunk. The fallback commit vote is gated on its trigger
+(`fbCommitGate`). -/
 def gate : LabelAtMvba slot node nodeset merkle_root view Phase PathChoice →
     StateAtMvba slot node nodeset merkle_root view Phase PathChoice → Prop
   | .vote i => fun s => Active s i ∧ s.phase ≠ Phase_EnumClass.pre_deadline
@@ -615,8 +620,8 @@ def PhasePunctual (sch : Schedule view time) (r : TChorusRun thS thM time) : Pro
     (∀ n, r.lbl n = L.marker → L.time sch ≤ r.clk n) ∧
     (∃ n, L.Reached (r.at' n) ∧ r.clk n ≤ L.time sch)
 
-/-- **(P-incl) A chunk due by the deadline is recorded** —
-the paper's "by the deadline" read inclusively
+/-- **(P-incl) A chunk due by the deadline at a participating validator is
+recorded** — the paper's "by the deadline" read inclusively
 ([Premises.md](../../docs/Premises.md) §4.8).
 
 Proposition 3 (`prop:honest-positive-entry`) has every correct
@@ -624,16 +629,28 @@ validator receive a correct proposer's chunk "by the deadline" and
 set its positive entry before voting. A chunk sent at `D − Δ` may
 arrive exactly at `D`, where the deadline marker may also fire;
 the paper counts the chunk as on time without saying so (P19).
-This premise states that reading: a chunk a correct proposer has
-sent a correct validator at an index whose reference time
-`max(clk, GST)` is at most `D − Δ`, so that it is due at its recipient by
-`D`, is recorded (`record_chunk`). In an actual run: messages delivered
-by the deadline are processed before the deadline handler. -/
+This premise states that reading. Take an index at which a correct
+proposer has sent a correct validator `i` its chunk, `i` participates and
+the phase is `pre_deadline`, and whose reference time `max(clk, GST)` is at
+most `D − Δ`, so that the chunk is due at `i` by `D`. Then `i` records an
+entry for the proposer (`record_chunk`). In an actual run: messages
+delivered by the deadline are processed before the deadline handler.
+
+The premise speaks only of a validator that participates while the phase is
+`pre_deadline`, because the rule records only then
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.3). At such an index the
+validator holds an entry for the proposer or the rule is enabled
+(`Chorus.deadlineInclusive_enabled`, [Inclusion.lean](Inclusion.lean)), so
+the premise asks for no step the model cannot take: it orders the record
+and the deadline marker, and (Δδ-justice) gives the same record wherever the
+due time is strictly before `D` (`within_entry_recorded`). -/
 def DeadlineInclusive (sch : Schedule view time)
     (r : TChorusRun thS thM time) : Prop :=
   ∀ n (i j : node) (m : merkle_root), ¬ nset.is_byz i = true → ¬ nset.is_byz j = true →
     thS.is_proposer j = true →
     (r.at' n).msg_chunk j i j m = true →
+    (r.at' n).participating i = true →
+    (r.at' n).phase = Phase_EnumClass.pre_deadline →
     r.ref n + sch.Δ ≤ sch.D →
     ∃ k m', (r.at' k).local_entry_pos i j m' = true
 

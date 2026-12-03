@@ -38,7 +38,7 @@ runs up to the budget on CI's 4-core runner. -/
   veil_inv_have h_vsv := vote_sig_pos_implies_voted
   veil_inv_have h_vpd := voted_post_deadline
   veil_inv_have h_mdp := mvba_decided_phase
-  intro _hbyz _hprop _x _hchunk _hsig hph _hfresh _hneg J I M M' _hJ _hJp _hall _hwe hI hcom
+  intro _hbyz _hpart _hprop _x _hchunk _hsig hph _hfresh _hneg J I M M' _hJ _hJp _hall _hwe hI hcom
   -- Nothing is committed before the deadline: a commit's certificate has a
   -- correct voter, who has voted, and an MVBA record postdates the deadline.
   exfalso
@@ -57,7 +57,7 @@ the budget on CI's runner; before the deadline no correct validator has voted, s
   veil_inv_have h_votes := msg_commitqc_pos_votes
   veil_inv_have h_sv := vote_sig_pos_implies_voted
   veil_inv_have h_vpd := voted_post_deadline
-  intro _hbyz _hj _x _hx _hps hph _hnp _hnn C J M M' _hJ _hJp _hall _hwe hqc
+  intro _hbyz _hpart _hj _x _hx _hps hph _hnp _hnn C J M M' _hJ _hJp _hall _hwe hqc
   exfalso
   obtain ⟨q, hq, hallq⟩ := h_votes C J M' hqc
   obtain ⟨b, hb, hbh⟩ :=

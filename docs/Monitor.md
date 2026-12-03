@@ -280,7 +280,12 @@ unaffected.
 sending rules require `participating i ∧ ¬ abandoned i`, so a trace must
 open with a `participate` event per node (the slot's `open`), and
 `broadcast_commitqc_*` carries its sender as the first argument. The fixtures under [traces/](../traces) were edited by hand to
-match, and the emitter has to learn both. `abandon` forwards to the MVBA's
+match, and the emitter has to learn both. Recording a proposal needs
+participation too ([FixedSchedule.md](FixedSchedule.md) §2.3): the model's
+`record_chunk` requires `participating i` of its recipient, so a node's
+`participate` event has to precede its `record_chunk`, and the fixture
+[reject_record_before_participate.jsonl](../traces/reject_record_before_participate.jsonl)
+is rejected at that guard. `abandon` forwards to the MVBA's
 `abandon()`, which the silent stub never enables (its `Unit` state cannot
 record `abandoned`), so a trace that abandons is rejected there: the same
 coverage gap as the decision handlers. In single-node mode another node's

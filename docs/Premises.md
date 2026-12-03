@@ -247,9 +247,13 @@ below; Liveness takes all of them.
   `DeadlineInclusive` (§4.8), on every started slot's part of the run.
   *Used in:* `Chorus.within_proposal_recorded_incl` in
   `Composed.censorship_of`: the chunk the proposer sent each correct
-  validator, due by the deadline, is recorded by it. *Satisfiable:* not
+  validator, due by the deadline, is recorded by it. The validator
+  participates by then, which recording needs (§4.8): Recovery opens the
+  slot at every correct validator by its starting time, and the glue calls
+  `participate` on opening. *Satisfiable:* not
   obvious: `Composed.Witness.slotInclusive`; every correct validator
-  records the proposer's chunk in the slot's first clock reading.
+  participates and then records the proposer's chunk in the slot's first
+  clock reading.
 
 ### 0.4 What is not a premise: the caller conditions
 
@@ -673,7 +677,7 @@ messages from correct senders: that is the last column.
 
 | row | bound | gate | owed when |
 |---|---|---|---|
-| `record_chunk i j m` | `Δ` | none | a correct validator sent `i` the chunk (`msg_chunk k i j m`, `k` correct) |
+| `record_chunk i j m` | `Δ` | none; the rule's own guard `participating i` ([FixedSchedule.md](FixedSchedule.md) §2.3) is part of its enabledness | a correct validator sent `i` the chunk (`msg_chunk k i j m`, `k` correct) |
 | `receive_vote_pos i r …`, `receive_vote_neg i r …` | `Δ` | none | the voter `r` is correct |
 | `vote i` | `δ` | `Active i`, phase past `D` | always |
 | `aggregate_fastqc_* … q` | `Δ` | none | the quorum `q` is correct, or a correct validator that cast its fast commit vote holds the FastQC |
@@ -781,26 +785,47 @@ the inputs, the MVBA's oracle step and the adversary's actions.
 
 ### 4.8 `DeadlineInclusive`, (P-incl)
 
-A chunk a correct proposer sent a correct validator at an index whose
-reference time `max(clk, GST)` is at or before `D − Δ` is recorded by that
-validator.
+Take an index at which a correct proposer has sent a correct validator its
+chunk, the validator participates and the phase is `pre_deadline`, and
+whose reference time `max(clk, GST)` is at or before `D − Δ`. Then the
+validator records an entry for the proposer.
 
 * **Role:** the paper's "by the deadline" read inclusively: a chunk due
   by the deadline is processed before the deadline handler. A chunk sent
   at `D − Δ` may arrive exactly at `D`, where the deadline marker may also
   fire (F31).
+* **Why it names participation and the phase:** a correct validator
+  records a proposal only while it participates and the deadline has not
+  passed (`record_chunk`, [FixedSchedule.md](FixedSchedule.md) §2.3). The
+  premise speaks of such a validator only, so it asks for a step the model
+  can take: at an index it speaks of, the validator holds an entry for the
+  proposer or `record_chunk` is enabled
+  (`Chorus.deadlineInclusive_enabled`). It restricts no input and no
+  message. What it adds to (Δδ-justice) is the order of the record and the
+  deadline marker when the chunk is due exactly at `D`: where the due time
+  is strictly before `D`, the record follows from (Δδ-justice) and
+  (P-phase) (`Chorus.within_entry_recorded`).
 * **Plausible:** the proof of the paper's Proposition 3 relies on this
   reading, and the paper states no rule for the tie (P19); an
   implementation processes its inbox before the timer that closes it at
   the same instant.
 * **Satisfiable:** `Chorus.Witness.deadlineInclusive`: the Chorus witness
   of §1 meets it, at any schedule; on every slot of the composed witness,
-  `Composed.Witness.slotInclusive`.
+  `Composed.Witness.slotInclusive`. In both every correct validator
+  participates before the proposer sends its chunks.
 * **Used in:** `Chorus.within_proposal_recorded_incl`, hence censorship
   resistance (§0). No other claim takes it: it is not part of
-  `SyncAtMvba`.
+  `SyncAtMvba`. The lemma takes the participation as a premise of its own:
+  at an index by `X`, with `max(X, GST) + Δ ≤ D`, the proposer has signed,
+  the validator participates and the phase is `pre_deadline`. In the
+  composed system `Composed.censorship_of` supplies it (§0.3,
+  `SlotInclusive`).
 * **Paper:** Proposition 3 (`prop:honest-positive-entry`), "by the
   deadline"; the tie is P19 ([PaperAlignment.md](PaperAlignment.md) §6).
+  The paper's proposition holds for every way of calling `participate()`,
+  because its chunk ingestion needs no participation; the participation
+  in this premise is the fixed schedule's
+  ([FixedSchedule.md](FixedSchedule.md) §2.3).
 
 ## 5. The seam between Chorus and the MVBA
 

@@ -34,7 +34,10 @@ retained only as a placeholder for a possible multi-slot extension — see the
 `is_proposer` TODO, which also notes that cross-slot independence is not
 guaranteed in practice.
 
-Paper target: [docs/PaperAlignment.md](../docs/PaperAlignment.md) §0.
+Paper target: [docs/PaperAlignment.md](../docs/PaperAlignment.md) §0. The
+model is the paper's except for the rules
+[FixedSchedule.md](../docs/FixedSchedule.md) changes: recording a proposal
+needs participation (its §2.3, `record_chunk`).
 Citations name what the
 target's rendered PDF shows, with the LaTeX label in parentheses; the root
 [README.md](../README.md) says how to resolve them (e.g. Algorithm 5, line 7 (`line:fb-pathvote-guard`)). The Chorus
@@ -56,7 +59,12 @@ The paper establishes six slot-consensus properties for Chorus
   `[proposal_inclusion_no_neg]`. The paper's synchrony premise ("a correct
   proposer disseminates at `s.deadline − Δ ≥ GST`") is abstracted to its
   protocol-level consequence: *every honest validator records the positive
-  entry* (`all_honest_recorded`).
+  entry* (`all_honest_recorded`). A validator records only while it
+  participates (`record_chunk`,
+  [FixedSchedule.md](../docs/FixedSchedule.md) §2.3), so the timed form of
+  the premise also asks that it participates before the deadline
+  (`Chorus.within_proposal_recorded_incl`,
+  [Chorus/Inclusion.lean](Chorus/Inclusion.lean)).
 * **Hiding** (Lemma 7 (`lemma:chorus-hiding`), Definition 4 (`def:hiding`)) — split across two layers.
   The cryptographic layer (TIBE unpredictability, the random-oracle
   simulation of Appendix C.2 (`appendix:encryption`)) is axiomatised in
@@ -424,8 +432,9 @@ relation aux_mvba_decided_neg (j : node)
 
 /-! ## Validator-local state -/
 
-/-- Validator `i` recorded the positive entry `⟨s, j, m⟩`: a chunk from
-proposer `j` under root `m` arrived before the deadline (`record_chunk`). -/
+/-- Validator `i` recorded the positive entry `⟨s, j, m⟩`: it held a chunk
+from proposer `j` under root `m` while it participated, before the deadline
+(`record_chunk`). -/
 relation local_entry_pos (i : node) (j : node) (m : merkle_root)
 /-- Validator `i` recorded the negative entry `⟨s, j, ⊥⟩`: it voted without a
 positive entry for `j` (`vote`). -/
@@ -530,8 +539,9 @@ unless it is *actively participating*, which means it has invoked
 state, one row per validator, and the input actions `participate` and
 `abandon` are their only writers. The third input is the existing
 `propose j m`. Every rule that sends is gated on `participating i ∧ ¬
-abandoned i`; the rules that only process are exempt (see "Participation
-inputs" below for the list). Both records are local state
+abandoned i`; the rules that only process are exempt, except that recording
+a proposal requires `participating i` (see "Participation inputs" below for
+the list). Both records are local state
 ([Locality.md](../docs/Locality.md) §2). They carry the contract's
 observable names rather than a `local_` prefix, because they are exactly
 the contract's `participating` and `abandoned`. -/
@@ -842,13 +852,20 @@ to be actively participating, `participating i ∧ ¬ abandoned i`. These are:
   the output, so that a validator that has abandoned the slot does not
   finalize it afterwards.
 
-The rules that only process a received message are exempt: `record_chunk`,
-the vote receipts `receive_vote_*`, `aggregate_fastqc_*`, the decision
+The rules that only process a received message are exempt: the vote
+receipts `receive_vote_*`, `aggregate_fastqc_*`, the decision
 handlers `on_mvba_decide_*` and `mvba_terminate`, the certificate handoff
 `accept_mvba_commitqc`, and the availability report `mvba_avail_ready`. So
 are the phase markers and the MVBA's oracle step, which are not a
 validator's rules. The gates read only the acting validator's own local
 state ([Locality.md](../docs/Locality.md) R1).
+
+**Recording a proposal.** `record_chunk` sends nothing, and the paper
+exempts it with the other processing rules. Here it requires `participating
+i` ([FixedSchedule.md](../docs/FixedSchedule.md) §2.3), the rule this
+branch changes, and not the full gate. A validator that has not participated
+when the deadline passes therefore holds no positive entry, and the vote it
+casts is `⊥` for every proposer.
 
 **Forwarding to the MVBA.** `abandon i` also invokes the MVBA's `abandon()`
 at `i` (Algorithm 5, line 48 (`line:fb-abandon`)), through the contract's `mvba.abandon` input, the
@@ -887,9 +904,9 @@ A chunk may reach its recipient at any time, or never: the network is
 monotone, and nothing forces a validator to act on a message
 ([Locality.md](../docs/Locality.md) §1). `record_chunk`, the recipient's
 step, is what turns a received chunk into its positive entry, and it
-enforces the `pre_deadline` cutoff. That an on-time chunk is recorded in
-time is a premise about runs (the receiver's row of the timing premise),
-not a step of the model. -/
+enforces the `pre_deadline` cutoff and the recipient's participation. That
+an on-time chunk is recorded in time is a premise about runs (the receiver's
+row of the timing premise), not a step of the model. -/
 action propose (j : node) (m : merkle_root) {
   require ¬ is_byz j
   require participating j
@@ -906,12 +923,27 @@ action propose (j : node) (m : merkle_root) {
   msg_chunk j I j m := true
 }
 
-/-- A chunk that reaches honest validator `i` before the deadline is recorded
-as a positive local entry (Algorithm 6 (`alg:da`) `tryIngestChunk` → Algorithm 3 (`alg:voting`)
-`onChunkValidated`, Algorithm 3, line 5 (`line:vote-positive`)). An honest validator only records
-the first chunk per proposer; subsequent chunks are ignored. -/
+/-- A chunk that has reached correct validator `i` is recorded as a positive
+local entry, while `i` participates and the deadline has not passed
+(Algorithm 6 (`alg:da`) `tryIngestChunk` → Algorithm 3 (`alg:voting`)
+`onChunkValidated`, Algorithm 3, line 5 (`line:vote-positive`)). A correct
+validator records only the first chunk per proposer; subsequent chunks are
+ignored.
+
+The paper's rule has no participation guard: its standing convention exempts
+the rules that only process a received message, "so, e.g., chunks are
+ingested on arrival" (Appendix C.3 (`subsection:chorus-protocol-overview`)).
+This branch adds `require participating i`
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.3): a validator records a
+proposal for voting only while it participates. A chunk that arrives earlier
+stays on the network and in `chunk_received`, so `i` records it once it
+participates, if the phase is still `pre_deadline`; and the rules that
+recover a proposal (`cast_fb_commit`, `mvba_avail_ready`) read
+`chunk_received`, whether the chunk was recorded or not. -/
 action record_chunk (i : node) (j : node) (m : merkle_root) {
   require ¬ is_byz i
+  -- Recording needs participation ([FixedSchedule.md](../docs/FixedSchedule.md) §2.3).
+  require participating i
   -- `tryIngestChunk` rejects chunks whose sender is not a proposer of the
   -- slot (Algorithm 6 (`alg:da`): "if j ∉ s.proposers … return false").
   require is_proposer j
