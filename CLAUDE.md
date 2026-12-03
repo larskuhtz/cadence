@@ -7,6 +7,15 @@ decision here: claims are stated in the paper's vocabulary, evidence is
 machine-derived rather than narrated, and what has to be believed by a human
 is a short named list rather than an exercise in reading proofs.
 
+**This branch, `fixed-schedule`, changes the protocol.** It is the
+integration branch for Cadence on a fixed schedule: the gate in place of the
+Conductor's windows and ACS, and declined slots in place of skipped ones.
+[docs/FixedSchedule.md](./docs/FixedSchedule.md) is the specification of the
+change and the plan; read it before anything else. Work happens in stages
+(its §6), one pull request per stage, each **against this branch and never
+against `master`**. Until a stage changes a model, that model is the paper's,
+and everything below applies unchanged.
+
 Read first: [the guide](https://larskuhtz.github.io/cadence/guide/) (what is
 proven, what it rests on, and how to audit it; its sources are
 [docs/guide/](./docs/guide/CadenceGuide.lean)), [README.md](./README.md)

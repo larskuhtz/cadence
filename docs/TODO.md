@@ -10,6 +10,12 @@ could go further, not gaps in what is asserted. Each says why it is worth
 doing. The Chorus-specific list is [ChorusDesign.md](ChorusDesign.md) §9.
 What has been done, and when, is [History.md](History.md).
 
+## The fixed-schedule protocol change
+
+This branch carries a change to the paper's protocol, and none of it is
+proven. [FixedSchedule.md](FixedSchedule.md) states the change, its claims
+and the stages of the work; its §6 is the list of what is open.
+
 ## The paper
 
 * **Send the findings page to the paper's authors** —
