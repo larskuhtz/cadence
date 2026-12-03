@@ -868,7 +868,8 @@ The paper proves two timed properties of Chorus:
 Both hold under *Δ-synchronized participation*
 (Definition 5 (`def:delta-synchronized-participation`)): once one correct validator
 starts, every correct validator starts within Δ. Both also hold "when run
-within Cadence". The contract states the two properties as the fields
+within Cadence". A third timed property, Λ-finalization, belongs to Cadence
+on a fixed schedule and is §6.4.8. The contract states the two properties as the fields
 `bounded_termination` and `totality` of `SlotConsensusWithTotality`
 ([Interfaces.lean](../Cadence/Interfaces.lean)).
 
@@ -2152,6 +2153,98 @@ What the lemma required:
   sides are weak fairness over state-changing steps, TLA+'s `WF_v`: for
   these models the plain premise is the same one. `EnabledMove` and the
   move forms remain only as the vocabulary of those bridges.
+
+#### 6.4.8 `Λ`-finalization on a fixed schedule
+
+Cadence on a fixed schedule ([FixedSchedule.md](FixedSchedule.md)) has a
+third timed property of Chorus, which the paper does not have: a correct
+validator whose gate is closed at a slot's deadline declines the slot, so
+ℓ-termination's premise that every correct validator participates need not
+hold.
+
+* **Λ-finalization** ([FixedSchedule.md](FixedSchedule.md) §4.3): if every
+  correct validator participates in the slot or has declined it by time
+  `t`, every correct validator finalizes by `max(t, GST) + Λ`.
+
+It is the contract field `SlotConsensusWithTotality.bounded_finalization`,
+stated as `FinalizationClaim` in
+[Chorus/Schedule.lean](../Cadence/Chorus/Schedule.lean) and proven as
+`Chorus.timed_finalization`
+([Chorus/Finalization.lean](../Cadence/Chorus/Finalization.lean); at the
+system's MVBA, `Chorus.timed_finalization_atMvba`). Its premises are those
+of ℓ-termination (`TimedTerminationClaim`) with one replaced: "every correct
+validator participates by `t`" becomes the weaker "participates or has
+declined by `t`" (`AllParticipateOrDeclineBy`, [Premises.md](Premises.md)
+§6.7). Δ-synchronized declining, the premise totality gained (§6.4.4), is
+not needed.
+
+**The constant.** `Λ = Lfinal Δ δ ℓ_MVBA`, the sum of three terms:
+
+| term | value | what it bounds |
+|---|---|---|
+| `Lempty` | `2Δ + 4δ` | the empty outcome: from `M = max(t, GST)` to the horizon `X = M + 2Δ + 4δ` |
+| the participation tolerance | `Δ` | from a first correct participant by `X` to all of them, by `X + Δ` |
+| `Lchorus` | `5Δ + ℓ_MVBA + 9δ` | ℓ-termination from there |
+
+So `Λ = 8Δ + ℓ_MVBA + 13δ`. At `δ = 0` it is `2Δ + Δ + ℓ` with
+`ℓ = 5Δ + ℓ_MVBA` (`Chorus.Lfinal_paper`). The plan writes the constant as
+`2Δ + d_tot + ℓ` ([FixedSchedule.md](FixedSchedule.md) §3); the two agree
+because `d_tot = Δ` in the paper's reading (`Chorus.Lfinal_plan`, from
+`Chorus.Ltot_paper`). The middle term is the tolerance of Δ-synchronized
+participation, which is the caller's; the plan reaches it through totality
+because on a fixed schedule the openings are synchronized by totality.
+
+**The route.** Split on whether a correct validator participates at an
+index whose clock is at most `X`.
+
+* *One does.* By Δ-synchronized participation every correct validator
+  participates by `X + Δ`, and `Chorus.timed_termination` applies with that
+  time for its `t`. For that theorem a validator that declined and then
+  participates is one that participates late: its `⊥` vote was cast when it
+  declined. The phase timers, the MVBA, the bridge and C2 are used here
+  only.
+* *None does.* Then every correct validator has declined by `t`, and the
+  slot finalizes empty by `X`. This case is a theorem of its own,
+  `Chorus.timed_empty_termination` (`TimedEmptyTerminationClaim`):
+  `Chorus.empty_termination` with deadlines, under (Δδ-justice) and C1
+  alone.
+
+The empty outcome's timeline, from `M`, with every correct validator
+declined by `t` (`within_committed_empty`):
+
+| by | milestone | row |
+|---|---|---|
+| `M + Δ` | every correct validator holds the `⊥` FastQC of every proposer: a declined validator's `⊥` votes left when it declined | `aggregate_fastqc_neg`, `Δ` |
+| `M + Δ + δ` | it has signed the `⊥` entries of its fast commit vote | `commit_sign_neg`, `δ` |
+| `Y = M + Δ + 2δ` | it has cast the vote (`within_empty_commit_cast`) | `cast_fast_commit`, `δ` |
+| `Y + Δ` | it has broadcast its own `⊥` commit certificate for every proposer (`within_empty_commitqc`) | `broadcast_commitqc_neg`, `Δ` |
+| `Y + Δ + δ` | it has committed every entry, on its own certificate | `commit_assign_neg_fast`, `δ` (`rcvHop`) |
+| `Y + Δ + 2δ = X` | it has finalized | `finalize_commit`, `δ` |
+
+The five rows after the first are gated on the validator taking part
+(`Gated`: participating or declined, and not abandoned) and on no phase.
+The chain needs every correct validator to cast its commit vote, and a
+correct validator that has finalized may abandon before it does. So the
+proof splits at `Y`, as ℓ-termination's does at the fallback commit votes'
+deadline (§6.4.3). If no correct validator has finalized by `Y`, none has
+abandoned by then (C1) and the chain runs. If one has, its commit
+certificates are on the network by `Y`, and totality's chain
+(`Chorus.totality_from`, §6.4.4) finalizes everyone by `Y + Δ + 2δ = X`.
+
+**The premises are jointly satisfiable.**
+`Chorus.timedFinalization_premises_satisfiable`
+([Chorus/FinalizationWitness.lean](../Cadence/Chorus/FinalizationWitness.lean))
+is one instance, schedule and timed run meeting every premise of
+`FinalizationClaimAtMvba`, in which every correct validator declines and
+none participates; the same run meets every premise of
+`TimedEmptyTerminationClaim`. It is §6.4.5's instance and schedule, with one
+difference: the MVBA's validity check accepts the all-`⊥` meta-block, which
+the `⊥` votes of the correct supermajority certify, so that the bridge
+holds. The run is in the second case of the route. The first case is met by
+§6.4.5's run, in which every correct validator participates; the witness
+file checks that run to be an instance of `Chorus.timed_finalization_atMvba`
+too. A run in which some correct validators decline and another participates
+late is not exhibited.
 
 ### 6.5 The Conductor leg
 

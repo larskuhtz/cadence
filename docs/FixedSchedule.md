@@ -257,9 +257,18 @@ work of catching up grows with the backlog.
 `B ≥ (Δ + Λ)/τ`: the concurrency bound cannot be made smaller than that
 without giving up opening on time.
 
-**Where the rows are proven.** The orchestrator's rows are theorems in rely
-form (§6, O2). They assume of the caller what §4.3 argues, and no theorem ties
-`Λ` to `2Δ + d_tot + ℓ` before stage X2.
+**Where the rows are proven.** §4.3's bound is a theorem of the per-slot
+model (§6, C4; `Chorus.timed_finalization` in
+[Chorus/Finalization.lean](../Cadence/Chorus/Finalization.lean)): once every
+correct validator has participated in a slot or declined it by time `t`,
+every correct validator finalizes by `max(t, GST) + Λ`. The model's constant
+counts local steps, `Λ = 8Δ + ℓ_MVBA + 13δ`, and at zero local-step latency it
+is `2Δ + Δ + ℓ` with `ℓ = 5Δ + ℓ_MVBA`. The `Δ` in the middle is the
+tolerance of Δ-synchronized participation, and it is `d_tot` in the paper's
+reading, where `d_tot = Δ` ([Bounds.md](Bounds.md) §6.4.8). The orchestrator's
+rows are theorems in rely form (§6, O2). They assume of the caller what §4.3
+argues, and no theorem discharges that assumption from the per-slot theorem
+before stage X2.
 
 ## 4. Why the claims should hold
 
@@ -439,7 +448,7 @@ O2 replaces the window induction and the recovery proof of
 | C1 | §2.3: `record_chunk` requires `participating`. The timed inclusion lemma `Chorus.within_proposal_recorded_incl` gains its premise, and the (P-incl) premise `DeadlineInclusive` is restated so that it asks for participation while the phase is `pre_deadline`; [Composed/Censorship.lean](../Cadence/Composed/Censorship.lean) supplies both. | pins updated and green; `proposal_inclusion` in the contract is unchanged |
 | C2 | §2.2 and §2.4 in the Chorus model and its contract. The input `decline` in `SlotConsensusSafety` with its record and their effect and frame fields; a `declined` relation and a `decline` action in [Chorus.lean](../Cadence/Chorus.lean), for a validator that is not participating and has not abandoned, guarded by the phase and by `vote`'s own fired-once flag, so that a validator signs its first-round vote once; the empty-outcome steps (`commit_sign_neg`, `cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`) read "participating or declined"; `vote_valid` accepts a vote without a share when all its entries are `⊥`, a positive entry counts only with the share, and `share_implies_voted` follows; `participate` releases the share of a validator that declined, in the same step. Quiescence restated in `SlotConsensusTemporal`; the contract's `totality` field restated with the caller premise of §2.2, and `Chorus.totality` proven in two branches, for a finalizer that participates and for one that declined. The liveness and timed files follow the new labels, so `Chorus.termination` and the timed theorems hold over the changed model with their premises as they are. The glue's actions do not change: the composed system keeps the Conductor and the paper's glue until X1, and a caller that never declines meets the new premise trivially. | pins updated and green; the monitor follows the model; the composed theorems at the Conductor keep their statements |
 | C3 | Empty termination, untimed: if every correct validator declines and none participates before it has finalized, every correct validator finalizes the empty vector. | the theorem and its premise witness |
-| C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation, synchronized declining at the deadline and the caller's other conditions, every correct validator finalizes by `T_s + Λ` with `Λ = 2Δ + d_tot + ℓ`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
+| C4 | §4.3 as a theorem of the per-slot model, in the form the orchestrator's rely (R-fin) needs: under synchronized participation and the caller's other conditions, once every correct validator has participated or declined by `t`, every correct validator finalizes by `max(t, GST) + Λ`, with `Λ = 2Δ + d_tot + ℓ` at zero local-step latency; X2 takes it at `t = T_s`. The contract field `SlotConsensusWithTotality.bounded_finalization`. | the theorem, its premises in [Premises.md](Premises.md), the witness |
 
 ### Track X — integration
 
@@ -509,7 +518,7 @@ into `fixed-schedule` in order.
 | the review after O2, in this document | `fixed-schedule-review-o` | in review, pull request #112 |
 | C2 | `fixed-schedule-c2` | in review, pull request #113 |
 | C3 | `fixed-schedule-c3` | in review, pull request #114 |
-| C4 | | not started |
+| C4 | `fixed-schedule-c4` | in review |
 | X1 | | not started |
 | X2 | | not started |
 | X3 | | not started |

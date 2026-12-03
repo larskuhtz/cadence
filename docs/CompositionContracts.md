@@ -509,6 +509,26 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   caller may participate in an instance once it has finalized
   ([FixedSchedule.md](FixedSchedule.md) §2.5). Of an admissible run's
   premises the proof takes `FJustice` alone;
+* Λ-finalization, the field `bounded_finalization` of
+  `SlotConsensusWithTotality` with its constant `Λ`, from
+  `Chorus.timed_finalization_atMvba`
+  ([Cadence/Chorus/Finalization.lean](../Cadence/Chorus/Finalization.lean)).
+  The field belongs to Cadence on a fixed schedule
+  ([FixedSchedule.md](FixedSchedule.md) §4.3), and the paper has no
+  counterpart. It has the shape of `bounded_termination`, with one
+  antecedent weakened: under Δ-synchronized participation and the two
+  caller antecedents C1 and C2, if every correct validator participates
+  **or has declined** by `t`, every correct validator finalizes by
+  `max(t, GST) + Λ`. It says that the slot finalizes and nothing about
+  what is finalized. The instance's `Λ` is `8Δ + ℓ_MVBA + 13δ`, pinned by
+  `rfl` (`Chorus.chorusWithTotality_Λ`), and at `δ = 0` it is
+  `2Δ + d_tot + ℓ` with the instance's own `d_tot` and `ℓ`
+  (`Chorus.chorusWithTotality_Λ_paper`), the plan's constant
+  ([Bounds.md](Bounds.md) §6.4.8). The gate's timed claims assume of their
+  caller a bound of this form at `t = max(GST, start(s) + Δ)`
+  (`FixedSchedule.CallerFinalization`, [Premises.md](Premises.md) §10); no
+  theorem derives that assumption from this field yet
+  ([FixedSchedule.md](FixedSchedule.md) §6, X2);
 * Quiescence, in Lemma 6 (`lemma:chorus-quiescence`)'s two parts: Chorus's own
   sending rules are gated on a validator that participates or has declined
   and has not abandoned (`Chorus.own_sent_new`), and the MVBA's sends are
