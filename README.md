@@ -262,6 +262,9 @@ Cadence/
   Chorus/Temporal.lean              Chorus ⊨ SlotConsensus in full
   Chorus/Witness.lean               one model meeting every premise of the Chorus liveness
                                     claims (non-vacuity)
+  Chorus/EmptyTermination.lean      the fixed schedule's Empty termination: a slot every
+                                    correct validator declines is finalized empty
+  Chorus/EmptyWitness.lean          one model meeting every premise of Empty termination
   Mvba.lean                        leader-based MVBA MODEL, the internal supplement's
                                     instantiation; no sweep; VC registry
   Mvba/Proofs/, Mvba/Certify.lean  its proof files and certificate (audit-pinned)

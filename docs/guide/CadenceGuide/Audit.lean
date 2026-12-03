@@ -158,7 +158,7 @@ and discharges nothing. Matched by prefix. The trust boundary page,
 list. -/
 def witnessModules : List Name :=
   [`Cadence.Conductor.IdealAcs, `Cadence.Composed.Witness,
-   `Cadence.Chorus.Witness, `Cadence.Mvba.Witness]
+   `Cadence.Chorus.Witness, `Cadence.Chorus.EmptyWitness, `Cadence.Mvba.Witness]
 
 def isWitnessModule (m : Name) : Bool := witnessModules.any (·.isPrefixOf m)
 

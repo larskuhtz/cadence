@@ -10,8 +10,10 @@ import Cadence.Chorus.Progress
 import Cadence.Chorus.Termination
 import Cadence.Chorus.Timeline
 import Cadence.Chorus.TimedTermination
+import Cadence.Chorus.EmptyTermination
 import Cadence.Chorus.Temporal
 import Cadence.Chorus.Witness
+import Cadence.Chorus.EmptyWitness
 
 -- The orchestration / pipelining leg, and the composed system.
 import Cadence.Composition
@@ -98,6 +100,7 @@ Each entry is the result, the file its statement lives in, and what it says.
   joined with the fragment, which comes back out by `rfl`
   (`Chorus.slotConsensusFull_toSafety`). Every field of
   `SlotConsensusTemporal` is proven: Termination from `Chorus.termination`,
+  the fixed schedule's Empty termination from `Chorus.empty_termination`,
   Quiescence (Lemma 6 (`lemma:chorus-quiescence`)) in its two parts
   (`Chorus.own_sent_new`, `Chorus.mvba_sent_new`): a correct validator
   sends only while it participates or has declined, and has not abandoned. Its `Admissible` is the premises of
@@ -173,6 +176,38 @@ Each entry is the result, the file its statement lives in, and what it says.
   same premise as weak fairness over state-changing steps
   (`Chorus.fJustice_iff_move`).
   [Liveness.md](docs/Liveness.md) §2 explains each premise in short
+* **`Chorus.empty_termination`**
+  ([Chorus/EmptyTermination.lean](Cadence/Chorus/EmptyTermination.lean)) —
+  **a slot that every correct validator declines is finalized empty**: if
+  every correct validator declines the slot and none participates before it
+  has finalized, every correct validator finalizes the empty vector, a `⊥`
+  entry for every proposer and no proposal. For **every** `n = 3f+1`, at every
+  configuration of Chorus and of the MVBA. It is Empty termination of
+  Cadence on a fixed schedule ([FixedSchedule.md](docs/FixedSchedule.md)
+  §2.2), untimed; the paper's Module 1 (`mod:slotconsensus`) has no
+  `decline()` and no such property. The premises, each a named definition:
+  * `FJustice`, the fairness premise of `Chorus.termination`, of which the
+    proof uses the clause for single labels;
+  * `AllDecline`: every correct validator eventually invokes `decline()`;
+  * `NoParticipationBeforeFinalizing`: no correct validator invokes
+    `participate()` before it has finalized. The fixed schedule's glue
+    participates in a slot that was finalized while declined, at the step
+    that opens it ([FixedSchedule.md](docs/FixedSchedule.md) §2.5);
+  * `NoAbandonBeforeFinalizing`, as in `Chorus.termination`.
+
+  The last three are the caller's conditions, the antecedents of the
+  contract's `SlotConsensusTemporal.empty_termination`. The proof takes no
+  premise about the MVBA (`MvbaAdmissible`, `ValidBridge`, `ViewOrderEnum`),
+  about the phase and its timers, or about the Byzantine validators: the
+  correct supermajority's `⊥` votes and commit votes carry the fast path,
+  and nobody proposes to the MVBA. Hypothesis: at most `f` Byzantine
+  validators among `Fin n`.
+  **`Chorus.empty_termination_premises_satisfiable`**
+  ([Chorus/EmptyWitness.lean](Cadence/Chorus/EmptyWitness.lean)) — the
+  claim is not vacuous: one model (four validators, one Byzantine, one
+  proposer) and one run, in which the three correct validators decline
+  after the deadline and finalize the proposer's `⊥` entry on the fast
+  path, meet all four premises at once
 * **`Chorus.totality`** ([Chorus/Totality.lean](Cadence/Chorus/Totality.lean)) — **Chorus's
   `d_tot`-totality** (Proposition 4 (`prop:chorus-totality`)), the first timed claim of
   [Chorus/Schedule.lean](Cadence/Chorus/Schedule.lean) (`TotalityClaim`), in its
@@ -589,6 +624,18 @@ info: 'Chorus.termination' depends on axioms: [propext, Classical.choice, Quot.s
 -/
 #guard_msgs in
 #print axioms Chorus.termination
+
+/--
+info: 'Chorus.empty_termination' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.empty_termination
+
+/--
+info: 'Chorus.empty_termination_premises_satisfiable' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Chorus.empty_termination_premises_satisfiable
 
 /--
 info: 'Chorus.totality' depends on axioms: [propext, Classical.choice, Quot.sound]

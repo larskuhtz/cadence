@@ -495,6 +495,20 @@ fragment through `slotConsensus_of_temporal`, and its `…_toSafety` lemma is
   it finalizes `⊥` for every proposer, and a validator that participates
   or has declined takes that result from its certificates
   (`Chorus.totality_from`);
+* Empty termination, the field `empty_termination`, from
+  `Chorus.empty_termination`
+  ([Cadence/Chorus/EmptyTermination.lean](../Cadence/Chorus/EmptyTermination.lean)).
+  The field belongs to Cadence on a fixed schedule
+  ([FixedSchedule.md](FixedSchedule.md) §2.2), and the paper's Module 1
+  (`mod:slotconsensus`) has no counterpart. It has the shape of
+  `termination`, with the caller's antecedents exchanged: if every correct
+  validator declines, none participates before it has finalized, and none
+  abandons before it has finalized, then every correct validator
+  eventually finalizes a vector that includes no proposal. The antecedent
+  on participation has the form of the one on abandonment, because the
+  caller may participate in an instance once it has finalized
+  ([FixedSchedule.md](FixedSchedule.md) §2.5). Of an admissible run's
+  premises the proof takes `FJustice` alone;
 * Quiescence, in Lemma 6 (`lemma:chorus-quiescence`)'s two parts: Chorus's own
   sending rules are gated on a validator that participates or has declined
   and has not abandoned (`Chorus.own_sent_new`), and the MVBA's sends are

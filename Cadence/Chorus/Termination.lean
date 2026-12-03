@@ -476,6 +476,40 @@ theorem fb_entry_flip {l} {i j : node}
   frame_rest htr local_fb_entry hfr => exact absurd (hfr ▸ h1) h0
 
 set_option maxHeartbeats 1000000 in
+/-- **A commit-entry record comes with the entry.** `local_commit_entry i j`
+is written only by `commit_sign_pos` / `commit_sign_neg` at `i` and `j`, each
+of which sets `i`'s fast commit signature for `j` in the same step. -/
+theorem commit_entry_flip {l} {i j : node}
+    (htr : (RTS).tr th s l s')
+    (h0 : ¬ s.local_commit_entry i j = true) (h1 : s'.local_commit_entry i j = true) :
+    (∃ m, s'.msg_commit_pos_sig i j m = true) ∨ s'.msg_commit_neg_sig i j = true := by
+  cases l
+  case commit_sign_pos =>
+    chorus_tr htr
+    repeat (obtain ⟨_, htr⟩ := htr)
+    chorus_field_simp
+    simp_all
+  case commit_sign_neg =>
+    chorus_tr htr
+    repeat (obtain ⟨_, htr⟩ := htr)
+    chorus_field_simp
+    simp_all
+  frame_rest htr local_commit_entry hfr => exact absurd (hfr ▸ h1) h0
+
+set_option maxHeartbeats 1000000 in
+/-- **Finalizing is not participating.** A step on which `local_committed i`
+flips leaves `participating i` as it was: the one writer of `participating`
+is the input `participate`, which frames `local_committed`. -/
+theorem participating_frame_of_committed_flip {l} {i : node}
+    (htr : (RTS).tr th s l s')
+    (h0 : ¬ s.local_committed i = true) (h1 : s'.local_committed i = true) :
+    s'.participating i = s.participating i := by
+  cases l
+  case participate =>
+    exact absurd ((Chorus.participate.frame_local_committed htr) ▸ h1) h0
+  frame_rest htr participating hfr => rw [hfr]
+
+set_option maxHeartbeats 1000000 in
 /-- **A collector's record comes with the certificate it broadcast**
 (`broadcast_commitqc_*` is the only writer of `local_commitqc_sent`). -/
 theorem commitqc_sent_flip {l} {c j : node}
@@ -964,6 +998,43 @@ theorem finalize_commit_effect {i : node}
     s'.local_committed i = true := by
   chorus_tr htr
   obtain ⟨-, -, -, -, -, rfl⟩ := htr
+  chorus_field_simp
+
+/-! ### Enabledness and effect, per action the fast commit vote of an empty outcome fires
+
+The two steps by which a validator signs and casts a fast commit vote whose
+entries are `⊥`. Their gate is `Gated`, so a validator that has only declined
+takes them ([EmptyTermination.lean](EmptyTermination.lean)). -/
+
+theorem enabled_commit_sign_neg {i j : node}
+    (hi : ¬ nset.is_byz i = true) (ha : Gated s i) (hnc : ¬ s.msg_commit_cast i = true)
+    (hpath : ¬ s.local_path i = PathChoice_EnumClass.fallback) (hj : th.is_proposer j = true)
+    (hqc : s.local_fastqc_neg i j = true) (hfr : ¬ s.local_commit_entry i j = true) :
+    Enabled RTS th s (.commit_sign_neg i j) := by
+  chorus_enabled
+  exact ⟨_, hi, ha.1, ha.2, hnc, hpath, hj, hqc, hfr, rfl⟩
+
+theorem commit_sign_neg_effect {i j : node}
+    (htr : (RTS).tr th s (.commit_sign_neg i j) s') :
+    s'.msg_commit_neg_sig i j = true := by
+  chorus_tr htr
+  obtain ⟨-, -, -, -, -, -, -, -, rfl⟩ := htr
+  chorus_field_simp
+
+theorem enabled_cast_fast_commit {i : node}
+    (hi : ¬ nset.is_byz i = true) (ha : Gated s i) (hnc : ¬ s.msg_commit_cast i = true)
+    (hpath : ¬ s.local_path i = PathChoice_EnumClass.fallback)
+    (hall : ∀ J, th.is_proposer J = true →
+      (∃ M, s.msg_commit_pos_sig i J M = true) ∨ s.msg_commit_neg_sig i J = true) :
+    Enabled RTS th s (.cast_fast_commit i) := by
+  chorus_enabled
+  exact ⟨_, hi, ha.1, ha.2, hnc, hpath, hall, rfl⟩
+
+theorem cast_fast_commit_effect {i : node}
+    (htr : (RTS).tr th s (.cast_fast_commit i) s') :
+    s'.msg_commit_cast i = true := by
+  chorus_tr htr
+  obtain ⟨-, -, -, -, -, -, rfl⟩ := htr
   chorus_field_simp
 
 /-! ### Enabledness and effect, per action the MVBA arm fires -/
@@ -1658,6 +1729,18 @@ theorem fb_entry_sigs (r : CRun th) {i j : node} :
     (fun n h0 h1 => fb_entry_flip (r.steps n) h0 h1)
     (fun n h => h.imp (fun ⟨m, hm⟩ => ⟨m, Chorus.msg_fb_pos_sig.mono (r.steps n) i j m hm⟩)
       (Chorus.msg_fb_neg_sig.mono (r.steps n) i j))
+
+/-- A correct validator's commit-entry record comes with its fast commit
+signature for that proposer. -/
+theorem commit_entry_sigs (r : CRun th) {i j : node} :
+    ∀ n, (r.at' n).local_commit_entry i j = true →
+      (∃ m, (r.at' n).msg_commit_pos_sig i j m = true) ∨ (r.at' n).msg_commit_neg_sig i j = true :=
+  record_backed r (F := fun st => st.local_commit_entry i j = true)
+    (Q := fun st => (∃ m, st.msg_commit_pos_sig i j m = true) ∨ st.msg_commit_neg_sig i j = true)
+    (by simp [Chorus.local_commit_entry.init r.starts i j])
+    (fun n h0 h1 => commit_entry_flip (r.steps n) h0 h1)
+    (fun n h => h.imp (fun ⟨m, hm⟩ => ⟨m, Chorus.msg_commit_pos_sig.mono (r.steps n) i j m hm⟩)
+      (Chorus.msg_commit_neg_sig.mono (r.steps n) i j))
 
 /-- A collector's record comes with a certificate for that proposer that it
 broadcast. -/

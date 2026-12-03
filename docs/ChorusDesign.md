@@ -667,6 +667,17 @@ certificate, which the validator re-broadcast in the same step
 only declined follow another that only declined
 (`Chorus.totality_from`, §7).
 
+The five rules stay open to a validator that has not participated until
+they fire. Their guards also ask that it is not on the fallback path, that
+it has signed no commit vote entry for the proposer, and that it has
+broadcast no certificate entry for the proposer. Each could otherwise be
+closed by a positive counterpart, and each positive counterpart needs
+participation: `[path_fallback_participating]`,
+`[commit_pos_sig_participating]` and `[commitqc_pos_participating]`. Empty
+termination rests on them: if every correct validator declines and none
+participates before it has finalized, every correct validator finalizes the
+empty vector (`Chorus.empty_termination`, [Liveness.md](Liveness.md) §4.8).
+
 Local processing of received messages is not among the gated steps: the
 vote receipts and the FastQC aggregation send nothing, and a validator
 runs them whether or not it participates or has declined, as in the
@@ -1020,7 +1031,8 @@ Declining (§3.5.4): `vote_pos_sig_share`, `vote_rcv_pos_share`,
 `entry_pos_participating`, `declined_voted`,
 `voted_participating_or_declined`, `declined_vote_neg`,
 `committed_pos_participating`, `committed_participating_or_declined`,
-`committed_neg_fast_cert`.
+`committed_neg_fast_cert`, `path_fallback_participating`,
+`commit_pos_sig_participating`, `commitqc_pos_participating`.
 
 Phase timestamps: `voted_post_deadline`, `fastqc_post_deadline`,
 `fb_sig_phase`, `mvba_decided_phase` — every protocol artefact postdates

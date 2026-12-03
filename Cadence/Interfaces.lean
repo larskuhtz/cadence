@@ -296,6 +296,14 @@ and where it is discharged.
   (`MvbaAdmissible`) and the certificate bridge (`ValidBridge`); the
   field's two antecedents are the caller's (`AllParticipate`,
   `NoAbandonBeforeFinalizing`)
+* **`empty_termination`** — Empty termination
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2; the paper's module has
+  no such property); *temporal*. `Chorus.chorusTemporal`, from
+  `Chorus.empty_termination`
+  ([Chorus/EmptyTermination.lean](Chorus/EmptyTermination.lean)). Of the
+  instance's `Admissible` it uses (F-justice) alone; the field's three
+  antecedents are the caller's (`AllDecline`,
+  `NoParticipationBeforeFinalizing`, `NoAbandonBeforeFinalizing`)
 * **`hiding_residue`** — Hiding (Definition 4 (`def:hiding`), specialised to the instance's
   slot); *safety*. First-order and proven by Chorus (`safety
   [hiding_until_deadline]`), so it sits in the fragment — see the field's
@@ -544,6 +552,27 @@ class SlotConsensusTemporal (slot validator proposal pvector state time message 
     (∀ i, ¬ byz i → r.eventually (fun st => S.participating st i)) →
     (∀ i, ¬ byz i → ∀ n, S.abandoned (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
     ∀ j, ¬ byz j → r.eventually (fun st => ∃ V, S.finalized st j V)
+
+  /-- **Empty termination** — if every correct validator declines, none
+      participates before it has finalized, and none abandons before it has
+      finalized (the antecedent `termination` has), then every correct
+      validator eventually finalizes the empty vector: a proposal vector that
+      includes no proposal ([FixedSchedule.md](../docs/FixedSchedule.md)
+      §2.2). The paper's Module 1 (`mod:slotconsensus`) has no `decline()`
+      and no such property. The antecedent on participation has this form
+      because the caller may participate in an instance once it has
+      finalized ([FixedSchedule.md](../docs/FixedSchedule.md) §2.5). It is
+      the counterpart of `termination` for a slot that no correct validator
+      opens before the slot is finalized at it: `termination` keeps the
+      paper's premise that every correct validator participates. A slot in
+      which some correct validator participates before it has finalized and
+      another never participates is covered by neither. -/
+  empty_termination : ∀ (r : TimedRun state time S.init S.trans), Admissible r →
+    (∀ i, ¬ byz i → r.eventually (fun st => S.declined st i)) →
+    (∀ i, ¬ byz i → ∀ n, S.participating (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
+    (∀ i, ¬ byz i → ∀ n, S.abandoned (r.at' n) i → ∃ V, S.finalized (r.at' n) i V) →
+    ∀ j, ¬ byz j → r.eventually (fun st =>
+      ∃ V, S.finalized st j V ∧ ∀ p P, ¬ S.includes V p P)
 
   /-- **Quiescence** — a correct validator sends no protocol message before it
       participates or declines, and none after it abandons
