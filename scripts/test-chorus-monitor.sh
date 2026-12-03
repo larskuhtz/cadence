@@ -37,6 +37,8 @@ check "negative fast-path (impl) ACCEPTED"  "$TRACES/fast_path_negative.jsonl"  
 check "vote before deadline rejected"       "$TRACES/reject_early_vote.jsonl"        "NOT ACCEPTED" 1
 check "premature finalize rejected"         "$TRACES/reject_premature_finalize.jsonl" "NOT ACCEPTED" 1
 check "record before participating rejected" "$TRACES/reject_record_before_participate.jsonl" "NOT ACCEPTED" 1
+check "declined slot is ACCEPTED"            "$TRACES/declined_slot.jsonl"            "ACCEPTED"     0
+check "decline after participating rejected" "$TRACES/reject_decline_after_participate.jsonl" "NOT ACCEPTED" 1
 
 echo
 if [[ "$fail" == 0 ]]; then echo "ALL PASS"; else echo "SOME FAILED"; fi

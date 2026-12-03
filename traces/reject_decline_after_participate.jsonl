@@ -1,0 +1,7 @@
+// Negative fixture: `decline` is guarded by `require ¬ participating i`
+// (docs/FixedSchedule.md §2.2): a node declines a slot instead of participating
+// in it. Node 1 participates, so its `decline` after the deadline is rejected.
+// Expected: NOT ACCEPTED.
+{"action": "participate", "args": [1]}
+{"action": "advance_to_deadline"}
+{"action": "decline", "args": [1]}

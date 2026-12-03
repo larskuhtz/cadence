@@ -151,6 +151,7 @@ def decodeLabel (act : String) (args : List Json) : Except String Lbl :=
   | "advance_to_mvba_arm", []        => pure .advance_to_mvba_arm
   | "participate", [a]               => do pure (.participate (← dNode a))
   | "abandon", [a, b]                => do pure (.abandon (← dNode a) (← dMState b))
+  | "decline", [a]                   => do pure (.decline (← dNode a))
   | "propose", [a, b]                => do pure (.propose (← dNode a) (← dRoot b))
   | "record_chunk", [a,b,c]          => do pure (.record_chunk (← dNode a) (← dNode b) (← dRoot c))
   | "vote", [a]                      => do pure (.vote (← dNode a))

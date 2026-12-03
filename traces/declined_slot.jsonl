@@ -1,0 +1,22 @@
+// A declined slot (docs/FixedSchedule.md §2.2): no node participates; after the
+// deadline every node declines, which casts its all-⊥ vote in the same step.
+// The ⊥ entry for proposer 0 is fast-committed and every node finalizes the
+// result without having participated. Expected: ACCEPTED.
+{"action": "advance_to_deadline"}
+{"action": "decline", "args": [0]}
+{"action": "decline", "args": [1]}
+{"action": "decline", "args": [2]}
+{"action": "decline", "args": [3]}
+{"action": "aggregate_fastqc_neg", "args": [0, 0, [0, 1, 2]]}
+{"action": "cast_fast_commit", "args": [0]}
+{"action": "aggregate_fastqc_neg", "args": [1, 0, [0, 1, 2]]}
+{"action": "cast_fast_commit", "args": [1]}
+{"action": "aggregate_fastqc_neg", "args": [2, 0, [0, 1, 2]]}
+{"action": "cast_fast_commit", "args": [2]}
+{"action": "aggregate_fastqc_neg", "args": [3, 0, [0, 1, 2]]}
+{"action": "cast_fast_commit", "args": [3]}
+{"action": "broadcast_commitqc_neg", "args": [0, 0, [0, 1, 2]]}
+{"action": "finalize_commit", "args": [0]}
+{"action": "finalize_commit", "args": [1]}
+{"action": "finalize_commit", "args": [2]}
+{"action": "finalize_commit", "args": [3]}

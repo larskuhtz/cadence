@@ -206,6 +206,7 @@ def decodeLabel (act : String) (args : List Json) : Except String Lbl :=
   -- honest fast / propose path
   | "participate", [a]               => do pure (.participate (← dNode a))
   | "abandon", [a, b]                => do pure (.abandon (← dNode a) (← dMState b))
+  | "decline", [a]                   => do pure (.decline (← dNode a))
   | "propose", [a, b]                => do pure (.propose (← dNode a) (← dRoot b))
   | "record_chunk", [a,b,c]          => do pure (.record_chunk (← dNode a) (← dNode b) (← dRoot c))
   | "vote", [a]                      => do pure (.vote (← dNode a))
@@ -424,6 +425,10 @@ def projectLbl (i : ND) : Lbl → Except String (List NodeStep)
   -- others' is invisible to `i` (their messages are admitted below).
   | .participate r                 => .ok (if r = i then [.validate (.participate r)] else [])
   | .vote r                       => .ok (if r = i then [.validate (.vote r)]
+                                           else [.admit r (.byz_sign_vote_neg r 0)])
+  -- A decline is local state too, and its vote is the all-`⊥` vote: validated
+  -- at `i`, admitted as the sender's `⊥` entry otherwise, as `vote` is.
+  | .decline r                    => .ok (if r = i then [.validate (.decline r)]
                                            else [.admit r (.byz_sign_vote_neg r 0)])
   | .aggregate_fastqc_neg r j q     => .ok (if r = i then [.validate (.aggregate_fastqc_neg r j q)] else [])
   | .cast_fast_commit r            => .ok (if r = i then [.validate (.cast_fast_commit r)]
