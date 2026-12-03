@@ -56,7 +56,7 @@ declaration.
 |---|---|---|
 | **Local** | one validator's state | an owner index in a fixed position: `local_*` with the owner first, and each model's named list (§7) |
 | **Network** | a message on the network | `msg_*`, with the **sender** at a fixed index position and, for a point-to-point message, the **recipient** at another |
-| **Environment** | global time | the declared time components: Chorus `phase`, Conductor `now` |
+| **Environment** | global time | the declared time components: Chorus `phase`, Conductor `now`, FixedSchedule `now` |
 | **Sub-protocol** | the state of a consumed contract | the abstract state of an `instantiate`d contract class, read and changed only through the contract's operations |
 | **Auxiliary** | a history record for the proofs, not protocol state | the `aux_` prefix |
 
@@ -81,7 +81,7 @@ Every action has exactly one actor.
 
 | Actor | Which actions | Check |
 |---|---|---|
-| **Correct validator `x`** | guarded `require ¬ is_byz x` (`¬ fm.byz x` in the Conductor) on a node parameter `x`; and the inputs a caller invokes at `x` | syntactic; inputs once labelled |
+| **Correct validator `x`** | guarded `require ¬ is_byz x` (`¬ fm.byz x` in the Conductor and in FixedSchedule) on a node parameter `x`; and the inputs a caller invokes at `x` | syntactic; inputs once labelled |
 | **Byzantine validator `x`** | `byz_*`, guarded `require is_byz x` | syntactic |
 | **Environment** | the actions that move global time | syntactic once labelled |
 | **Sub-protocol** | a consumed contract's own step (`mvba_step`) | syntactic: the only write is the sub-protocol state, through `<c>.step` |
@@ -261,7 +261,7 @@ The auxiliary relations of every model:
 |---|---|
 | Chorus | `aux_mvba_decided_pos`, `aux_mvba_decided_neg` (the certified entries), `aux_fb_neg_qv` (the vote quorum behind a negative fallback entry) |
 | Conductor | `aux_opened_win` (the window a slot was opened in) |
-| Cadence (glue), FallbackReceipt, Mvba | none |
+| Cadence (glue), FallbackReceipt, Mvba, FixedSchedule | none |
 
 | Model | Local rows (§2) | Status |
 |---|---|---|
@@ -270,3 +270,4 @@ The auxiliary relations of every model:
 | Chorus | `local_*`, `participating`, `abandoned` | conforms, checked action by action in the guide's audit table ([guide/audit/Chorus.tsv](guide/audit/Chorus.tsv)); `send_mvba_cert` sends the certificate its own decision output (`mvba.decidedCert`, an output at the actor's index, R6); no B4 guard: a Byzantine vote may be incomplete or carry any chunk, and the vote receipts and the fallback entry count only votes that pass the paper's vote handler (`vote_valid`, [ChorusDesign.md](ChorusDesign.md) §3.5.3) |
 | Mvba | every relation except `msg_*` | conforms: the view timer is the validator's own step, every certificate is sent by its former or forwarder under its own name, a decision records its certificate (`decided_qc`), and the adversary aggregates only under its own name (`byz_form_*`); no B4 guard: a Byzantine timeout may carry a certificate of any view, and the timeout-certificate rules read one above the timeout's view as `⊥`, as the supplement's receiver does; [MvbaPlan.md](MvbaPlan.md) §11 has the design |
 | Conductor | `entered`, `local_bounds`, `opened`, `completed` | conforms: each validator computes its window's interval from its own ACS decision in its entry step (`acs_first`, Algorithm 7, line 48 (`line:median-compute`)) and keeps it in its own row, so agreement on the intervals is a property (`[window_assignment_agreement]`), not a shared write; the entry step's guard that the new first slot lies beyond every interval the validator holds reads only its own `local_bounds` rows (R1) and is derivable (`Conductor.entry_beyond_all`), so it removes no behaviour; [ConductorBounds.md](ConductorBounds.md) §10 has the design |
+| FixedSchedule | `opened`, `completed` | conforms: `open_slot` reads the actor's own `opened` and `completed` rows (R1), the clock (R4) and the configuration (`start_time`, `behind`, the slot order; R5), and writes its own `opened` row (W1); `complete_slot` is the caller's input at the actor, and reads and writes its own rows; `tick` is the environment's and touches the clock only; a Byzantine validator has no action, and the model has no network and no sub-protocol |

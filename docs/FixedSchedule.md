@@ -339,7 +339,7 @@ keeps the whole build green and the axiom pins exact.
 
 | Stage | Content | Done when |
 |---|---|---|
-| O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable with its order axioms; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
+| O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable relation, with no assumption about it; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
 | O2 | Timed claims as plain Lean over `TimedRun`, at `slot := ℕ`: synchronized openings, Totality, Boundedness at `B`, and Recovery at `Λ`, each in rely form. The rely for completions is §4.3's bound in the orchestrator's terms: if the openings of `s` are synchronized and a correct validator has opened `s` by `t`, it has completed `s` by `max(t, T_s + Λ)`. | the three claims are theorems; the non-vacuity run exists |
 
 O2 replaces the window induction and the recovery proof of
@@ -405,3 +405,23 @@ Each can be changed before the stage that fixes it.
 | D5 | Blocks are defined on certified entries. | X5 |
 | D6 | The glue keeps passing a finalization on only once the slot is opened. | X1 |
 | D7 | The fallback timer of a validator that participates late stays the paper's (Algorithm 5, line 7 (`line:fb-pathvote-guard`)). A timer relative to the time of participation would tighten `Λ`; it is left out of the first pass. | C4 |
+
+## 9. Where the work stands
+
+The stage branches are stacked: each starts from the branch of the stage
+before it, and its pull request has that branch as its base. They are merged
+into `fixed-schedule` in order.
+
+| Stage | Branch | State |
+|---|---|---|
+| O1 | `fixed-schedule-o1` | in review, pull request #109 |
+| O2 | | not started |
+| C1 | | not started |
+| C2 | | not started |
+| C3 | | not started |
+| C4 | | not started |
+| X1 | | not started |
+| X2 | | not started |
+| X3 | | not started |
+| X4 | | not started |
+| X5 | | not started |

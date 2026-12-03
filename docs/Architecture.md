@@ -102,18 +102,23 @@ here rather than repeating them.
 | [Cadence/FallbackReceipt.lean](../Cadence/FallbackReceipt.lean) | 9 | 1 safety + 20 invariants | pinned: `#veil_status FallbackReceipt` in [FallbackReceipt/Certify.lean](../Cadence/FallbackReceipt/Certify.lean) | cvc5, **proof-reconstructed** (kernel-checked, no trusted step) |
 | [Cadence/Conductor.lean](../Cadence/Conductor.lean) | 6 | 5 safety + 20 invariants + 3 step properties | 200 | cvc5, **proof-reconstructed** (kernel-checked); the ACS enters as a class constraint |
 | [Cadence/Cadence.lean](../Cadence/Cadence.lean) | 7 | 4 safety + 22 invariants | 216 | cvc5, **proof-reconstructed** (kernel-checked); the sub-protocols enter as class constraints, so the contract axioms are hypotheses of every cell |
+| [Cadence/FixedSchedule.lean](../Cadence/FixedSchedule.lean) | 3 | 3 safety + 1 invariant | 20 | cvc5, **proof-reconstructed** (kernel-checked); it consumes no contract and has no assumption |
+
+The last row is the gate of the fixed-schedule protocol
+([FixedSchedule.md](FixedSchedule.md) §2.1), a model beside the Conductor;
+the other rows are the paper's protocol.
 
 The VC count is not arbitrary and can be recomputed from the model: one
 condition per (label × safety-or-invariant), where the labels are the actions
 plus the initializer; one per (action × step property); and one does-not-throw
 condition per label. For the first three modules the total is pinned in the
-build by `#veil_status` (§6); for the last two it is reported by the in-file
-sweep.
+build by `#veil_status` (§6); for the other three it is reported by the
+in-file sweep.
 
-**All five modules run with proof reconstruction** (`veil.smt.trust
+**All six modules run with proof reconstruction** (`veil.smt.trust
 false`): every ✅ is a proof re-checked by Lean's kernel, not a trusted
 solver verdict. Where the VCs are discharged differs by module size:
-[Cadence/Cadence.lean](../Cadence/Cadence.lean)/[Conductor.lean](../Cadence/Conductor.lean) run an in-file sweep
+[Cadence/Cadence.lean](../Cadence/Cadence.lean)/[Conductor.lean](../Cadence/Conductor.lean)/[FixedSchedule.lean](../Cadence/FixedSchedule.lean) run an in-file sweep
 (`#check_invariants`); [Cadence/Chorus.lean](../Cadence/Chorus.lean)/[FallbackReceipt.lean](../Cadence/FallbackReceipt.lean)/[Mvba.lean](../Cadence/Mvba.lean)
 only *state* their VCs (a persistent registry) and the per-action proof
 files discharge them (§6). A per-cell fallback ladder (seed retries → the
@@ -145,9 +150,10 @@ proof-file families), and inductions over the generated `reachable`
 relation assemble them into "every reachable state satisfies the
 invariant clump" (`invariants_of_reachable`, plus one named
 `reachable_<property>` projection per conjunct — emitted by
-`#gen_composition` for all five verified modules: in the families'
-`Certify.lean` files, and in [Cadence/Composition.lean](../Cadence/Composition.lean) for the two small
-ones), from which the paper's
+`#gen_composition` for all six verified modules: in the families'
+`Certify.lean` files, in [Cadence/Composition.lean](../Cadence/Composition.lean) for the Conductor
+and the glue, and in [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean)
+for the gate), from which the paper's
 *module contracts* ([Cadence/Interfaces.lean](../Cadence/Interfaces.lean)) are
 instantiated. The contracts are type classes over an explicit abstract
 state, in two levels — a first-order fragment the consuming Veil model
@@ -160,6 +166,11 @@ quantitative obligation over explicit runs
   field proven — the two-state fields from Veil's transition bodies) and
   the paper's **positional MCP Safety** (Definition 1 (`def:safety`) over ordered logs) —
   [Cadence/Composition.lean](../Cadence/Composition.lean);
+* `FixedSchedule ⊨ OrchestratorSafety`
+  (`FixedSchedule.orchestratorSafety`, every field proven, for every gate
+  relation) — the gate of the fixed-schedule protocol as an instance of the
+  same contract,
+  [Cadence/FixedSchedule/Compose.lean](../Cadence/FixedSchedule/Compose.lean);
 * `Chorus ⊨ SlotConsensusSafety` (`Chorus.slotConsensusSafety`) —
   [Cadence/Chorus/Compose.lean](../Cadence/Chorus/Compose.lean), over the composed
   certificate and named per-property projections of
