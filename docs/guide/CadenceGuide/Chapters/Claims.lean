@@ -180,7 +180,7 @@ outline:
 Corollary4Claim sch TA thO hprop hrot :=
   StartTimes sch thO → StartsUnbounded thO → TA.Δ = sch.Δ →   -- the configuration
   ∀ run r, SysSync sch TA r →                                  -- the run premises
-  ∀ slot x, x's part of r meets Chorus's three caller conditions
+  ∀ slot x, x's part of r meets each of Chorus's caller conditions
 ```
 
 The real definitions are {decl}`Composed.Corollary4Claim`,

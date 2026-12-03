@@ -292,6 +292,20 @@ coverage gap as the decision handlers. In single-node mode another node's
 `participate` is dropped, and another node's commit certificate is admitted
 as that node's message.
 
+**Declining a slot** ([FixedSchedule.md](FixedSchedule.md) §2.2). `decline`
+is an event of the alphabet, with the node as its argument, and both
+monitors decode it. The fixture
+[declined_slot.jsonl](../traces/declined_slot.jsonl) is a slot that every
+node declines after the deadline: no node participates, the declining
+votes form the `⊥` FastQCs, and each node casts its fast commit vote,
+takes the commit certificate and finalizes the empty outcome, all through
+the rules a validator that declined runs. The model accepts it, so the
+declined path reaches finalization by execution.
+[reject_decline_after_participate.jsonl](../traces/reject_decline_after_participate.jsonl)
+is rejected at `decline`'s guard: a node that participates does not
+decline. In single-node mode the monitored node's own `decline` is
+validated, and another node's is admitted as that node's `⊥` vote entry.
+
 **The fired-once guards** (S1b, [Bounds.md](Bounds.md) §6.4.7). Every fair
 action refuses to fire a second time: a validator aggregates a given
 FastQC once, a collector broadcasts one commit certificate per proposer, a

@@ -82,7 +82,8 @@ fallback path, one more round, an MVBA instance and a final round of commit
 votes. {cite}`mod:slotconsensus` is its specification.
 
 *The model.* One slot instance, with the paper's participation interface
-(`participate`, `propose`, `abandon`), correct validators' actions for the
+(`participate`, `propose`, `abandon`) and the fixed schedule's `decline`,
+correct validators' actions for the
 rules of {cite}`alg:proposer-dissemination` to {cite}`alg:da`, and one adversary action
 per capability of a Byzantine validator. It abstracts:
 

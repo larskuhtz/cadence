@@ -293,6 +293,11 @@ ghost relation participating (i : node) (s : slot) := sc.participating (sc_state
 /-- `i` has invoked `S[s].abandon()` (Algorithm 1, line 23 (`line:abandon`)):
 the instance's own record of the input. -/
 ghost relation abandoned (i : node) (s : slot) := sc.abandoned (sc_state s) i
+/-- `i` has invoked `S[s].decline()`
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2): the instance's own
+record of the input. No handler of Algorithm 1 invokes it
+(`[never_declined]`). -/
+ghost relation declined (i : node) (s : slot) := sc.declined (sc_state s) i
 /-- `i` has invoked `S[s].propose(·)` (Algorithm 1, line 19
 (`line:propose`)): the instance's own record of the input. -/
 ghost relation proposed (i : node) (s : slot) := ∃ (p : proposal), sc.proposed (sc_state s) i p
@@ -634,6 +639,22 @@ form: no participation before `s`'s starting time. -/
 invariant [participating_opened]
   ∀ (i : node) (s : slot),
     ¬ fm.byz i ∧ participating i s → opened i s
+
+/-- **No correct validator declines a slot**: Algorithm 1 has no handler
+that invokes `S[s].decline()`
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2), and the contract's
+frames keep the instance's record still under its internal steps and under
+the three inputs the handlers do give. So the caller condition Chorus's
+totality takes for declining (`SyncDeclining`) holds of every slot's
+instance with nothing to synchronize.
+
+The invariant belongs to this glue, which has no gate. The glue of the
+fixed schedule invokes `decline()` from its gate, and this invariant goes
+with the stage that brings the gate here
+([FixedSchedule.md](../docs/FixedSchedule.md) §6, stage X1). -/
+invariant [never_declined]
+  ∀ (i : node) (s : slot),
+    ¬ fm.byz i → ¬ declined i s
 
 /-- Proposals are submitted by designated proposers, upon opening
 (Algorithm 1, lines 18–19 (`line:proposer-check`–`line:propose`)). -/

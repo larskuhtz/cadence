@@ -34,7 +34,7 @@ the budget on CI's runner; a negative entry's quorum was received in full, so th
   unveil_local
   veil_inv_have h_old := fb_neg_qv_no_rcv_quorum
   veil_inv_have h_rcvd := fb_neg_qv_received
-  intro _hbyz _hj _hc _hsh _hall _hs _hch _hps hnp hnn R J QV q M hR haux hq hall
+  intro _hbyz _hj _hc _hsh _hall _hshare _hs _hch _hps hnp hnn R J QV q M hR haux hq hall
   apply h_old R J QV q M hR haux hq
   intro r1 hr1
   obtain ⟨hm, hrc⟩ := hall r1 hr1
@@ -49,7 +49,7 @@ the budget on CI's runner; the new receipt's guard is its backing. -/
 #prove_vc Chorus receive_vote_pos vote_rcv_pos_backed by
   unveil_local
   veil_inv_have h_old := vote_rcv_pos_backed
-  intro _hbyz _hj hc hsh hall hs _hch _hps _hnp _hnn I R J M hI hrc
+  intro _hbyz _hj hc hsh hall _hshare hs _hch _hps _hnp _hnn I R J M hI hrc
   by_cases hnew : i = I ∧ r = R ∧ j = J ∧ m = M
   · obtain ⟨rfl, rfl, rfl, rfl⟩ := hnew
     exact ⟨⟨hc, hsh, hall⟩, hs⟩

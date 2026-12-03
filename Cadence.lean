@@ -88,8 +88,9 @@ Each entry is the result, the file its statement lives in, and what it says.
   given an instance of `SlotConsensusTemporal` **at the proven fragment** —
   the message type, the admissible-run model, Termination and Quiescence —
   Chorus is a full `SlotConsensus`. Hiding's protocol half and the
-  participation interface (the three inputs, their records and frames) are
-  first-order and are proven in the fragment
+  participation interface (the four inputs — `participate`, `abandon`,
+  `propose` and the fixed schedule's `decline` — their records and frames)
+  are first-order and are proven in the fragment
 * **`Chorus.slotConsensusFull`** ([Chorus/Temporal.lean](Cadence/Chorus/Temporal.lean)) —
   **Chorus ⊨ `SlotConsensus`, the whole contract**, at the system's
   configuration (`Cadence.chorusTheory`, `Cadence.mvbaTheory`, the quorum
@@ -98,7 +99,8 @@ Each entry is the result, the file its statement lives in, and what it says.
   (`Chorus.slotConsensusFull_toSafety`). Every field of
   `SlotConsensusTemporal` is proven: Termination from `Chorus.termination`,
   Quiescence (Lemma 6 (`lemma:chorus-quiescence`)) in its two parts
-  (`Chorus.own_sent_new`, `Chorus.mvba_sent_new`). Its `Admissible` is the premises of
+  (`Chorus.own_sent_new`, `Chorus.mvba_sent_new`): a correct validator
+  sends only while it participates or has declined, and has not abandoned. Its `Admissible` is the premises of
   `Chorus.termination` and of the timed claims, by name; `admissible_exists`
   is a run in which every proposer stays silent. **`Chorus.chorusWithTotality`**
   adds the two timing strengthenings: `bounded_termination` at
@@ -178,12 +180,15 @@ Each entry is the result, the file its statement lives in, and what it says.
   reading `c`, every correct validator finalizes by
   `max(c, GST) + max(Δ, d) + 2δ`. The premises: every timed step a correct
   validator owes is taken within its bound (`TimedJustice`, the hop table),
-  participation is synchronized within `d`, and no correct validator abandons
-  before finalizing. Neither the phase timers nor the MVBA nor the bridge is a
+  participation and declining are each synchronized within `d`, and no
+  correct validator abandons before finalizing. The finalizer may have
+  declined the slot: a validator that only declined finalizes `⊥` for every
+  proposer, and every other correct validator, participating or declined,
+  takes the same result (`Chorus.totality_from`). Neither the phase timers nor the MVBA nor the bridge is a
   premise. Hypothesis: finitely many validators.
   **`Chorus.totality_paper`** is the paper's statement read off it: at the
   paper's instantaneous local steps (`δ = 0`) and Δ-synchronized
-  participation, every correct validator finalizes by `max(c, GST) + Δ`,
+  participation and declining, every correct validator finalizes by `max(c, GST) + Δ`,
   so `d_tot = Δ`
 * **The timeline to the MVBA proposals** ([Chorus/Timeline.lean](Cadence/Chorus/Timeline.lean)) —
   the milestones of Proposition 5 (`prop:chorus-finalization-time`) up to the MVBA's input,
@@ -349,7 +354,9 @@ Each entry is the result, the file its statement lives in, and what it says.
   (`SysSync`: the glue's rows, the Conductor's timing model on its part,
   Chorus's on every started slot's part), every slot's Chorus part meets
   every condition Chorus's timed contract takes from its caller —
-  Δ-synchronized participation, C1 and C2. So
+  Δ-synchronized participation, Δ-synchronized declining (met because no
+  correct validator declines a slot within Cadence, the glue's
+  `[never_declined]`), C1 and C2. So
   **`Composed.corollary4_bounded_termination`**,
   **`Composed.corollary4_totality`** and **`Composed.corollary4_termination`**
   hold of every slot with no caller premise left. The other direction of the

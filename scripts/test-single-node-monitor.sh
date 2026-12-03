@@ -32,6 +32,8 @@ check "node 0 simulated in isolation"  "cat '$T'"  0  "ACCEPTED"      0
 check "node 1 simulated in isolation"  "cat '$T'"  1  "ACCEPTED"      0
 check "node 0 rejects unbacked quorum (node-1 vote dropped from the trace)" \
       "grep -v '\"vote\", \"args\": \[1\]' '$T'"   0  "NOT ACCEPTED"  1
+check "node 0 of a declined slot simulated in isolation" \
+      "cat '$HERE/../traces/declined_slot.jsonl'"  0  "ACCEPTED"      0
 
 echo
 if [[ $fail == 0 ]]; then echo "ALL PASS"; else echo "SOME FAILED"; fi

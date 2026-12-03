@@ -345,12 +345,18 @@ theorem msg_vote_chunk_mono {l} (htr : (RTS).tr th s l s') :
   frame_rest htr msg_vote_chunk hfr => exact hfr ▸ h
 
 set_option maxHeartbeats 1000000 in
-/-- **`msg_vote_neg_sig` is monotone** — as `msg_vote_pos_sig_mono`. -/
+/-- **`msg_vote_neg_sig` is monotone** — as `msg_vote_pos_sig_mono`; `vote`
+and `decline` write it as a disjunction with its old value. -/
 theorem msg_vote_neg_sig_mono {l} (htr : (RTS).tr th s l s') :
     ∀ (r j : node), s.msg_vote_neg_sig r j = true → s'.msg_vote_neg_sig r j = true := by
   intro r j h
   cases l
   case vote i' =>
+    chorus_tr htr
+    obtain ⟨-, -, -, -, -, rfl⟩ := htr
+    chorus_field_simp
+    simp_all
+  case decline i' =>
     chorus_tr htr
     obtain ⟨-, -, -, -, -, rfl⟩ := htr
     chorus_field_simp
@@ -362,13 +368,40 @@ theorem msg_vote_neg_sig_mono {l} (htr : (RTS).tr th s l s') :
     simp_all
   frame_rest htr msg_vote_neg_sig hfr => exact hfr ▸ h
 
+set_option maxHeartbeats 1000000 in
+/-- **`msg_decrypt_share` is monotone** — as `msg_vote_pos_sig_mono`: `vote`
+and `byz_release_msg_decrypt_share` write `true`, and `participate` writes
+it as a disjunction with its old value (the share of a validator that
+declined, [Chorus.lean](../Chorus.lean), "Declining a slot"). -/
+theorem msg_decrypt_share_mono {l} (htr : (RTS).tr th s l s') :
+    ∀ (r : node), s.msg_decrypt_share r = true → s'.msg_decrypt_share r = true := by
+  intro r h
+  cases l
+  case participate i' =>
+    chorus_tr htr
+    subst htr
+    chorus_field_simp
+    simp_all
+  case vote i' =>
+    chorus_tr htr
+    obtain ⟨-, -, -, -, -, rfl⟩ := htr
+    chorus_field_simp
+    simp_all
+  case byz_release_msg_decrypt_share =>
+    chorus_tr htr
+    obtain ⟨-, rfl⟩ := htr
+    chorus_field_simp
+    simp_all
+  frame_rest htr msg_decrypt_share hfr => exact hfr ▸ h
+
 /-- **A vote that passes the receiver's check keeps passing it**: every
 row `vote_valid` reads is a monotone network row. -/
 theorem vote_valid_mono {l} (htr : (RTS).tr th s l s') {r : node}
     (h : Chorus.vote_valid r th s) : Chorus.vote_valid r th s' := by
   unfold Chorus.vote_valid Chorus.vote_entry_valid at *
   obtain ⟨hc, hsh, hall⟩ := h
-  refine ⟨Chorus.msg_vote_cast.mono htr r hc, Chorus.msg_decrypt_share.mono htr r hsh,
+  refine ⟨Chorus.msg_vote_cast.mono htr r hc,
+    hsh.imp (msg_decrypt_share_mono htr r) (fun h j hj => msg_vote_neg_sig_mono htr r j (h j hj)),
     fun j hj => ?_⟩
   rcases hall j hj with ⟨m, hs, hch, hps⟩ | hn
   · exact Or.inl ⟨m, msg_vote_pos_sig_mono htr r j m hs, msg_vote_chunk_mono htr r j m hch,
@@ -403,13 +436,18 @@ theorem correct_vote_pos
       ⟨ha, Chorus.reachable_vote_pos_from_local hr a j m ⟨ha, h⟩⟩⟩
 
 set_option maxHeartbeats 1000000 in
-/-- **`local_entry_neg` is monotone** — `vote` is its only writer, a
-disjunction with the old value. -/
+/-- **`local_entry_neg` is monotone** — `vote` and `decline` are its
+writers, each a disjunction with the old value. -/
 theorem local_entry_neg_mono {l} (htr : (RTS).tr th s l s') :
     ∀ (r j : node), s.local_entry_neg r j = true → s'.local_entry_neg r j = true := by
   intro r j h
   cases l
   case vote i' =>
+    chorus_tr htr
+    obtain ⟨-, -, -, -, -, rfl⟩ := htr
+    chorus_field_simp
+    simp_all
+  case decline i' =>
     chorus_tr htr
     obtain ⟨-, -, -, -, -, rfl⟩ := htr
     chorus_field_simp
@@ -588,6 +626,23 @@ def Active (st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle
     (i : node) : Prop :=
   st.participating i = true ∧ ¬ st.abandoned i = true
 
+/-- `i` **takes part** at `st`: it participates or has declined, and has
+not abandoned. This is the gate of the rules that fill the result with a
+`⊥` entry and finalize it — `commit_sign_neg`, `cast_fast_commit`,
+`broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`
+([Chorus.lean](../Chorus.lean), "Declining a slot") — which a validator
+that declined runs too. -/
+def Gated (st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice))
+    (i : node) : Prop :=
+  (st.participating i = true ∨ st.declined i = true) ∧ ¬ st.abandoned i = true
+
+omit [Inhabited slot] [Inhabited node] [Inhabited nodeset] [Inhabited merkle_root]
+  [Inhabited mstate] [Inhabited mvalue] [Inhabited mentries] [Inhabited mmsg]
+  [Inhabited Phase] [Inhabited PathChoice] nset cnt mvba Phase_Enum PathChoice_Enum in
+/-- An actively participating validator takes part. -/
+theorem Active.gated {st : Chorus.State (Chorus.FieldAbstractType slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)}
+    {i : node} (h : Active st i) : Gated st i := ⟨Or.inl h.1, h.2⟩
+
 /-! ### Enabledness and effect, per action the chains fire -/
 
 theorem enabled_advance_to_deadline (h : s.phase = Phase_EnumClass.pre_deadline) :
@@ -626,17 +681,19 @@ theorem vote_effect {i : node} (htr : (RTS).tr th s (.vote i) s') :
 
 /-- `receive_vote_pos`, enabled for a receiver that holds no entry of `r`'s
 vote for `j` yet, once `r`'s vote passes the receiver's check and its entry
-for `j` is positive on `m` with its chunk under a signed root. -/
+for `j` is positive on `m` with its chunk under a signed root, and `r` has
+sent its decryption share (a positive entry counts only with the share). -/
 theorem enabled_receive_vote_pos {i r j : node} {m : merkle_root}
     (hi : ¬ nset.is_byz i = true) (hj : th.is_proposer j = true)
-    (hv : Chorus.vote_valid r th s) (hs : s.msg_vote_pos_sig r j m = true)
+    (hv : Chorus.vote_valid r th s) (hshare : s.msg_decrypt_share r = true)
+    (hs : s.msg_vote_pos_sig r j m = true)
     (hch : s.msg_vote_chunk r j m = true) (hps : s.msg_proposer_signed j m = true)
     (hnp : ∀ m2, ¬ s.local_vote_rcv_pos i r j m2 = true) (hnn : ¬ s.local_vote_rcv_neg i r j = true) :
     Enabled RTS th s (.receive_vote_pos i r j m) := by
   unfold Chorus.vote_valid at hv
   obtain ⟨hc, hsh, hall⟩ := hv
   chorus_enabled
-  exact ⟨_, hi, hj, hc, hsh, hall, hs, hch, hps, hnp, hnn, rfl⟩
+  exact ⟨_, hi, hj, hc, hsh, hall, hshare, hs, hch, hps, hnp, hnn, rfl⟩
 
 theorem receive_vote_pos_effect {i r j : node} {m : merkle_root}
     (htr : (RTS).tr th s (.receive_vote_pos i r j m) s') :
@@ -670,7 +727,8 @@ theorem enabled_fb_sign_pos {i j : node} {m : merkle_root} {q qv : nodeset}
     (hqv : nset.supermajority qv) (hqvc : ∀ r, nset.member r qv = true → Chorus.vote_valid r th s)
     (hq : nset.greater_than_third q) (hps : s.msg_proposer_signed j m = true)
     (hqs : ∀ r, nset.member r q = true →
-      s.msg_vote_pos_sig r j m = true ∧ s.msg_vote_chunk r j m = true ∧ Chorus.vote_valid r th s)
+      s.msg_vote_pos_sig r j m = true ∧ s.msg_vote_chunk r j m = true ∧ Chorus.vote_valid r th s ∧
+        s.msg_decrypt_share r = true)
     (hwe : th.well_encoded m = true) (hfr : ¬ s.local_fb_entry i j = true) :
     Enabled RTS th s (.fb_sign_pos i j m q) := by
   chorus_enabled
@@ -745,7 +803,7 @@ theorem broadcast_commitqc_pos_effect {c j : node} {m : merkle_root} {q : nodese
   chorus_field_simp
 
 theorem enabled_broadcast_commitqc_neg {c j : node} {q : nodeset}
-    (hc : ¬ nset.is_byz c = true) (ha : Active s c) (hq : nset.supermajority q)
+    (hc : ¬ nset.is_byz c = true) (ha : Gated s c) (hq : nset.supermajority q)
     (hall : ∀ r, nset.member r q = true →
       s.msg_commit_neg_sig r j = true ∧ s.msg_commit_cast r = true)
     (hfr : ¬ s.local_commitqc_sent c j = true) :
@@ -830,7 +888,7 @@ theorem commit_assign_pos_mvba_guard {i j r : node} {m : merkle_root} {c : mmsg}
   exact ⟨hc, hv, hb⟩
 
 theorem enabled_commit_assign_neg_fast {i j c : node}
-    (hi : ¬ nset.is_byz i = true) (ha : Active s i) (hnc : ¬ s.local_committed i = true)
+    (hi : ¬ nset.is_byz i = true) (ha : Gated s i) (hnc : ¬ s.local_committed i = true)
     (hj : th.is_proposer j = true) (hqc : s.msg_commitqc_neg c j = true)
     (hnp : ∀ m', ¬ s.local_committed_pos i j m' = true) (hnn : ¬ s.local_committed_neg i j = true) :
     Enabled RTS th s (.commit_assign_neg_fast i j c) := by
@@ -894,7 +952,7 @@ theorem commit_assign_neg_mvba_guard {i j r : node} {c : mmsg} {v : mvalue}
   exact ⟨hc, hv, hb⟩
 
 theorem enabled_finalize_commit {i : node}
-    (hi : ¬ nset.is_byz i = true) (ha : Active s i) (hnc : ¬ s.local_committed i = true)
+    (hi : ¬ nset.is_byz i = true) (ha : Gated s i) (hnc : ¬ s.local_committed i = true)
     (hall : ∀ J, th.is_proposer J = true →
       (∃ M, s.local_committed_pos i J M = true) ∨ s.local_committed_neg i J = true) :
     Enabled RTS th s (.finalize_commit i) := by
@@ -1892,6 +1950,9 @@ theorem eventually_received (r : CRun th) (hfj : PerLabel r)
   · obtain ⟨n, -, hfire⟩ := (hfj (.receive_vote_pos i a j m) ⟨fun h => h, fun h => h, fun h => h⟩
         (fun h => h)).fires Nv (fun _ _ => ha)
       (fun n hn => enabled_receive_vote_pos hi hj (hval n hn)
+        (Chorus.reachable_vote_pos_sig_share (r.reachable n) a j m ⟨ha,
+          r.mono (P := fun st => st.msg_vote_pos_sig a j m = true)
+            (fun k hk => msg_vote_pos_sig_mono (r.steps k) a j m hk) hm n hn⟩)
         (r.mono (P := fun st => st.msg_vote_pos_sig a j m = true)
           (fun k hk => msg_vote_pos_sig_mono (r.steps k) a j m hk) hm n hn)
         (r.mono (P := fun st => st.msg_vote_chunk a j m = true)
@@ -1983,7 +2044,9 @@ theorem eventually_saturated (r : CRun th) (hfj : PerLabel r)
            (correct_vote_pos (r.reachable n) (hqvh a0 (hq2 a0 ha0).1) (hsig n hn a0 ha0)).2)
           (fun a ha => ⟨hsig n hn a ha,
             (correct_vote_pos (r.reachable n) (hqvh a (hq2 a ha).1) (hsig n hn a ha)).1,
-            correct_vote_valid (r.reachable n) (hqvh a (hq2 a ha).1) (hq n (by omega) a (hq2 a ha).1)⟩)
+            correct_vote_valid (r.reachable n) (hqvh a (hq2 a ha).1) (hq n (by omega) a (hq2 a ha).1),
+            Chorus.reachable_vote_pos_sig_share (r.reachable n) a j M
+              ⟨hqvh a (hq2 a ha).1, hsig n hn a ha⟩⟩)
           hwe fun h => hns ⟨n, by omega, fb_entry_sigs r n h⟩))
       exact hns ⟨n + 1, by omega, Or.inl ⟨M, fb_sign_pos_effect (hfire ▸ r.steps n)⟩⟩
     · -- It never appears: that absence, over the votes of `qv` that `i`
@@ -2257,7 +2320,7 @@ theorem eventually_committed_of_assignable (r : CRun th)
         (fun k h => Chorus.msg_commitqc_neg.mono (r.steps k) c j h) hq
       obtain ⟨n, hn, hfire⟩ := (hfj (.commit_assign_neg_fast i j c) ⟨fun h => h, fun h => h, fun h => h⟩
           (fun h => h)).fires (max N P) (fun _ _ => hc)
-        (fun n hn => enabled_commit_assign_neg_fast hi (hact n (by omega)) (hnc n) hj
+        (fun n hn => enabled_commit_assign_neg_fast hi (hact n (by omega)).gated (hnc n) hj
           (hq' n (by omega)) (hnp n (by omega)) (hnn n (by omega)))
       exact hna ⟨n + 1, by omega, Or.inr (commit_assign_neg_fast_effect (hfire ▸ r.steps n)).1⟩
     · have he' := r.mono (P := fun st => st.msg_fbcommitqc c e = true)
@@ -2295,7 +2358,7 @@ theorem eventually_committed_of_assignable (r : CRun th)
         (∃ m, st.local_committed_pos i j m = true) ∨ st.local_committed_neg i j = true)
       (fun k h j hj => hE j k (h j hj)) (fun j hj => hall2 j (hnodes j) hj)
   obtain ⟨n, -, hfire⟩ := (hfj (.finalize_commit i) ⟨fun h => h, fun h => h, fun h => h⟩ (fun h => h)).of_forall (fun _ => trivial) (max N2 P)
-    (fun n hn => (enabled_finalize_commit hi (hact n (by omega)) (hnc n) (hall2' n (by omega))))
+    (fun n hn => (enabled_finalize_commit hi (hact n (by omega)).gated (hnc n) (hall2' n (by omega))))
   exact hnc (n + 1) (finalize_commit_effect (hfire ▸ r.steps n))
 
 /-- **Once a correct validator has finalized, every proposer's entry has a

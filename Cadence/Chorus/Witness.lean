@@ -233,6 +233,7 @@ def st (n : Nat) : CS where
   local_avail_marked _ _ := false
   participating i := decide (i.val < 3 ∧ i.val < n)
   abandoned i := decide (i.val < 3 ∧ 39 + i.val < n)
+  declined _ := false
 
 /-! The enum classes' constants are the generated inductive's constructors. -/
 
@@ -336,10 +337,19 @@ local macro "wnorm" : tactic =>
       List.length_cons, List.length_nil, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Fin.val_zero,
       exists_eq_left, exists_const, and_true, true_and, or_false] at *))
 
+/-- Close an equation between two Boolean combinations of `decide`d linear
+facts: `participate`'s decryption-share row, a disjunction with the row's
+old value. -/
+local macro "wbool" : tactic =>
+  `(tactic| (rw [Bool.eq_iff_iff]
+             simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
+               decide_eq_false_iff_not]
+             omega))
+
 /-- Split a goal into its conjuncts and close each: by arithmetic, by
-splitting a path choice, or, for a guard over a quorum, with `Q`. -/
+splitting a path choice, by `wbool`, or, for a guard over a quorum, with `Q`. -/
 local macro "wclose" : tactic =>
-  `(tactic| (and_intros <;> intros <;> first | trivial | omega | (split_ifs <;> first | rfl | omega | (simp only [decide_eq_decide] at * <;> omega) | (simp_all <;> omega)) | (refine ⟨Q, ?_, ?_⟩ <;> simp [Q] <;> omega)))
+  `(tactic| (and_intros <;> intros <;> first | trivial | omega | (split_ifs <;> first | rfl | omega | (simp only [decide_eq_decide] at * <;> omega) | (simp_all <;> omega)) | wbool | (refine ⟨Q, ?_, ?_⟩ <;> simp [Q] <;> omega)))
 
 /-- Evaluate the field-representation `get`/`set` pair, and `st`, `mst`. -/
 local macro "wfields" : tactic =>
@@ -1064,6 +1074,12 @@ theorem syncParticipationWithin (d : ℕ) : SyncParticipationWithin d run := by
   simp [st]
   omega
 
+/-- Declining is synchronized within any tolerance: nobody declines. -/
+theorem syncDecliningWithin (d : ℕ) : SyncDecliningWithin d run := by
+  intro n i _ hd
+  change (st n).declined i = true at hd
+  simp [st] at hd
+
 /-- **C2**: nobody starts before `D − Δ = 0`. -/
 theorem noEarlyStart : NoEarlyStart schC run := fun _ _ _ _ => Nat.le_add_left _ _
 
@@ -1089,8 +1105,8 @@ example : Terminates run.toLRun :=
 example (j : Fin 4) (hj : ¬ nsetC.is_byz j = true) :
     ∃ m, run.clk m ≤ max (run.clk 37) run.gst + schC.dtot schC.Δ ∧
       (run.at' m).local_committed j = true :=
-  totality schC schC.Δ run timedJustice (syncParticipationWithin _) noAbandonBeforeFinalizing
-    37 0 (by decide) finalizes j hj
+  totality schC schC.Δ run timedJustice (syncParticipationWithin _) (syncDecliningWithin _)
+    noAbandonBeforeFinalizing 37 0 (by decide) finalizes j hj
 
 example (j : Fin 4) (hj : ¬ nsetC.is_byz j = true) :
     ∃ n, run.clk n ≤ max 0 run.gst + schC.ℓ (schC.mvba.ℓ natViewOrderEnum) ∧
@@ -1200,9 +1216,11 @@ theorem timedTermination_premises_satisfiable :
 open Witness in
 /-- **The premises of `TotalityClaim` are jointly satisfiable**, at the
 contract's tolerance `d = Δ`, together with the claim's antecedent. Some
-instance, schedule and timed run meet (Δδ-justice), participation
-synchronized within `Δ` and C1, and in it a correct validator finalizes: the
-totality claim's conclusion is a real constraint on a run. -/
+instance, schedule and timed run meet (Δδ-justice), participation and
+declining synchronized within `Δ` and C1, and in it a correct validator
+finalizes: the totality claim's conclusion is a real constraint on a run.
+Nobody declines in the run, so its declining is synchronized with nothing to
+synchronize. -/
 theorem totality_premises_satisfiable :
     ∃ (n f : Nat) (hf : n = 3 * f + 1) (is_byz : Fin n → Prop) (_ : DecidablePred is_byz)
       (hbyz : (List.ofFn (n := n) id |>.filter (fun i => decide (is_byz i))).length ≤ f)
@@ -1225,13 +1243,15 @@ theorem totality_premises_satisfiable :
             is_proposer well_encoded mvba_init_state) thM time,
         TimedJustice (nset := byzNodeSetFin n f hf is_byz hbyz) sch r ∧
         SyncParticipationWithin (nset := byzNodeSetFin n f hf is_byz hbyz) sch.Δ r ∧
+        SyncDecliningWithin (nset := byzNodeSetFin n f hf is_byz hbyz) sch.Δ r ∧
         NoAbandonBeforeFinalizing (nset := byzNodeSetFin n f hf is_byz hbyz) r.toLRun ∧
         ∃ k i, ¬ (byzNodeSetFin n f hf is_byz hbyz).is_byz i = true ∧
           (r.at' k).local_committed i = true :=
   ⟨4, 1, rfl, isByz, inferInstance, hbyz, Unit, Unit, ℕ, Ph, PC, inferInstance, inferInstance,
     inferInstance, inferInstance, inferInstance, natViewOrder, inferInstance, inferInstance,
     inferInstance, ℕ, inferInstance, inferInstance, _, _, mst 0, thM, schC, holds, run, timedJustice,
-    syncParticipationWithin _, noAbandonBeforeFinalizing, 37, 0, by decide, finalizes⟩
+    syncParticipationWithin _, syncDecliningWithin _, noAbandonBeforeFinalizing, 37, 0, by decide,
+    finalizes⟩
 
 end Chorus
 

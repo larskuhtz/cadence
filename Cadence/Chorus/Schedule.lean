@@ -509,15 +509,22 @@ recipient's participation in the model
 all the same, so the participation is part of the row's enabledness, and the
 row is owed `Δ` after the first index at which the recipient participates
 and holds the chunk. The fallback commit vote is gated on its trigger
-(`fbCommitGate`). -/
+(`fbCommitGate`).
+
+The five rules a validator that declined runs too — `commit_sign_neg`,
+`cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast`,
+`finalize_commit` ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2) —
+are gated on `Gated`: the sender participates or has declined, and has not
+abandoned, which is the model's guard. In a run in which no correct
+validator declines these rows are the rows at `Active`. -/
 def gate : LabelAtMvba slot node nodeset merkle_root view Phase PathChoice →
     StateAtMvba slot node nodeset merkle_root view Phase PathChoice → Prop
   | .vote i => fun s => Active s i ∧ s.phase ≠ Phase_EnumClass.pre_deadline
   | .commit_sign_pos i .. => fun s => Active s i
-  | .commit_sign_neg i .. => fun s => Active s i
-  | .cast_fast_commit i => fun s => Active s i
+  | .commit_sign_neg i .. => fun s => Gated s i
+  | .cast_fast_commit i => fun s => Gated s i
   | .broadcast_commitqc_pos c .. => fun s => Active s c
-  | .broadcast_commitqc_neg c .. => fun s => Active s c
+  | .broadcast_commitqc_neg c .. => fun s => Gated s c
   | .fb_sign_pos i .. => fun s => Active s i ∧
       (s.phase = Phase_EnumClass.post_fb_arm ∨ s.phase = Phase_EnumClass.post_mvba_arm)
   | .fb_sign_neg i .. => fun s => Active s i ∧
@@ -531,10 +538,10 @@ def gate : LabelAtMvba slot node nodeset merkle_root view Phase PathChoice →
   | .commit_assign_pos_fast i .. => fun s => Active s i
   | .commit_assign_pos_fb i .. => fun s => Active s i
   | .commit_assign_pos_mvba i .. => fun s => Active s i
-  | .commit_assign_neg_fast i .. => fun s => Active s i
+  | .commit_assign_neg_fast i .. => fun s => Gated s i
   | .commit_assign_neg_fb i .. => fun s => Active s i
   | .commit_assign_neg_mvba i .. => fun s => Active s i
-  | .finalize_commit i => fun s => Active s i
+  | .finalize_commit i => fun s => Gated s i
   | _ => fun _ => True
 
 /-! ### What a row is owed for: correct senders
@@ -744,6 +751,21 @@ def SyncParticipationWithin (d : time) (r : TChorusRun thS thM time) : Prop :=
     ∀ j, ¬ nset.is_byz j = true →
       ∃ m, r.clk m ≤ max (r.clk n) r.gst + d ∧ (r.at' m).participating j = true
 
+/-- **Declining synchronized within `d`** — once one correct validator has
+declined at `c`, every correct validator participates or has declined by
+`max(c, GST) + d` ([Premises.md](../../docs/Premises.md) §6.4).
+
+The contract's `SyncDeclining` is the case `d = Δ` (`syncDeclining_def`,
+with `byGstBound` read as `max`). The gate decides for a slot at one clock
+time, up to the clock skew, so a slot one correct validator declines is
+taken up by all, each by declining or by participating
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2). -/
+def SyncDecliningWithin (d : time) (r : TChorusRun thS thM time) : Prop :=
+  ∀ n i, ¬ nset.is_byz i = true → (r.at' n).declined i = true →
+    ∀ j, ¬ nset.is_byz j = true →
+      ∃ m, r.clk m ≤ max (r.clk n) r.gst + d ∧
+        ((r.at' m).participating j = true ∨ (r.at' m).declined j = true)
+
 /-- **C2** — no correct validator participates before `D − Δ`
 ([Premises.md](../../docs/Premises.md) §6.3).
 
@@ -786,8 +808,8 @@ def TimedTerminationClaim (sch : Schedule view time)
         ∃ n, r.clk n ≤ max t r.gst + sch.ℓ T.ℓ ∧ (r.at' n).local_committed j = true
 
 /-- **d_tot-totality, the target** (Proposition 4 (`prop:chorus-totality`)), at a
-participation tolerance `d` (F3). Under (Δδ-justice), participation
-synchronized within `d` and no abandonment before finalizing (C1), if a
+participation tolerance `d` (F3). Under (Δδ-justice), participation and
+declining synchronized within `d` and no abandonment before finalizing (C1), if a
 correct validator finalizes at an index with clock `c`, every correct
 validator finalizes by `max(c, GST) + max(Δ, d) + 2δ` (`Ltot`). The
 contract's `totality` is the case `d = Δ`, whose latency is `Δ + 2δ`, the
@@ -802,7 +824,8 @@ def TotalityClaim (sch : Schedule view time) (d : time)
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice)
     (thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view) : Prop :=
   ∀ r : TChorusRun thS thM time, TimedJustice sch r →
-    SyncParticipationWithin d r → NoAbandonBeforeFinalizing r.toLRun →
+    SyncParticipationWithin d r → SyncDecliningWithin d r →
+    NoAbandonBeforeFinalizing r.toLRun →
     ∀ n i, ¬ nset.is_byz i = true → (r.at' n).local_committed i = true →
       ∀ j, ¬ nset.is_byz j = true →
         ∃ m, r.clk m ≤ max (r.clk n) r.gst + sch.dtot d ∧ (r.at' m).local_committed j = true

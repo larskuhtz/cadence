@@ -943,9 +943,10 @@ once.
 
 **Decisions in one place.**
 
-* Participation interface: the model has `participate` and `abandon`, and
-  `propose` is the contract's input. Every sending rule is gated on active
-  participation (§6.4.1).
+* Participation interface: the model has `participate` and `abandon`,
+  `propose` is the contract's input, and `decline` is the fixed schedule's.
+  Every sending rule is gated on active participation, and the five rules
+  of an empty outcome also run for a validator that declined (§6.4.1).
 * The class carries C1 and C2 as antecedents, in the rely form (§6.4.1).
   C3, the tolerance, is the Conductor leg's (F3).
 * The clock is the run's (`TLRun`, `TimedRun.clk`), as in the MVBA leg.
@@ -968,8 +969,9 @@ once.
 
 #### 6.4.1 The participation interface
 
-**What the contract asks.** `SlotConsensusTemporal` has three inputs
-(`participate`, `abandon`, `propose`) with their observables, effects,
+**What the contract asks.** `SlotConsensusTemporal` has four inputs
+(`participate`, `abandon`, `propose`, and the fixed schedule's `decline`,
+[FixedSchedule.md](FixedSchedule.md) §2.2) with their observables, effects,
 frames and initial conditions. It has the admissible-run model, and
 Termination and Quiescence stated over them. `SlotConsensusWithTotality`
 takes an instance of it as a parameter. The class's frames say that
@@ -978,10 +980,14 @@ takes an instance of it as a parameter. The class's frames say that
 ([Chorus/Compose.lean](../Cadence/Chorus/Compose.lean)).
 
 **The model** ([Chorus.lean](../Cadence/Chorus.lean)). Per-validator
-`participating i` and `abandoned i` are local state, written only by two
-input actions:
+`participating i`, `abandoned i` and `declined i` are local state, each
+written only by its input action:
 
-* `participate i`;
+* `participate i`, which also sends the decryption share of a validator
+  that declined ([ChorusDesign.md](ChorusDesign.md) §3.5.4);
+* `decline i`, for a validator that is not participating and has not
+  abandoned, after the deadline: it casts the vote that is `⊥` for every
+  proposer;
 * `abandon i mvba_next`, which forwards to the MVBA's `abandon`, as
   Algorithm 5, line 48 (`line:fb-abandon`) does. It forwards every time,
   not only "if mvbaInvoked": the MVBA's own `abandon()` has no
@@ -994,7 +1000,10 @@ class's `proposal := merkle_root` at
 [Chorus/Compose.lean](../Cadence/Chorus/Compose.lean); as an input it
 carries no fairness. Every rule that sends is gated on
 `participating i ∧ ¬ abandoned i`, and the rules that only process are
-exempt. That is the standing convention of
+exempt. Five of the gated rules, the steps of an empty outcome, take
+`declined i` in place of `participating i` as well: `commit_sign_neg`,
+`cast_fast_commit`, `broadcast_commitqc_neg`, `commit_assign_neg_fast` and
+`finalize_commit` (`Chorus.Gated`). That is the standing convention of
 Appendix C.3 (`subsection:chorus-protocol-overview`), rule for rule, with
 one rule of the fixed schedule beside it:
 
@@ -1045,7 +1054,8 @@ not in the model. The proof reads the transition bodies, like the MVBA's
 `sent_new_tr`, so no `step_property` cell is needed.
 
 **The label classification.** [Chorus/Liveness.lean](../Cadence/Chorus/Liveness.lean)
-has an `InputLabel` class (`participate`, `abandon`, `propose`). It
+has an `InputLabel` class (`participate`, `abandon`, `propose`,
+`decline`). It
 matters: `JusticeLabel` is the complement of the other classes, so an input
 outside `InputLabel` would silently become weakly fair, and fairness of
 `abandon` would force every validator to abandon.
@@ -1142,8 +1152,9 @@ row (§6.4.7). `mvba_propose`'s gate is the MVBA arm, not the fallback arm,
 because the case-(a) trigger waits for it and §6.4.3's timeline reaches
 the proposals only after it. Six things about the table:
 
-* **Participation.** Every row whose rule is gated (§6.4.1) has
-  participation in its gate.
+* **Participation.** Every row whose rule is gated (§6.4.1) has the
+  rule's own gate: participation, or for the five rules of an empty
+  outcome, participation or a decline.
 * **`mvba_propose` is two rules** (F9). Case (b)'s trigger, others'
   fallback votes, is a network input. Case (a)'s trigger (Algorithm 5, line 23 (`line:fb-mvba-propose-fast`))
   is the proposer's own complete fast meta-block, which exists only once
@@ -1604,16 +1615,26 @@ gate (participation) opens by `max(t, GST) + Δ`. That comes from
 `t`. Alternatively `j` has already abandoned, and then it has finalized
 (C1). So (Δδ-justice) fires each assignment by `max(t, GST) + Δ + δ`, and
 `finalize_commit` adds δ: `d_tot = Δ + 2δ`, which is Δ at δ = 0. The
-per-proposer assignments run in parallel (`withinFrom_forall`). Their
+per-proposer assignments run in parallel (`withinFrom_forall`).
+
+A finalizer that declined the slot and does not participate takes a
+second branch. It finalized the vector that is `⊥` for every proposer
+(`committed_pos_participating`), on fast commit certificates it
+re-broadcast itself (`committed_neg_fast_cert`). `commit_assign_neg_fast`
+is the route for those, and its gate is open for a validator that
+participates or has declined. Δ-synchronized declining opens it by
+`max(t, GST) + Δ`: the finalizer has declined by `t`. From there the
+bound is the same. Their
 stability is stage 3's no-invariant argument (§4.5 of
 [Liveness.md](Liveness.md), correction 3).
 
 **What it needs beyond termination.** Nothing new of the model. It uses
 two things termination's case B does not:
 
-* `SyncParticipation`. Termination's case A calls totality when everyone
-  already participates, so the termination proof uses the gate-open form
-  directly.
+* `SyncParticipation`, where the finalizer participates, and
+  `SyncDeclining`, where it only declined. Termination's case A calls
+  totality when everyone already participates, so the termination proof
+  uses the gate-open form directly (`Chorus.totality_from`).
 * The backing invariants.
 
 It needs *less* than the paper's proof in one respect, and that is worth
@@ -1641,9 +1662,13 @@ by `max(c, GST) + max(Δ, d) + δ` (`within_assigned`, from the per-sender
 further `δ` (`within_finalized`). The latency is `Ltot` with no slack.
 `Chorus.totality_paper` is the paper's `d_tot = Δ` at `δ = 0` and `d = Δ`.
 The proof uses neither `δ ≤ Δ` nor the phase timers nor the MVBA nor the
-bridge. One fact it needed that the model does not export is
-`committed_participating`: a finalizer participates, since `finalize_commit`
-is gated (the start of the finalizer's synchronized-participation window).
+bridge. Its core is `Chorus.totality_from`, the gate-open form: given an
+index by which `j` participates, or has declined while the finalizer does
+not participate, with its clock at most `u + e` for a `u` from
+`max(c, GST)` on and an `e ≥ Δ`, `j` finalizes by `u + e + 2δ`. `Chorus.totality` splits on whether the
+finalizer participates and supplies the index from the matching caller
+condition; a finalizer that does not participate has declined
+(`committed_participating_or_declined`).
 
 #### 6.4.5 The premises are jointly satisfiable
 

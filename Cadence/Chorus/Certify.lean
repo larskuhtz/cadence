@@ -4,6 +4,7 @@ import Cadence.Chorus.Proofs.AdvanceToFbArm
 import Cadence.Chorus.Proofs.AdvanceToMvbaArm
 import Cadence.Chorus.Proofs.Participate
 import Cadence.Chorus.Proofs.Abandon
+import Cadence.Chorus.Proofs.Decline
 import Cadence.Chorus.Proofs.Propose
 import Cadence.Chorus.Proofs.RecordChunk
 import Cadence.Chorus.Proofs.Vote
@@ -84,6 +85,6 @@ theorem in the import closure, over exactly the standard axioms. Run `#veil_stat
 interactively for the per-cell table (theorem, defining file, per-cell
 axiom set; expect minutes at this scale). -/
 
-/-- info: #veil_status Chorus: 6326/6326 real; axioms: propext, Classical.choice, Quot.sound -/
+/-- info: #veil_status Chorus: 6959/6959 real; axioms: propext, Classical.choice, Quot.sound -/
 #guard_msgs in
 #veil_status Chorus

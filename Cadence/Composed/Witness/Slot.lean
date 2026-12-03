@@ -152,6 +152,7 @@ def cst (m : Nat) : CS where
   local_avail_marked _ _ := false
   participating i := decide (i.val < 3 ∧ i.val < m)
   abandoned i := decide (i.val < 3 ∧ 29 + i.val < m)
+  declined _ := false
 
 /-- The quorum of the three correct validators, the Chorus witness's. -/
 abbrev Q : ByzNSet 4 := Chorus.Witness.Q
@@ -238,9 +239,18 @@ local macro "wnorm" : tactic =>
       List.length_cons, List.length_nil, Fin.coe_ofNat_eq_mod, Nat.reduceMod, Fin.val_zero,
       exists_eq_left, exists_const, and_true, true_and, or_false] at *))
 
+/-- Close an equation between two Boolean combinations of `decide`d linear
+facts: `participate`'s decryption-share row, a disjunction with the row's
+old value. -/
+local macro "wbool" : tactic =>
+  `(tactic| (rw [Bool.eq_iff_iff]
+             simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
+               decide_eq_false_iff_not]
+             omega))
+
 /-- Split a goal into its conjuncts and close each. -/
 local macro "wclose" : tactic =>
-  `(tactic| (and_intros <;> intros <;> first | trivial | omega | (split_ifs <;> first | rfl | omega | (simp only [decide_eq_decide] at * <;> omega) | (simp_all <;> omega)) | (refine ⟨Q, ?_, ?_⟩ <;> simp [Q, Chorus.Witness.Q] <;> omega)))
+  `(tactic| (and_intros <;> intros <;> first | trivial | omega | (split_ifs <;> first | rfl | omega | (simp only [decide_eq_decide] at * <;> omega) | (simp_all <;> omega)) | wbool | (refine ⟨Q, ?_, ?_⟩ <;> simp [Q, Chorus.Witness.Q] <;> omega)))
 
 /-- Evaluate the field-representation `get`/`set` pair, and `cst`, `mst`. -/
 local macro "wfields" : tactic =>

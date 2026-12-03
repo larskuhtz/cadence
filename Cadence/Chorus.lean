@@ -37,7 +37,11 @@ guaranteed in practice.
 Paper target: [docs/PaperAlignment.md](../docs/PaperAlignment.md) §0. The
 model is the paper's except for the rules
 [FixedSchedule.md](../docs/FixedSchedule.md) changes: recording a proposal
-needs participation (its §2.3, `record_chunk`).
+needs participation (its §2.3, `record_chunk`); the module has a fourth
+input, `decline`, and a declined validator takes the steps of an empty
+outcome without participating (its §2.2, "Declining" below); and a vote
+that is `⊥` in every entry is valid without a decryption share (its §2.4,
+`vote_valid`; a declined validator sends its share in `participate`).
 Citations name what the
 target's rendered PDF shows, with the LaTeX label in parentheses; the root
 [README.md](../README.md) says how to resolve them (e.g. Algorithm 5, line 7 (`line:fb-pathvote-guard`)). The Chorus
@@ -91,9 +95,15 @@ The paper establishes six slot-consensus properties for Chorus
   argument is SMT-discharged in the "Liveness" section near the end of
   this file.
 * **Quiescence** (Lemma 6 (`lemma:chorus-quiescence`)) — no correct validator sends
-  protocol messages outside its participation window. The model enforces
-  the paper's standing convention rule for rule: every sending rule
-  requires `participating i ∧ ¬ abandoned i` of its sender, and `abandon`
+  protocol messages before it participates or declines, or after it
+  abandons ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2). The model
+  enforces the paper's standing convention rule for rule: every sending
+  rule requires `participating i ∧ ¬ abandoned i` of its sender, except
+  the five rules of an empty outcome, which a declined validator takes too
+  (`(participating i ∨ declined i) ∧ ¬ abandoned i`, "Declining" below),
+  and two inputs: `decline`, which sends the declining vote, and
+  `participate`, which sends the share of a validator that declined, unless
+  it has abandoned; and `abandon`
   forwards to the MVBA's `abandon()` (Algorithm 5, line 48 (`line:fb-abandon`)), whose own
   Quiescence (a field of `MVBASafety`) confines the MVBA's messages. The
   contract's one-step `quiescence` over these gates is proven in the
@@ -552,6 +562,12 @@ relation participating (i : node)
 /-- Validator `i` has invoked `abandon()` (the glue does so once it has
 finalized the slot, Algorithm 1, line 23 (`line:abandon`)). -/
 relation abandoned (i : node)
+/-- Validator `i` has invoked `decline()`
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2): it had not
+participated when the deadline passed, and voted `⊥` for every proposer.
+The record of the module's fourth input, written by `decline` alone, and
+local state like the two above. -/
+relation declined (i : node)
 
 /- At this component count `#gen_state` needs a raised heartbeat budget in
 one `isDefEq`. Veil raises it inside the elaborator, scoped to state
@@ -605,12 +621,18 @@ ghost relation vote_entry_valid (r : node) (j : node) :=
 /-- A correct receiver accepts sender `r`'s vote (Algorithm 4
 (`alg:fast-path-certification`), the vote handler): it was broadcast, it
 has a valid entry for every proposer, and its decryption share verifies
-(`tryIngestShare`, Algorithm 6 (`alg:da`)). The entries are per-entry rows,
-so an equivocating sender may support several valid votes; each entry a
-receiver takes is checked on its own, and the entries it takes form one
-valid vote. -/
+(`tryIngestShare`, Algorithm 6 (`alg:da`)) — or the vote is `⊥` in every
+entry, which is valid without a share
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.4): a declining validator
+sends none, and a Byzantine sender's all-`⊥` vote counts as well. The
+entries are per-entry rows, so an equivocating sender may support several
+valid votes; each entry a receiver takes is checked on its own, and the
+entries it takes form one valid vote. A positive entry is therefore taken
+only with the share (`receive_vote_pos`, `fb_sign_pos`): a vote that has
+one is not `⊥` in every entry. -/
 ghost relation vote_valid (r : node) :=
-  msg_vote_cast r ∧ msg_decrypt_share r ∧ ∀ j, is_proposer j → vote_entry_valid r j
+  msg_vote_cast r ∧ (msg_decrypt_share r ∨ ∀ j, is_proposer j → msg_vote_neg_sig r j) ∧
+  ∀ j, is_proposer j → vote_entry_valid r j
 
 /-- A positive FallbackQC certificate for `(j, m)`: `f+1` matching positive
 fallback signed entries (Algorithm 5, line 30 (`line:fb-formqc`)). -/
@@ -803,6 +825,7 @@ after_init {
 
   participating I := false
   abandoned I := false
+  declined I := false
 }
 
 set_option maxHeartbeats 500000
@@ -832,10 +855,15 @@ action advance_to_mvba_arm {
 They are invoked by the caller (the Cadence glue, Algorithm 1 (`algorithm:cadence`)), so
 they carry no fairness: [Chorus/Liveness.lean](Chorus/Liveness.lean) classifies them as
 inputs, outside (F-justice). The third input, `propose(P)`, is the
-proposer's `propose j m` below.
+proposer's `propose j m` below, and the fourth, `decline()`, is `decline i`
+("Declining" below).
 
 **The gate.** Every rule that sends a message requires the acting validator
-to be actively participating, `participating i ∧ ¬ abandoned i`. These are:
+to be actively participating, `participating i ∧ ¬ abandoned i`; five of
+them, the steps of an empty outcome, also admit a validator that has
+declined ("Declining" below: `commit_sign_neg`, `cast_fast_commit`,
+`broadcast_commitqc_neg`, `commit_assign_neg_fast`, `finalize_commit`). The
+gated rules are:
 
 * `propose` (at the proposer; it sends every chunk);
 * `vote`;
@@ -879,6 +907,14 @@ action free of a negative read of the MVBA's state. -/
 
 action participate (i : node) {
   participating i := true
+  -- A validator that declined sends its decryption share when it
+  -- participates, if the instance has not finalized at it
+  -- ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4); the declining vote
+  -- carried none. A send, so not after it has abandoned (Quiescence). The
+  -- reads are of its own state, and the send is under its own name
+  -- ([Locality.md](../docs/Locality.md) R1, W2).
+  msg_decrypt_share i := msg_decrypt_share i ||
+    (declined i && !local_committed i && !abandoned i)
 }
 
 action abandon (i : node) (mvba_next : mstate) {
@@ -886,6 +922,81 @@ action abandon (i : node) (mvba_next : mstate) {
   require mvba.abandon mvba_st i mvba_next
   abandoned i := true
   mvba_st := mvba_next
+}
+
+/-! ## Declining ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2)
+
+The module's fourth input. A validator that has not participated when the
+slot's deadline passes *declines* the slot: it votes `⊥` for every proposer.
+Like the other inputs, `decline i` is the caller's to invoke and carries no
+fairness.
+
+**What a declined validator does without participating.** The steps of an
+empty outcome, and no others:
+
+* it receives votes and forms FastQCs, as every validator does whether it
+  participates or not (`receive_vote_*`, `aggregate_fastqc_*`, processing
+  rules);
+* it signs the `⊥` entries of its fast commit vote and casts it
+  (`commit_sign_neg`, `cast_fast_commit`);
+* it forms the `⊥` entries of the fast commit certificate from the commit
+  votes and broadcasts them (`broadcast_commitqc_neg`), or adopts and
+  re-broadcasts one it receives (`commit_assign_neg_fast`), and finalizes
+  (`finalize_commit`).
+
+These five rules are gated on `(participating i ∨ declined i) ∧ ¬ abandoned
+i`. Every other sending rule keeps the gate `participating i ∧ ¬ abandoned
+i`: a commit vote entry, a certificate entry or a committed entry that is
+positive (`commit_sign_pos`, `broadcast_commitqc_pos`,
+`commit_assign_pos_*`), the fallback path (`fb_sign_*`,
+`cast_fallback_vote`), the MVBA and its commit round (`mvba_propose`,
+`send_mvba_cert`, `cast_fb_commit`, `broadcast_fbcommitqc`,
+`commit_assign_*_fb`, `commit_assign_*_mvba`). So a validator that has
+declined and not participated casts a commit vote only when all its entries are `⊥`, and finalizes only
+the empty vector: `[committed_pos_participating]`,
+`[committed_participating_or_declined]`.
+
+The rules are per proposer, as everywhere in the model, so a declined
+validator can sign, broadcast or adopt the `⊥` entry of one proposer while
+another proposer's entry is positive. Such an entry is valid by itself and
+any holder of the votes can produce it; what the declined validator cannot
+do without participating is complete a vote or an outcome that has a
+positive entry.
+
+**A declined validator may participate later.** `participate i` has no
+guard, and the validator continues from its state: its vote is cast
+(`local_voted i`), so it does not vote again, and the path it has taken
+stands (`local_path i`). If the instance has not finalized at it, it
+sends its decryption share in the same step (`participate`, §2.4). -/
+
+/-- **The input `decline()`**
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2), for a correct
+validator that is not participating, after the deadline, that has not cast
+its proposal vote. It signs `⊥` for every proposer and broadcasts that
+vote, without a decryption share, and records that it has declined. It
+shares `vote`'s fired-once record `local_voted`, so a validator signs a
+proposal vote once, by `vote` or by `decline`.
+
+The vote is `⊥` in every entry whatever the validator has received:
+recording a proposal needs participation (`record_chunk`), so a validator
+that has not participated holds no positive entry
+(`[entry_pos_participating]`), and this is the vote `vote` would have it
+cast. The guards read only the validator's own state and the phase, and the
+sends are under its own name
+([Locality.md](../docs/Locality.md) R1, R4, W1, W2). -/
+action decline (i : node) {
+  require ¬ is_byz i
+  require ¬ participating i
+  require ¬ abandoned i
+  require phase ≠ pre_deadline
+  require ¬ local_voted i
+
+  msg_vote_neg_sig i J := msg_vote_neg_sig i J || is_proposer J
+  local_entry_neg i J := local_entry_neg i J || is_proposer J
+
+  local_voted i := true
+  msg_vote_cast i := true
+  declined i := true
 }
 
 /-! ## Phase I — Proposer dissemination (Algorithm 2 (`alg:proposer-dissemination`))
@@ -1052,7 +1163,8 @@ action commit_sign_pos (i : node) (j : node) (m : merkle_root) {
 
 action commit_sign_neg (i : node) (j : node) {
   require ¬ is_byz i
-  require participating i
+  -- A step of an empty outcome: a declined validator takes it too ("Declining").
+  require participating i ∨ declined i
   require ¬ abandoned i
   require ¬ msg_commit_cast i
   require local_path i ≠ fallback
@@ -1068,7 +1180,9 @@ This sets `pathVote = fast` (Algorithm 4, line 25 (`line:fast-pathvote`)): the c
 fallback vote are mutually exclusive. -/
 action cast_fast_commit (i : node) {
   require ¬ is_byz i
-  require participating i
+  -- A declined validator casts the vote whose entries are all `⊥`: a
+  -- positive entry is signed only while participating (`commit_sign_pos`).
+  require participating i ∨ declined i
   require ¬ abandoned i
   require ¬ msg_commit_cast i
   require local_path i ≠ fallback
@@ -1102,7 +1216,8 @@ action broadcast_commitqc_pos (c : node) (j : node) (m : merkle_root) (q : nodes
 
 action broadcast_commitqc_neg (c : node) (j : node) (q : nodeset) {
   require ¬ is_byz c
-  require participating c
+  -- A step of an empty outcome: a declined collector takes it too ("Declining").
+  require participating c ∨ declined c
   require ¬ abandoned c
   require nset.supermajority q
   require ∀ r, nset.member r q → msg_commit_neg_sig r j ∧ msg_commit_cast r
@@ -1137,8 +1252,10 @@ contain f+1 honest ones, which pin an on-time honest proposer's entry. -/
 `j` is positive on `m`, and keeps it. The receiver applies the paper's
 check (Algorithm 4 (`alg:fast-path-certification`), the vote handler): the
 vote is valid as a whole (`vote_valid`: complete, each positive entry
-carrying a chunk that passes `tryIngestChunk`, the share verifying), and
-the entry for `j` is itself one of its valid entries. A vote is one message
+carrying a chunk that passes `tryIngestChunk`, the share verifying unless
+every entry is `⊥`), and the entry for `j` is itself one of its valid
+entries; the vote this entry belongs to has a positive entry, so the share
+is required ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4). A vote is one message
 per sender, so a correct receiver keeps one entry per sender and proposer:
 the first it receives. A Byzantine sender that signed conflicting entries reaches
 different receivers with different votes, and each receiver keeps the one
@@ -1150,6 +1267,8 @@ action receive_vote_pos (i : node) (r : node) (j : node) (m : merkle_root) {
   require ¬ is_byz i
   require is_proposer j
   require vote_valid r
+  -- A vote with a positive entry is valid only with its share.
+  require msg_decrypt_share r
   require msg_vote_pos_sig r j m
   require msg_vote_chunk r j m
   require msg_proposer_signed j m
@@ -1175,8 +1294,10 @@ Per the paper an honest validator's fallback signed entry for proposer `j`
 is positive `⟨s, j, m⟩` iff *all* of:
 
   (b) it collected `f+1` valid positive votes for `(j, m)`: votes that
-      pass the receiver's check (`vote_valid`) and whose entry for `j` is
-      positive on `m` and carries its chunk;
+      pass the receiver's check (`vote_valid`), with their share since
+      they have a positive entry
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4), and whose entry
+      for `j` is positive on `m` and carries its chunk;
   (c) the data is reconstructible — `alg:da.isDecoded(m)`;
   (d) the reconstructed data re-encodes to `m` (Algorithm 6, line 24 (`line:da-reencode`); the paper's proof sketch: an honest validator
       casts fallback-yes only after reconstructing the proposal and
@@ -1216,7 +1337,8 @@ action fb_sign_pos (i : node) (j : node) (m : merkle_root) (q : nodeset) {
   -- (b) f+1 valid positive votes for (j, m), which carry their chunks: (c).
   require nset.greater_than_third q
   require msg_proposer_signed j m
-  require ∀ r, nset.member r q → msg_vote_pos_sig r j m ∧ msg_vote_chunk r j m ∧ vote_valid r
+  require ∀ r, nset.member r q →
+    msg_vote_pos_sig r j m ∧ msg_vote_chunk r j m ∧ vote_valid r ∧ msg_decrypt_share r
   -- (d) Re-encode consistency: the decoded data reproduces `m`.
   require well_encoded m
   -- Fired once: `i` has not signed its fallback entry for `j` yet.
@@ -1734,7 +1856,8 @@ action commit_assign_pos_mvba (i : node) (j : node) (m : merkle_root) (s : node)
 certificate received from `c`, and re-broadcasts it. -/
 action commit_assign_neg_fast (i : node) (j : node) (c : node) {
   require ¬ is_byz i
-  require participating i
+  -- A step of an empty outcome: a declined validator takes it too ("Declining").
+  require participating i ∨ declined i
   require ¬ abandoned i
   require ¬ local_committed i
   require is_proposer j
@@ -1786,7 +1909,9 @@ action commit_assign_neg_mvba (i : node) (j : node) (s : node) (c : mmsg) (v : m
 every proposer. -/
 action finalize_commit (i : node) {
   require ¬ is_byz i
-  require participating i
+  -- A declined validator finalizes the empty vector: it commits a positive
+  -- entry only while participating (`commit_assign_pos_*`).
+  require participating i ∨ declined i
   require ¬ abandoned i
   require ¬ local_committed i
   require ∀ J, is_proposer J →
@@ -2009,7 +2134,8 @@ safety [integrity_pos_neg]
 /-- The slot key opens every proposal ciphertext of the slot, and reconstructing
 it takes `f+1` extraction shares (Appendix C.2 (`appendix:encryption`)). At most `f`
 shares can come from Byzantine validators, and an honest validator releases
-its share only with its deadline vote — so the key cannot be reconstructed
+its share only once it has voted, which is after the deadline: with its
+vote, or when it participates after declining — so the key cannot be reconstructed
 while the slot is still `pre_deadline`. Together with the TIBE secrecy
 axiom (`ThresholdIBE.decrypt_secret` in [Primitives.lean](Primitives.lean),
 which reduces payload secrecy to share-threshold reconstruction) and the
@@ -2148,10 +2274,76 @@ invariant [voted_post_deadline]
   ∀ (R : node),
     ¬ is_byz R ∧ local_voted R → phase ≠ pre_deadline
 
-/-- Decryption shares are released only with the vote (honest signers). -/
+/-- A correct validator releases its decryption share only once it has
+voted: with its vote (`vote`), or when it participates after it declined
+(`participate`, `[declined_voted]`). -/
 invariant [share_implies_voted]
   ∀ (R : node),
     ¬ is_byz R ∧ msg_decrypt_share R → local_voted R
+
+/-- A correct validator's vote with a positive entry carries its share:
+`vote` is the only rule that signs one, and it releases the share in the
+same step. A declining vote has no positive entry. So every correct
+positive entry passes the receiver's check for one (`receive_vote_pos`). -/
+invariant [vote_pos_sig_share]
+  ∀ (R : node) (J : node) (M : merkle_root),
+    ¬ is_byz R ∧ msg_vote_pos_sig R J M → msg_decrypt_share R
+
+/-! ### Declining ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2)
+
+What a validator's participation and its decline say about its state. A
+positive entry is recorded only while participating
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.3), which is what makes the
+declining vote the vote `vote` would cast. A proposal vote is cast by `vote`,
+which needs participation, or by `decline`. A declined validator's vote is
+`⊥` for every proposer. And a validator that has not participated commits
+no positive entry, finalizes only if it declined, and has itself broadcast
+the fast commit certificate of every `⊥` entry it committed, which is what
+lets a validator that has only declined follow it
+(`Chorus.totality`, [Chorus/Totality.lean](Chorus/Totality.lean)). -/
+
+/-- A correct validator holds a positive entry only if it participates
+(`record_chunk` requires it). -/
+invariant [entry_pos_participating]
+  ∀ (I : node) (J : node) (M : merkle_root),
+    ¬ is_byz I ∧ local_entry_pos I J M → participating I
+
+/-- A declined validator has cast its proposal vote (`decline` casts it). -/
+invariant [declined_voted]
+  ∀ (I : node),
+    ¬ is_byz I ∧ declined I → local_voted I
+
+/-- A correct validator that has voted participates or has declined: the
+vote is `vote`'s or `decline`'s. -/
+invariant [voted_participating_or_declined]
+  ∀ (I : node),
+    ¬ is_byz I ∧ local_voted I → participating I ∨ declined I
+
+/-- A declined validator's vote is `⊥` for every proposer. -/
+invariant [declined_vote_neg]
+  ∀ (I : node) (J : node),
+    ¬ is_byz I ∧ declined I ∧ is_proposer J → msg_vote_neg_sig I J
+
+/-- A correct validator commits a positive entry only while it participates
+(every `commit_assign_pos_*` requires it): a validator that has not
+participated finalizes the empty vector, if anything. -/
+invariant [committed_pos_participating]
+  ∀ (I : node) (J : node) (M : merkle_root),
+    ¬ is_byz I ∧ local_committed_pos I J M → participating I
+
+/-- A correct validator that has finalized participates or has declined
+(`finalize_commit`'s gate). -/
+invariant [committed_participating_or_declined]
+  ∀ (I : node),
+    ¬ is_byz I ∧ local_committed I → participating I ∨ declined I
+
+/-- A `⊥` entry committed without participating was committed on a fast
+commit certificate, which the validator re-broadcast in the same step
+(`commit_assign_neg_fast`; the fallback and MVBA routes need
+participation). -/
+invariant [committed_neg_fast_cert]
+  ∀ (I : node) (J : node),
+    ¬ is_byz I ∧ local_committed_neg I J → participating I ∨ msg_commitqc_neg I J
 
 invariant [vote_pos_from_local]
   ∀ (R : node) (J : node) (M : merkle_root),
@@ -2183,7 +2375,8 @@ invariant [voted_entry_pos_signed]
 
 /-- A correct validator's vote passes every receiver's check: it carries
 an entry for every proposer, a chunk with each positive entry under a
-proposer-signed root, and the share (`vote` writes them in one step). A
+proposer-signed root, and the share (`vote` writes them in one step), or
+it is the declining vote, `⊥` for every proposer (`decline`). A
 Byzantine vote need not; what a receiver takes from one is its own check
 (`vote_rcv_pos_backed`, `vote_rcv_neg_backed`). -/
 invariant [vote_cast_valid]
@@ -2609,11 +2802,18 @@ invariant [fb_neg_qv_backed]
     nset.supermajority QV ∧ (∀ r, nset.member r QV → msg_vote_cast r)
 
 /-- A correct validator's vote receipt comes from a vote that passed its
-check (`vote_valid`: complete, chunk-carrying, with its share), and holds
-the entry the sender signed. -/
+check (`vote_valid`: complete, chunk-carrying, with its share unless it is
+`⊥` in every entry), and holds the entry the sender signed. -/
 invariant [vote_rcv_pos_backed]
   ∀ (I R J : node) (M : merkle_root),
     ¬ is_byz I ∧ local_vote_rcv_pos I R J M → vote_valid R ∧ msg_vote_pos_sig R J M
+
+/-- A positive receipt comes from a vote with its share
+(`receive_vote_pos` checks it): a vote with a positive entry is not `⊥` in
+every entry ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4). -/
+invariant [vote_rcv_pos_share]
+  ∀ (I R J : node) (M : merkle_root),
+    ¬ is_byz I ∧ local_vote_rcv_pos I R J M → msg_decrypt_share R
 
 invariant [vote_rcv_neg_backed]
   ∀ (I R J : node),

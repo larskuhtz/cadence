@@ -96,13 +96,14 @@ variable {slot node nodeset merkle_root view Phase PathChoice : Type}
       (MetaBlock node merkle_root) (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)) Phase PathChoice}
   {thM : Mvba.Theory node nodeset (MetaBlock node merkle_root) (node → Option merkle_root) view}
 
-/-- **An idle state**: nobody participates, so no gated rule can fire; no
-proposer has signed a root, no chunk has been sent, and nobody has signed
+/-- **An idle state**: nobody participates and nobody has declined, so no
+gated rule can fire; no proposer has signed a root, no chunk has been sent, and nobody has signed
 a vote or a fallback vote; the MVBA is quiet, nobody has decided in it, and
 it holds no commit certificate. Every rule of the hop table reads one of
 these records. -/
 structure Idle (s : StateAtMvba slot node nodeset merkle_root view Phase PathChoice) : Prop where
   part : ∀ i, s.participating i = false
+  decl : ∀ i, s.declined i = false
   signed : ∀ j m, s.msg_proposer_signed j m = false
   chunk : ∀ k i j m, s.msg_chunk k i j m = false
   vpos : ∀ r j m, s.msg_vote_pos_sig r j m = false
@@ -196,7 +197,7 @@ theorem not_enabled_of_idle {s : StateAtMvba slot node nodeset merkle_root view 
   all_goals chorus_tr htr
   all_goals (repeat (obtain ⟨_, htr⟩ := htr))
   all_goals chorus_field_simp
-  all_goals simp_all [Idle.part hI, Idle.vpos hI, Idle.vneg hI]
+  all_goals simp_all [Idle.part hI, Idle.decl hI, Idle.vpos hI, Idle.vneg hI]
 
 local macro "mvba_inst" : tactic =>
   `(tactic| letI : MVBASafety node (MetaBlock node merkle_root) (node → Option merkle_root)
@@ -210,7 +211,7 @@ theorem idle_init {s : StateAtMvba slot node nodeset merkle_root view Phase Path
   mvba_inst
   have hm := ((mvbaComponent thS thM).init s ha hi).2
   have hst : s.mvba_st = _ := mvba_st_init hi
-  exact ⟨Chorus.participating.init hi, Chorus.msg_proposer_signed.init hi,
+  exact ⟨Chorus.participating.init hi, Chorus.declined.init hi, Chorus.msg_proposer_signed.init hi,
     Chorus.msg_chunk.init hi, Chorus.msg_vote_pos_sig.init hi,
     Chorus.msg_vote_neg_sig.init hi, Chorus.msg_fallback_sig.init hi,
     Mvba.quiet_init hm, Mvba.decided.init hm, Mvba.msg_commitqc.init hm,
@@ -246,6 +247,7 @@ theorem idle_abandon {s s' : StateAtMvba slot node nodeset merkle_root view Phas
   obtain ⟨hq, hd, hc, hdq, ht⟩ :=
     idle_mvba_abandon (abandon_tr htr) hI.quiet hI.decided hI.commitqc hI.decidedqc hI.timer
   exact ⟨by rw [Chorus.abandon.frame_participating htr]; exact hI.part,
+    by rw [Chorus.abandon.frame_declined htr]; exact hI.decl,
     by rw [Chorus.abandon.frame_msg_proposer_signed htr]; exact hI.signed,
     by rw [Chorus.abandon.frame_msg_chunk htr]; exact hI.chunk,
     by rw [Chorus.abandon.frame_msg_vote_pos_sig htr]; exact hI.vpos,
@@ -258,6 +260,7 @@ state and these Chorus records alone, when it frames them. -/
 local macro "idle_frame" act:ident : tactic => do
   let f (s : String) := Lean.mkIdent (`Chorus ++ act.getId ++ Lean.Name.mkSimple ("frame_" ++ s))
   `(tactic| exact ⟨by rw [$(f "participating") htr]; exact hI.part,
+      by rw [$(f "declined") htr]; exact hI.decl,
       by rw [$(f "msg_proposer_signed") htr]; exact hI.signed,
       by rw [$(f "msg_chunk") htr]; exact hI.chunk,
       by rw [$(f "msg_vote_pos_sig") htr]; exact hI.vpos,
@@ -794,7 +797,9 @@ variable {slot node nodeset merkle_root view Phase PathChoice : Type}
 
 /-- **Quiescence, the MVBA's half**: a correct validator's new MVBA message,
 sent across a step out of a reachable state, finds it participating after
-the step and not abandoned before it. -/
+the step and not abandoned before it. The MVBA runs only for a validator
+that participates: a validator that has only declined sends no MVBA
+message. -/
 theorem mvba_sent_new {l} {i : node} {c : Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root)}
     (hr : (atMvba (slot := slot) (Phase := Phase) (PathChoice := PathChoice) thM).reachable thS s)
     (htr : (atMvba thM).tr thS s l s') (hi : ¬ nset.is_byz i = true)
@@ -810,17 +815,18 @@ theorem mvba_sent_new {l} {i : node} {c : Mvba.Msg view (MetaBlock node merkle_r
 /-- **Quiescence** (Lemma 6 (`lemma:chorus-quiescence`)), one step: a
 correct validator's new message of the slot's instance, its own or its
 MVBA's, sent across a step out of a reachable state, finds it participating
-after the step and not abandoned before it. -/
+or declined after the step and not abandoned before it. -/
 theorem sent_new {l} {i : node} {msg : Message node merkle_root (node → Option merkle_root) (Mvba.Msg view (MetaBlock node merkle_root) (node → Option merkle_root))}
     (hr : (atMvba (slot := slot) (Phase := Phase) (PathChoice := PathChoice) thM).reachable thS s)
     (htr : (atMvba thM).tr thS s l s') (hi : ¬ nset.is_byz i = true)
     (hnew : Sent (mvba := Mvba.mvbaSafety thM) s' i msg) (hold : ¬ Sent (mvba := Mvba.mvbaSafety thM) s i msg) :
-    s'.participating i = true ∧ ¬ s.abandoned i = true := by
+    (s'.participating i = true ∨ s'.declined i = true) ∧ ¬ s.abandoned i = true := by
   by_cases hm : ∃ c, msg = .mvba c
   · obtain ⟨c, rfl⟩ := hm
-    exact mvba_sent_new hr htr hi hnew hold
+    obtain ⟨hp, ha⟩ := mvba_sent_new hr htr hi hnew hold
+    exact ⟨Or.inl hp, ha⟩
   · obtain ⟨hp, ha⟩ := own_sent_new (mvba := Mvba.mvbaSafety thM) (fun c h => hm ⟨c, h⟩) htr hi hnew hold
-    exact ⟨Chorus.participating.mono (mvba := Mvba.mvbaSafety thM) htr i hp, by simp [ha]⟩
+    exact ⟨hp, by simp [ha]⟩
 
 end Quiescence
 
@@ -988,7 +994,7 @@ theorem sent_mono {l} (htr : (atMvba thM).tr thS s l s') (i : node)
   | commitPos j m => exact Chorus.msg_commit_pos_sig.mono htr i j m h
   | commitNeg j => exact Chorus.msg_commit_neg_sig.mono htr i j h
   | commitCast => exact Chorus.msg_commit_cast.mono htr i h
-  | decryptShare => exact Chorus.msg_decrypt_share.mono htr i h
+  | decryptShare => exact msg_decrypt_share_mono htr i h
   | fbCommit e => exact Chorus.msg_fbcommit_sig.mono htr i e h
   | chunk r j m => exact Chorus.msg_chunk.mono htr i r j m h
   | commitqcPos j m => exact Chorus.msg_commitqc_pos.mono htr i j m h
@@ -1159,6 +1165,22 @@ theorem syncWithin_of {fs : FamilySchedule slot view time}
   obtain ⟨m, hm, hpm⟩ := (TimedRun.byGstBound_iff _ _ _ _).mp (hsync k i hi (by rw [← hat]; exact hp) j hj)
   exact ⟨m, by rw [hclk, hclk, hgst]; exact hm, by rw [hat]; exact hpm⟩
 
+omit [IsOrderedCancelAddMonoid time] [Archimedean time] in
+/-- The caller's declining, synchronized within `Δ`, read off an admissible
+run's labelling. -/
+theorem syncDecliningWithin_of {fs : FamilySchedule slot view time}
+    {r : TimedRun (SlotState slot (Fin n) (ByzNSet n) merkle_root view Phase PathChoice) time
+      (SC).init (SC).trans}
+    {r' : TChorusRun (nset := nsetF) thC thMC time} (hat : ∀ k, r'.at' k = (r.at' k).2)
+    (hclk : ∀ k, r'.clk k = r.clk k) (hgst : r'.gst = r.gst)
+    (hsync : ∀ k i, ¬ (nsetF).is_byz i = true → (r.at' k).2.declined i = true →
+      ∀ j, ¬ (nsetF).is_byz j = true →
+        r.byGstBound (r.clk k) fs.mvba.Δ
+          (fun st => st.2.participating j = true ∨ st.2.declined j = true)) :
+    SyncDecliningWithin (nset := nsetF) (fs.at (r.at' 0).1).Δ r' := fun k i hi hp j hj => by
+  obtain ⟨m, hm, hpm⟩ := (TimedRun.byGstBound_iff _ _ _ _).mp (hsync k i hi (by rw [← hat]; exact hp) j hj)
+  exact ⟨m, by rw [hclk, hclk, hgst]; exact hm, by rw [hat]; exact hpm⟩
+
 /-- **`Chorus ⊨ SlotConsensusWithTotality`** at the system's configuration:
 the two timing strengthenings, proven over the same `Admissible`.
 
@@ -1169,7 +1191,8 @@ the two timing strengthenings, proven over the same `Admissible`.
   latency.
 * `d_tot` is `Ltot Δ δ Δ = Δ + 2δ`, the paper's `Δ` at `δ = 0`
   (`chorusWithTotality_d_tot_paper`); `totality` is `Chorus.totality` at
-  tolerance `Δ`.
+  tolerance `Δ`, with `SyncDeclining` its declining premise at that
+  tolerance.
 * `deadline` is the family schedule's per-slot deadline.
 
 The two caller antecedents, no abandonment before finalizing (C1) and no
@@ -1193,6 +1216,11 @@ noncomputable def chorusWithTotality (fs : FamilySchedule slot view time)
       ∀ j, ¬ (nsetF).is_byz j = true →
         r.byGstBound (r.clk k) fs.mvba.Δ (fun st => st.2.participating j = true))
     (syncParticipation_def := fun _ => Iff.rfl)
+    (SyncDeclining := fun r => ∀ k i, ¬ (nsetF).is_byz i = true → (r.at' k).2.declined i = true →
+      ∀ j, ¬ (nsetF).is_byz j = true →
+        r.byGstBound (r.clk k) fs.mvba.Δ
+          (fun st => st.2.participating j = true ∨ st.2.declined j = true))
+    (syncDeclining_def := fun _ => Iff.rfl)
     (bounded_termination := fun r hadm hsync hab hC2 t hall j hj => by
       obtain ⟨r', hat, hclk, hgst, -, -, hbr, hsa⟩ := hadm
       obtain ⟨m, hm, hc⟩ := timed_termination_atMvba n f hf is_byz hbyz (fs.at (r.at' 0).1)
@@ -1208,10 +1236,11 @@ noncomputable def chorusWithTotality (fs : FamilySchedule slot view time)
           exact ⟨k, by rw [hclk]; exact hk, by rw [hat]; exact hp⟩) j hj
       rw [TimedRun.byGstBound_iff]
       exact ⟨m, by rw [← hclk, ← hgst]; exact hm, _, by rw [← hat]; exact hc, rfl⟩)
-    (totality := fun r hadm hsync hab k i V hi hfin j hj => by
+    (totality := fun r hadm hsync hdecl hab k i V hi hfin j hj => by
       obtain ⟨r', hat, hclk, hgst, -, -, -, hTJ, -, -⟩ := hadm
       obtain ⟨m, hm, hc⟩ := Chorus.totality (nset := nsetF) (cnt := cntF) (fs.at (r.at' 0).1)
         (fs.at (r.at' 0).1).Δ r' hTJ (syncWithin_of n f hf is_byz hbyz hat hclk hgst hsync)
+        (syncDecliningWithin_of n f hf is_byz hbyz hat hclk hgst hdecl)
         (noAbandon_of n f hf is_byz hbyz hat hab) k i hi (by rw [hat]; exact hfin.1) j hj
       rw [TimedRun.byGstBound_iff]
       exact ⟨m, by rw [← hclk, ← hclk, ← hgst]; exact hm, _, by rw [← hat]; exact hc, rfl⟩)

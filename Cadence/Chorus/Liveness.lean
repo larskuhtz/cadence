@@ -190,7 +190,8 @@ def OracleLabel : Chorus.Label slot node nodeset merkle_root mstate mvalue mentr
   | .mvba_step _ => True
   | _ => False
 
-/-- **The module's three inputs**: `participate`, `abandon` and the
+/-- **The module's four inputs**: `participate`, `abandon`, `decline`
+([FixedSchedule.md](../../docs/FixedSchedule.md) §2.2) and the
 proposer's `propose` (Module 1 (`mod:slotconsensus`)). The caller invokes them, so they
 carry no fairness. What the claim needs of the caller is stated as two
 premises instead (`AllParticipate`, `NoAbandonBeforeFinalizing`).
@@ -204,6 +205,7 @@ reason `Mvba.InputLabel` gives; `not_justice_of_input` ties the two. -/
 def InputLabel : Chorus.Label slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice → Prop
   | .participate .. => True
   | .abandon .. => True
+  | .decline .. => True
   | .propose .. => True
   | _ => False
 
@@ -261,7 +263,8 @@ is what the contract's `step` excludes. In particular `abandon` is not
 weakly fair. -/
 theorem not_justice_of_input (l : Chorus.Label slot node nodeset merkle_root mstate mvalue mentries mmsg Phase PathChoice)
     (h : Label.isInput l) : ¬ JusticeLabel l := by
-  rcases Label.isInput_cases h with ⟨i, rfl⟩ | ⟨i, n, rfl⟩ | ⟨j, m, rfl⟩
+  rcases Label.isInput_cases h with ⟨i, rfl⟩ | ⟨i, n, rfl⟩ | ⟨i, rfl⟩ | ⟨j, m, rfl⟩
+  · exact fun hj => hj.2.2 trivial
   · exact fun hj => hj.2.2 trivial
   · exact fun hj => hj.2.2 trivial
   · exact fun hj => hj.2.2 trivial
@@ -407,6 +410,7 @@ theorem mvba_st_frame_of_not_step
   case mvba_avail_ready => exact absurd trivial hl
   case abandon => exact absurd trivial hl
   case participate => exact Chorus.participate.frame_mvba_st htr
+  case decline => exact Chorus.decline.frame_mvba_st htr
   case advance_to_deadline => exact Chorus.advance_to_deadline.frame_mvba_st htr
   case advance_to_fb_arm => exact Chorus.advance_to_fb_arm.frame_mvba_st htr
   case advance_to_mvba_arm => exact Chorus.advance_to_mvba_arm.frame_mvba_st htr
@@ -1028,6 +1032,7 @@ theorem justice_enabledMove
   case mvba_step => exact absurd trivial hl.2.1
   case participate => exact absurd trivial hl.2.2
   case abandon => exact absurd trivial hl.2.2
+  case decline => exact absurd trivial hl.2.2
   case propose => exact absurd trivial hl.2.2
 
 /-- **Every member of the MVBA proposal family is move-enabled when it is

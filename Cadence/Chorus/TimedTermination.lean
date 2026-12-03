@@ -940,7 +940,7 @@ theorem within_finalized_late [Fintype node] (sch : Schedule view time)
     have hrefN6 : r.ref N6 ≤ Xv + sch.Δ + sch.δ :=
       hrefle hc6 (le_trans hgXv (le_trans (le_add_of_nonneg_right hΔ) hX1))
     have hmax6 : max N6 N₀ = N6 := max_eq_left (by omega)
-    obtain ⟨k, -, hck, hk⟩ := within_finalized sch hTJ hab hj hall hP
+    obtain ⟨k, -, hck, hk⟩ := within_finalized sch hTJ hab hj hall (Or.inl hP)
       (B := Xv + sch.Δ + 2 • sch.δ)
       (r.bufWindow_le
         (by rw [two_nsmul, ← add_assoc]; exact add_le_add hrefN6 le_rfl)
@@ -950,7 +950,11 @@ theorem within_finalized_late [Fintype node] (sch : Schedule view time)
 set_option maxHeartbeats 1000000 in
 /-- **The single split**, at the vote deadline `X_v = M + 3Δ + ℓ_MVBA + 7δ`.
 If a correct validator has finalized by `X_v`, totality finalizes everyone
-by `X_v + Δ + 2δ = M + 4Δ + ℓ_MVBA + 9δ` (`totality` at the tolerance `Δ`);
+by `X_v + Δ + 2δ = M + 4Δ + ℓ_MVBA + 9δ` (`totality_from` at the base `X_v`
+and the tolerance `Δ`: if the finalizer participates, everyone participates
+within `Δ` of its finalization, by synchronized participation; if it
+finalized having declined, everyone participates by `t ≤ X_v`, the caller's
+`AllParticipateBy t`);
 otherwise the late branch finalizes everyone by
 `T₀ = M + 4Δ + ℓ_MVBA + 9δ` (`within_finalized_late`). Either way by
 `M + 4Δ + ℓ_MVBA + 9δ` (`Ltight`). -/
@@ -987,20 +991,25 @@ theorem within_finalized_split [Fintype node] (sch : Schedule view time)
   by_cases hA : ∃ n i, ¬ nset.is_byz i = true ∧ r.clk n ≤ Xv ∧ (r.at' n).local_committed i = true
   · -- An early finalization: totality.
     obtain ⟨n, i, hi, hcn, hci⟩ := hA
-    obtain ⟨m, hcm, hm⟩ := totality (nset := nset) sch sch.Δ r hsync.1 hsp hab n i hi hci j hj
-    refine ⟨m, le_trans hcm ?_, hm⟩
-    have hgXv : r.gst ≤ Xv := by
+    have hmXv : max t r.gst ≤ Xv := by
       rw [hXv]
-      refine le_trans (le_max_right t r.gst) ?_
       simp only [add_assoc]
       exact le_add_of_nonneg_right (add_nonneg (nsmul_nonneg hΔ 3)
         (add_nonneg (nsmul_nonneg hδ 4) (add_nonneg hℓ (nsmul_nonneg hδ 3))))
-    calc max (r.clk n) r.gst + sch.dtot sch.Δ ≤ Xv + (sch.Δ + 2 • sch.δ) := by
-          refine add_le_add (max_le hcn hgXv) ?_
-          simp only [Schedule.dtot, Ltot, max_self]
-          exact le_rfl
-      _ = max t r.gst + 4 • sch.Δ + T.ℓ + 9 • sch.δ := by
-          rw [hXv]; abel
+    have hgXv : r.gst ≤ Xv := le_trans (le_max_right t r.gst) hmXv
+    have hrefn : r.ref n ≤ Xv := max_le hcn hgXv
+    -- `j` participates by `X_v + Δ`.
+    have hP : ∃ P, r.clk P ≤ Xv + sch.Δ ∧ (r.at' P).participating j = true := by
+      by_cases hpi : (r.at' n).participating i = true
+      · obtain ⟨P, hPc, hP⟩ := hsp n i hi hpi j hj
+        exact ⟨P, le_trans hPc (add_le_add hrefn le_rfl), hP⟩
+      · obtain ⟨P, hPc, hP⟩ := hall j hj
+        exact ⟨P, le_trans hPc (le_trans (le_max_left t r.gst)
+          (le_trans hmXv (le_add_of_nonneg_right hΔ))), hP⟩
+    obtain ⟨P, hPc, hP⟩ := hP
+    obtain ⟨m, hcm, hm⟩ := totality_from sch hsync.1 hab hi hci hj hrefn le_rfl hPc (Or.inl hP)
+    refine ⟨m, le_trans hcm (le_of_eq ?_), hm⟩
+    rw [hXv]; abel
   · -- No early finalization: the late branch, by `T₀`.
     push Not at hA
     exact within_finalized_late sch T hℓ hmp hmn hent hmf hH hHh hevid hsync hbr hab
