@@ -604,7 +604,7 @@ into `fixed-schedule` in order.
 | C3 | `fixed-schedule-c3` | in review, pull request #114 |
 | C4 | `fixed-schedule-c4` | in review, pull request #115 |
 | C5 | `fixed-schedule-c5` | in review, pull request #116 |
-| X1 | `fixed-schedule-x1` | in review |
+| X1 | `fixed-schedule-x1` | in review, pull request #117 |
 | X2 | | not started |
 | X3 | | not started |
 | X4 | | not started |
