@@ -41,7 +41,7 @@ needs participation (its §2.3, `record_chunk`); the module has a fourth
 input, `decline`, and a declined validator takes the steps of an empty
 outcome without participating (its §2.2, "Declining" below); and a vote
 that is `⊥` in every entry is valid without a decryption share (its §2.4,
-`vote_valid`, `release_share`).
+`vote_valid`; a declined validator sends its share in `participate`).
 Citations name what the
 target's rendered PDF shows, with the LaTeX label in parentheses; the root
 [README.md](../README.md) says how to resolve them (e.g. Algorithm 5, line 7 (`line:fb-pathvote-guard`)). The Chorus
@@ -101,7 +101,9 @@ The paper establishes six slot-consensus properties for Chorus
   rule requires `participating i ∧ ¬ abandoned i` of its sender, except
   the five rules of an empty outcome, which a declined validator takes too
   (`(participating i ∨ declined i) ∧ ¬ abandoned i`, "Declining" below),
-  and the input `decline`, which sends the declining vote; and `abandon`
+  and two inputs: `decline`, which sends the declining vote, and
+  `participate`, which sends the share of a validator that declined, unless
+  it has abandoned; and `abandon`
   forwards to the MVBA's `abandon()` (Algorithm 5, line 48 (`line:fb-abandon`)), whose own
   Quiescence (a field of `MVBASafety`) confines the MVBA's messages. The
   contract's one-step `quiescence` over these gates is proven in the
@@ -864,7 +866,7 @@ declined ("Declining" below: `commit_sign_neg`, `cast_fast_commit`,
 gated rules are:
 
 * `propose` (at the proposer; it sends every chunk);
-* `vote`, and `release_share`;
+* `vote`;
 * `commit_sign_*` and `cast_fast_commit`;
 * `broadcast_commitqc_*` and `broadcast_fbcommitqc` (at the collector);
 * `fb_sign_*` (`fb_sign_pos` also sends every validator its chunk) and
@@ -905,6 +907,14 @@ action free of a negative read of the MVBA's state. -/
 
 action participate (i : node) {
   participating i := true
+  -- A validator that declined sends its decryption share when it
+  -- participates, if the instance has not finalized at it
+  -- ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4); the declining vote
+  -- carried none. A send, so not after it has abandoned (Quiescence). The
+  -- reads are of its own state, and the send is under its own name
+  -- ([Locality.md](../docs/Locality.md) R1, W2).
+  msg_decrypt_share i := msg_decrypt_share i ||
+    (declined i && !local_committed i && !abandoned i)
 }
 
 action abandon (i : node) (mvba_next : mstate) {
@@ -941,9 +951,8 @@ positive (`commit_sign_pos`, `broadcast_commitqc_pos`,
 `commit_assign_pos_*`), the fallback path (`fb_sign_*`,
 `cast_fallback_vote`), the MVBA and its commit round (`mvba_propose`,
 `send_mvba_cert`, `cast_fb_commit`, `broadcast_fbcommitqc`,
-`commit_assign_*_fb`, `commit_assign_*_mvba`), and the share
-(`release_share`). So a validator that has declined and not participated
-casts a commit vote only when all its entries are `⊥`, and finalizes only
+`commit_assign_*_fb`, `commit_assign_*_mvba`). So a validator that has
+declined and not participated casts a commit vote only when all its entries are `⊥`, and finalizes only
 the empty vector: `[committed_pos_participating]`,
 `[committed_participating_or_declined]`.
 
@@ -958,7 +967,7 @@ positive entry.
 guard, and the validator continues from its state: its vote is cast
 (`local_voted i`), so it does not vote again, and the path it has taken
 stands (`local_path i`). If the instance has not finalized at it, it
-releases its decryption share (`release_share`, §2.4). -/
+sends its decryption share in the same step (`participate`, §2.4). -/
 
 /-- **The input `decline()`**
 ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2), for a correct
@@ -1094,28 +1103,6 @@ action vote (i : node) {
 
   local_voted i := true
   msg_vote_cast i := true
-  msg_decrypt_share i := true
-}
-
-/-- **A declined validator releases its decryption share when it
-participates** ([FixedSchedule.md](../docs/FixedSchedule.md) §2.4): "a
-validator sends its share with its ordinary vote, or, if it declined, when
-it participates in an instance that has not finalized". The declining vote
-carries no share, so a validator that declined and then participates sends
-it in this step, unless the instance has already finalized at it. A send,
-so gated on active participation; once (the guard reads its own send,
-[Locality.md](../docs/Locality.md) R3). It keeps the hiding argument as it
-is: a declined validator has voted, so the deadline has passed
-(`[share_implies_voted]`, `[voted_post_deadline]`). -/
-action release_share (i : node) {
-  require ¬ is_byz i
-  require participating i
-  require ¬ abandoned i
-  require declined i
-  -- "an instance that has not finalized"
-  require ¬ local_committed i
-  -- Fired once: `i` has not released its share yet.
-  require ¬ msg_decrypt_share i
   msg_decrypt_share i := true
 }
 
@@ -2147,7 +2134,8 @@ safety [integrity_pos_neg]
 /-- The slot key opens every proposal ciphertext of the slot, and reconstructing
 it takes `f+1` extraction shares (Appendix C.2 (`appendix:encryption`)). At most `f`
 shares can come from Byzantine validators, and an honest validator releases
-its share only with its deadline vote — so the key cannot be reconstructed
+its share only once it has voted, which is after the deadline: with its
+vote, or when it participates after declining — so the key cannot be reconstructed
 while the slot is still `pre_deadline`. Together with the TIBE secrecy
 axiom (`ThresholdIBE.decrypt_secret` in [Primitives.lean](Primitives.lean),
 which reduces payload secrecy to share-threshold reconstruction) and the
@@ -2287,8 +2275,8 @@ invariant [voted_post_deadline]
     ¬ is_byz R ∧ local_voted R → phase ≠ pre_deadline
 
 /-- A correct validator releases its decryption share only once it has
-voted: with its vote (`vote`), or after it declined (`release_share`,
-`[declined_voted]`). -/
+voted: with its vote (`vote`), or when it participates after it declined
+(`participate`, `[declined_voted]`). -/
 invariant [share_implies_voted]
   ∀ (R : node),
     ¬ is_byz R ∧ msg_decrypt_share R → local_voted R
