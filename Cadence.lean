@@ -186,7 +186,9 @@ Each entry is the result, the file its statement lives in, and what it says.
   * `ValidBridge`: the MVBA's validity check agrees with Chorus's
     certificates, for the meta-blocks a correct validator decides or holds
     — the cryptographic seam between the two models, not a fairness
-    assumption;
+    assumption; across the slots of a composed run, whose MVBA validity
+    carries no slot, it also stands for the binding of validity to the
+    instance's slot ([Premises.md](docs/Premises.md) §5.1);
   * `AllParticipate`: every correct validator eventually invokes
     `participate()`;
   * `NoAbandonBeforeFinalizing`: no correct validator invokes `abandon()`

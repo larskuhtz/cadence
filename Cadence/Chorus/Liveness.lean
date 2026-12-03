@@ -1377,7 +1377,16 @@ that state. It is the cryptographic content of the seam — a `Valid`
 meta-block's certificates are genuine, and genuine certificates are `Valid`
 — which [CompositionContracts.md](../../docs/CompositionContracts.md) §7 item 1 names and no class field
 can carry. It is *not* a statement about the protocol's outcome: it relates
-the MVBA theory's `valid` to the network, and nothing else. -/
+the MVBA theory's `valid` to the network, and nothing else.
+
+Across slots it carries more. A meta-block carries no slot and the composed
+system gives every slot one MVBA theory, while each slot has its own
+network; so asked of every slot, the premise also stands for the paper's
+binding of validity to the instance's slot, and excludes runs in which a
+correct validator accepts or decides a meta-block not certified in its own
+slot (a Byzantine leader's attempt, which correct validators ignore, is not
+excluded). The safety theorems do not take it. [Premises.md](../../docs/Premises.md)
+§5.1 has the argument and the paper's sentences. -/
 def ValidBridge (r : ChorusRun thS thM) : Prop :=
   (∀ (n : Nat) (v : MetaBlock node merkle_root),
     Certified (thS := thS) (thM := thM) (r.at' n) v → (Mvba.mvbaSafety thM).Valid v) ∧
