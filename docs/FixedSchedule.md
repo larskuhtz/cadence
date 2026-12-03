@@ -271,15 +271,19 @@ position to cast a fallback vote before `T_s + 2Δ`.
 ### 4.4 Recovery, Liveness, Censorship resistance
 
 A slot is completed once it is finalized and opened. By induction every
-correct validator completes `s` by `T_s + Λ`: the gate of `s` waits for slot
-`s − B`, which is completed by `T_{s−B} + Λ ≤ T_s + Λ`, and the bound grows
-with the slot number. The parameter assumption is not used here.
+correct validator opens and completes `s` by `T_s + Λ`. Opening `s` waits for
+its starting time, for the opening of every smaller slot, and for the
+completion of every slot up to `s − B`. Each of these has happened by the
+bound of its own slot, which is at most `T_s + Λ` because the bound grows
+with the slot number. The run begins no later than the starting time of
+slot 1. The parameter assumption is not used here.
 
-*Recovery.* Let `GST + Λ ≤ start(s)`. Slot `s − B` is completed by
-`max(GST, D_{s−B}) + Λ`, which is at most `start(s)` by `Δ + Λ ≤ B·τ`. Every
-smaller slot is opened by `start(s)` as well: take the smallest slot that is
-not, and its gate slot is completed by the same bound. So `s` is opened at its
-starting time.
+*Recovery.* Every correct validator opens every slot `s` by
+`max(start(s), GST + Λ)`, by induction on the slot number. Every smaller slot
+is opened by its own bound, which is at most this one. A slot up to `s − B`
+is completed by `max(GST, D_{s−B}) + Λ`, and `D_{s−B} + Λ ≤ start(s)` by
+`Δ + Λ ≤ B·τ`. So if `GST + Λ ≤ start(s)`, slot `s` is opened at its starting
+time.
 
 *Liveness.* A vector is appended once every smaller slot is appended, and the
 bound `T_s + Λ` grows with `s`.
@@ -340,7 +344,7 @@ keeps the whole build green and the axiom pins exact.
 | Stage | Content | Done when |
 |---|---|---|
 | O1 | A new Veil model of §2.1 beside [Conductor.lean](../Cadence/Conductor.lean): actions for the clock, opening and completing; the gate as an immutable relation, with no assumption about it; safety properties for prefix-closed openings, no opening before the start, and the gate; its `OrchestratorSafety` instance through `#gen_composition`. Working name `FixedSchedule`. | the sweep is green; the instance has the pinned axioms |
-| O2 | Timed claims as plain Lean over `TimedRun`, at `slot := ℕ`: synchronized openings, Totality, Boundedness at `B`, and Recovery at `Λ`, each in rely form. The rely for completions is §4.3's bound in the orchestrator's terms: if the openings of `s` are synchronized and a correct validator has opened `s` by `t`, it has completed `s` by `max(t, T_s + Λ)`. | the three claims are theorems; the non-vacuity run exists |
+| O2 | Timed claims as plain Lean over `TimedRun`, at `slot := ℕ`: Boundedness at `B`, Totality with synchronized openings, completion of every slot by `T_s + Λ`, and Recovery at `Λ`, each in rely form. The rely for completions is §4.3's bound in the orchestrator's terms: if the openings of `s` are synchronized and a correct validator has opened `s` by `t`, it has completed `s` by `max(t, T_s + Λ)`. | the four claims are theorems; the non-vacuity run exists |
 
 O2 replaces the window induction and the recovery proof of
 [Conductor/](../Cadence/Conductor) with one induction on the slot number.
@@ -415,7 +419,7 @@ into `fixed-schedule` in order.
 | Stage | Branch | State |
 |---|---|---|
 | O1 | `fixed-schedule-o1` | in review, pull request #109 |
-| O2 | | not started |
+| O2 | `fixed-schedule-o2` | in review, pull request #110 |
 | C1 | | not started |
 | C2 | | not started |
 | C3 | | not started |

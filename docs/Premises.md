@@ -49,7 +49,10 @@ The premises' definitions are in
 system and the Conductor
 [Composed/Schedule.lean](../Cadence/Composed/Schedule.lean) and
 [Conductor/Schedule.lean](../Cadence/Conductor/Schedule.lean); each
-docstring starts with the role line of this page.
+docstring starts with the role line of this page. The gate of Cadence on a
+fixed schedule ([FixedSchedule.md](FixedSchedule.md)) has its premises in
+[FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean) and
+its own section, §10.
 
 ## Contents
 
@@ -63,6 +66,7 @@ docstring starts with the role line of this page.
 7. [Independence: every premise is used](#7-independence-every-premise-is-used)
 8. [What is not a premise](#8-what-is-not-a-premise)
 9. [The Conductor's timed claims](#9-the-conductors-timed-claims)
+10. [The gate's timed claims](#10-the-gates-timed-claims)
 
 ## 0. The composed system: the premises of the end claims
 
@@ -1244,3 +1248,197 @@ claims' premises as follows. Nothing is added beyond them.
   itself.
 * **The ACS** is an arbitrary `ACSTemporal` instance (§9.2), the assumed
   module; the instance names it in its type.
+
+## 10. The gate's timed claims
+
+*The gate is the orchestrator of Cadence on a fixed schedule
+([FixedSchedule.md](FixedSchedule.md) §2.1), a protocol change this branch
+carries; the paper's orchestrator is the Conductor (§9). The premises are
+fixed and type-checked in
+[FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean). All
+four claims are proven: "Used in" names the Lean lemma that uses each
+premise. All of them hold together in one run:
+`FixedSchedule.Witness.premises_satisfiable` (§10.5).*
+
+### 10.1 The claims
+
+Each claim is a `Prop`. Three conclusions are fields of the orchestrator
+contract ([Interfaces.lean](../Cadence/Interfaces.lean)) read at the gate's
+fragment; completion on the schedule has no field there.
+
+| Claim | Premises | Proven by |
+|---|---|---|
+| `FixedSchedule.BoundednessClaim` — an opened, uncompleted slot of a correct validator has fewer than `B` opened slots above it, at every reachable state (the form of `OrchestratorTemporal.boundedness`; the Conductor's counterpart is Lemma 14 (`lem:boundedness`)) | `GateWidth` §10.2 only: a state property of the gate alone | `FixedSchedule.boundedness` ([FixedSchedule/Boundedness.lean](../Cadence/FixedSchedule/Boundedness.lean)) |
+| `FixedSchedule.TotalityClaim` — once a correct validator opens slot `s` at `c`, every correct validator opens it by `max(c, GST) + d` (the form of `OrchestratorWithTotality.totality`; the Conductor's counterpart is Lemma 15 (`lemma:conductor-totality`)). Its eventual form, Module 2 (`mod:orchestrator_2`)'s Totality, is `FixedSchedule.totality_eventual` | an ordered time, `GateWidth`, `1 ≤ B`, `0 ≤ d` §10.2; `Sync` §10.3; (R-tot) §10.4 | `FixedSchedule.totality` ([FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)) |
+| `FixedSchedule.CompletionClaim` — every correct validator has opened and completed every slot `s` by `T_s + Λ`, with `T_s = max(GST, start(s) + Δ)` | Totality's, and `0 ≤ Δ + Λ`, `StartsMonotone`, `GenesisBeforeStart` §10.2; (R-fin) §10.4. The parameter assumption is not one of them | `FixedSchedule.completion` ([FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)) |
+| `FixedSchedule.RecoveryClaim` — every slot starting at least `Λ` after GST is opened by every correct validator at its starting time (the conclusion of `OrchestratorTemporal.recovery`; the Conductor's counterpart is Lemma 16 (`lemma:conductor-recovery`), at `2Wτ`) | Totality's, and `StartTimes` with `0 ≤ τ`, `GenesisBeforeStart`, the parameter assumption `Δ + Λ ≤ B • τ` §10.2; (R-fin) §10.4 | `FixedSchedule.recovery`, from `FixedSchedule.opened_by` ([FixedSchedule/Induction.lean](../Cadence/FixedSchedule/Induction.lean)) |
+
+`FixedSchedule.opened_by` is the bound behind Recovery, for every slot:
+each correct validator has opened `s` by `max(start(s), GST + Λ)`.
+
+### 10.2 The instance and the configuration
+
+Every entry is a premise of the claims that name it. The gate model itself
+assumes nothing of its configuration (`FixedSchedule.assumptions_trivial`).
+
+* **Slots are numbers** (`FixedSchedule.natSlotOrder`) — *Role:* gives "the
+  slot `B` below" and the spacing their arithmetic; `s : ℕ` is the paper's
+  slot `s + 1`. *Plausible:* the paper's slots are numbered.
+  *Satisfiable:* obvious. *Used in:* all four proofs.
+  *Paper:* Appendix A.1 (`subsection:mcp-preliminaries`).
+* **An ordered time** (`[IsOrderedAddMonoid time]`) — *Role:* adding a
+  delay is monotone. *Plausible:* the time theory of §2.6, the real line in
+  the paper. *Satisfiable:* `ℕ`. *Used in:* `FixedSchedule.open_sync`,
+  `FixedSchedule.complete_by` and `FixedSchedule.opened_by` (every deadline
+  comparison). Boundedness takes no time theory.
+* **`GateWidth B`** — *Role:* the model's gate relation `behind s' s` is
+  `s' + B ≤ s`. *Plausible:* definitional: it is the rule's third
+  condition ([FixedSchedule.md](FixedSchedule.md) §2.1), which the model
+  keeps as an uninterpreted relation because its slot order has no
+  arithmetic. *Satisfiable:* `FixedSchedule.Witness.gateWidth`, at `B = 2`.
+  *Used in:* `FixedSchedule.boundedness` (`s` is behind every slot from
+  `s + B` on); `FixedSchedule.open_by` (the slots behind `s` are among the
+  first `s + 1`, so finitely many completions are waited for) and
+  `FixedSchedule.open_sync` (the opener has completed them). *Paper:*
+  modelling choice; the rule is this branch's
+  ([FixedSchedule.md](FixedSchedule.md) §2.1).
+* **`1 ≤ B`** — *Role:* a slot is not behind itself, so the slots a gate
+  waits for are smaller and the induction on the slot number reaches them.
+  *Plausible:* the rule's range of its one parameter; at `B = 0` no slot
+  could be opened. *Used in:* `FixedSchedule.open_sync`,
+  `FixedSchedule.complete_by` and `FixedSchedule.opened_by`. Boundedness
+  holds for every `B`. *Paper:* [FixedSchedule.md](FixedSchedule.md) §2.1.
+* **`0 ≤ d`** — *Role:* a deadline `max(c, GST) + d` is not before `c`.
+  *Plausible:* `d` is a latency, Chorus's `d_tot` within Cadence. *Used
+  in:* `FixedSchedule.open_sync`: the opener's clock, and with it the
+  slot's starting time, are within the deadline. It is needed: at `d < 0`
+  the deadline of slot 1's first opening is before that opening.
+* **`0 ≤ Δ + Λ`** — *Role:* the completion bound `T_s + Λ` is not before
+  the slot's starting time, before which no slot is opened. *Plausible:*
+  `Δ` and `Λ` are durations. *Used in:* `FixedSchedule.complete_by` only.
+* **`StartsMonotone`** — *Role:* the completion bound `T_s + Λ` grows with
+  the slot number, so the bounds of the smaller slots are within it.
+  *Plausible:* the slots are τ-spaced; `FixedSchedule.StartTimes.monotone`
+  derives it from `StartTimes` and `0 ≤ τ`. *Used in:*
+  `FixedSchedule.complete_by`. *Paper:* Appendix A.1
+  (`subsection:mcp-preliminaries`).
+* **`StartTimes start₀ τ`, `0 ≤ τ`** — *Role:* starting times are `τ` apart
+  from slot 1's, so a slot `B` below starts `B • τ` earlier. *Plausible:*
+  the paper's setting. *Satisfiable:* `FixedSchedule.Witness.startTimes`,
+  at `start₀ = 0`, `τ = 5`. *Used in:* `FixedSchedule.opened_by`
+  (`start(s') + B • τ ≤ start(s)` for `s'` behind `s`, and the monotone
+  starting times). *Paper:* Appendix A.1 (`subsection:mcp-preliminaries`).
+* **`GenesisBeforeStart`** — *Role:* the run does not begin after slot 1
+  starts: the genesis time, which the clock reads initially
+  (`FixedSchedule.init_clock`), is at most slot 1's starting time.
+  *Plausible:* the paper's run begins at time `0`, slot 1's starting time.
+  *Used in:* `FixedSchedule.complete_by` and `FixedSchedule.opened_by`
+  (the run has begun by every bound). It is needed: a run that began after
+  a slot's starting time has not opened that slot by then, whatever `GST`
+  is. *Paper:* Appendix A.1 (`subsection:mcp-preliminaries`).
+* **`Δ + Λ ≤ B • τ`**, the parameter assumption — *Role:* the slot `B`
+  below `s` is finalized, `Λ` after its deadline, by the time `s` starts.
+  *Plausible:* by the choice of `B`; it is the one parameter assumption of
+  the fixed-schedule protocol ([FixedSchedule.md](FixedSchedule.md) §3),
+  in place of the Conductor's four (§9.2). *Satisfiable:* the witness has
+  `Δ = 1`, `Λ = 9`, `B = 2`, `τ = 5`, with nothing to spare. *Used in:*
+  `FixedSchedule.opened_by` only, hence Recovery; completion on the
+  schedule does not take it.
+* **`StartsUnbounded`** is a premise of no claim. The run of §10.5 needs
+  it for its clock, which steps from one starting time to the next, and so
+  does `FixedSchedule.admissible_exists` (§10.6), which also takes finitely
+  many validators. Over an Archimedean time it follows from `StartTimes`
+  with `0 < τ` and `0 ≤ start₀`
+  (`FixedSchedule.startsUnbounded_of_startTimes`).
+
+### 10.3 The run: `FixedSchedule.Sync`
+
+The gate has no message and no sub-protocol, so nothing is assumed of a
+network.
+
+* **`OpenPunctual`**, (P-open) — *Role:* a correct validator that has
+  opened every smaller slot and completed every slot behind `s`, at clock
+  `c`, opens `s` by `max(c, start(s))`. *Plausible:* the rule itself, "at
+  the first time at which all three hold"
+  ([FixedSchedule.md](FixedSchedule.md) §2.1): a local step on
+  synchronized clocks, as the Conductor's (P-open) (§9.3) with the gate in
+  place of the window. Both conditions read the validator's own state
+  (`FixedSchedule.GateOpen`). *Satisfiable:* the eager run opens every
+  slot while the clock reads its starting time
+  (`FixedSchedule.eagerRun_sync`). *Used in:* `FixedSchedule.open_by`, the
+  one step the three inductions share. *Paper:* modelling choice; the
+  model lets an enabled opening wait ("Timing relaxation" in
+  [FixedSchedule.lean](../Cadence/FixedSchedule.lean)).
+* **`ClockAgrees`** — *Role:* one clock. *Plausible:* definitional.
+  *Used in:* every comparison of a starting time with the run's clock:
+  an opened slot has started (`FixedSchedule.open_sync`), and the run
+  begins at the genesis time (`FixedSchedule.complete_by`,
+  `FixedSchedule.opened_by`). *Paper:* "validators' clocks are
+  synchronized, so they share one global timeline" (the description of
+  Algorithm 7 (`algorithm:conductor`)).
+
+### 10.4 The caller's conditions
+
+The antecedents of Totality, completion and Recovery, stated over the
+orchestrator's own observables. They are what makes the claims hold "within
+Cadence": under a caller that never completes a slot, a validator opens the
+first `B` slots and no other.
+
+* **(R-tot)** `OrchestratorSafety.CallerTotality` at `d` — *Role:* a slot
+  whose openings are synchronized within `d` has its completions
+  synchronized within `d`. *Plausible:* Chorus's Proposition 4
+  (`prop:chorus-totality`) through the glue, as for the Conductor (§9.4).
+  *Satisfiable:* `FixedSchedule.eagerRun_callerTotality`. *Used in:*
+  `FixedSchedule.comp_of_open` in `FixedSchedule.open_sync`, hence all
+  three timed claims.
+* **(R-fin)** `OrchestratorSafety.CallerFinalization` at `d`, `Δ` and `Λ`
+  ([FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean)) —
+  *Role:* for a slot `s` whose openings are synchronized within `d`, a
+  correct validator that has opened `s` at clock `c` has completed it by
+  `max(c, T_s + Λ)`, with `T_s = max(GST, start(s) + Δ)`
+  (`OrchestratorSafety.callerFinalization_iff` is this form, with `max`).
+  *Plausible:* the caller finalizes every slot by `T_s + Λ` whether or
+  not it is opened ([FixedSchedule.md](FixedSchedule.md) §4.3), and
+  passes a finalization on once the slot is opened (§2.5 there; Algorithm
+  1, lines 20–22 (`line:upon-finalize`–`line:complete`)).
+  [FixedSchedule.md](FixedSchedule.md) §6 has the stages that discharge it
+  from Chorus and the glue. *Satisfiable:*
+  `FixedSchedule.eagerRun_callerFinalization`. *Used in:*
+  `FixedSchedule.complete_by` (the slot itself) and
+  `FixedSchedule.opened_by` (the slots behind it).
+* **(R-term)** `OrchestratorSafety.CallerTermination` is a premise of no
+  claim of the gate. It bounds a completion from the time by which every
+  correct validator has opened the slot. Recovery at the constant `Λ`
+  needs the caller to finalize an overdue slot before it is opened, which
+  (R-fin) says: a slot opened after `T_s + Λ` is completed at its opening.
+
+### 10.5 The witness: every line at once
+
+`FixedSchedule.Witness.premises_satisfiable`
+([FixedSchedule/Witness.lean](../Cadence/FixedSchedule/Witness.lean)): four
+validators, one of them Byzantine, time `ℕ`, a gate `B = 2` slots wide,
+slot `s` starting at `5 · s`, `d = Δ = 1`, `Λ = 9`, `GST = 3`, and one run
+that meets every premise of §10.2 to §10.4 at once. Recovery's antecedent
+holds there from the paper's slot 4 on
+(`FixedSchedule.Witness.recovery_applies`), and the file ends by
+instantiating the four proven theorems at the run.
+
+The run is the *eager run*
+([FixedSchedule/EagerRun.lean](../Cadence/FixedSchedule/EagerRun.lean)):
+every correct validator opens each slot at its starting time and completes
+it at once, in blocks of one step per validator and phase. It is built for
+every configuration and every initial state, so the run and caller
+premises are satisfiable whenever the configuration premises hold:
+`FixedSchedule.run_premises_satisfiable`.
+
+### 10.6 The contract's temporal level
+
+The gate's `Admissible` is the claims' run premises by name: a contract run
+is admissible when it is the reading (`FixedSchedule.contractRun`) of a
+labelled timed run meeting `Sync`. The two fields of `OrchestratorTemporal`
+that speak about it are proven in the form the class asks for:
+`FixedSchedule.admissible_exists` (the eager run, from every initial
+state) and `FixedSchedule.clock_agrees`. The class's Recovery field has
+(R-term) as its antecedent, so the gate's instance of the class waits for
+the contract to take (R-fin) ([FixedSchedule.md](FixedSchedule.md) §6,
+stage X1); no instance is built from the claims here.
