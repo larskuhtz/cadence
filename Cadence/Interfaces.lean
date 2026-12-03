@@ -12,10 +12,12 @@ Each entry is the paper's module, the class that states it here, and what
 implements it in this development.
 
 * Module 1 (`mod:slotconsensus`), per-slot consensus — `SlotConsensus`; Chorus ([Chorus.lean](Chorus.lean))
-* Module 2 (`mod:orchestrator_2`), slot scheduling — `Orchestrator`; Conductor ([Conductor.lean](Conductor.lean))
-* Module 4 (`mod:acs`), agreement on a core set — `ACS`; an assumed module, consumed by
-  the Conductor; its ideal model ([IdealAcs.lean](Conductor/IdealAcs.lean)) is
-  a consistency witness
+* Module 2 (`mod:orchestrator_2`), slot scheduling — `Orchestrator`; the gate
+  ([FixedSchedule.lean](FixedSchedule.lean)), the orchestrator of Cadence on
+  a fixed schedule ([FixedSchedule.md](../docs/FixedSchedule.md) §2.1). The
+  paper's orchestrator, the Conductor (Algorithm 7 (`algorithm:conductor`)),
+  and the agreement step it consumes, Module 4 (`mod:acs`), are not part of
+  this protocol; `master` keeps them
 * Module 3 (`mod:mvba`), multi-valued Byzantine agreement — `MVBA`; Mvba ([Mvba.lean](Mvba.lean) — the
   leader-based protocol of the paper repository's internal supplement;
   consumed by Chorus as its `mvba` constraint, instantiated in [System.lean](System.lean))
@@ -36,7 +38,7 @@ Each module `X` is two classes over a shared skeleton.
 * **`TransitionSystemSafety`** — what every contract has because it *is* a
   transition system: `init`, the internal `step`, their union `trans`, an
   over-approximated `reachable`, and the three closure facts. Stated once and
-  extended by all four fragments, so "the module's transition system" means
+  extended by all three fragments, so "the module's transition system" means
   the same seven things everywhere and a reader who has understood one
   contract has understood that much of the others.
 * **`XSafety extends TransitionSystemSafety`** — the *state-level* fragment. It fixes an abstract state type
@@ -96,14 +98,14 @@ Each module `X` is two classes over a shared skeleton.
   pre-state's reachability before `trans`, as `monotonicity` does. The reason is on the provider side: an implementation discharges these
   from checked two-state cells (Veil's `step_property`), whose hypotheses are
   the module's assumptions and invariants at the pre-state, so an all-states
-  field could not consume them. It costs a consumer nothing: the glue and
-  the Conductor carry `orch_reachable` / `sc_reachable` / `acs_*` as
-  invariants.
+  field could not consume them. It costs a consumer nothing: the glue
+  carries `orch_reachable` / `sc_reachable`, and Chorus the reachability of
+  its MVBA state, as invariants.
 * **Runs.** `Run state init trans` is an infinite sequence of states along
   `trans`; `TimedRun` adds a clock reading at every index (monotone,
   non-Zeno) and the run's global stabilisation time `gst`. The clock is the
   run's, not the state's: a module whose state has a clock (the
-  Conductor's `now`) ties the two in its own contract
+  gate's `now`) ties the two in its own contract
   (`OrchestratorTemporal.clock_agrees`). The paper's execution model —
   fair scheduling of the module's own transitions plus partial synchrony —
   is not expressible against an abstract state, so each upper class carries
@@ -111,9 +113,12 @@ Each module `X` is two classes over a shared skeleton.
   *defines*, and states every temporal property for admissible runs only.
   `admissible_exists` forbids the vacuous definition. Its intended content
   is the named fairness and network assumptions of
-  [Architecture.md](../docs/Architecture.md) §4 items 2 and 4; the one
-  implementation that defines it is the MVBA's (`Mvba.Admissible`,
-  [Mvba/Schedule.lean](Mvba/Schedule.lean)).
+  [Architecture.md](../docs/Architecture.md) §4 items 2 and 4; each
+  implementation defines it from its timing model (the MVBA's
+  `Mvba.Admissible`, [Mvba/Schedule.lean](Mvba/Schedule.lean); Chorus's in
+  [Chorus/Temporal.lean](Chorus/Temporal.lean); the gate's
+  `FixedSchedule.Admissible`,
+  [FixedSchedule/Schedule.lean](FixedSchedule/Schedule.lean)).
 * **Time.** Timed properties take a `time` type with Veil's `TotalOrder` and
   an `Add`. The paper's `max(t, GST) + d` is written as `TimedRun.byGstBound`
   — "by `u + d` for the least `u` above both `t` and `gst`" — so no
@@ -139,7 +144,7 @@ class FaultModel (validator : Type) where
   /-- `byz i`: validator `i` is Byzantine; every other validator is correct. -/
   byz : validator → Prop
 
-/-- **The transition-system skeleton shared by all four module contracts.**
+/-- **The transition-system skeleton shared by all three module contracts.**
 
 Every `…Safety` fragment extends this, so `init` / `step` / `trans` /
 `reachable` mean the same thing in each of them and the closure facts are
@@ -237,7 +242,7 @@ pins the correspondence once, for its *initial* states, from which
 `tag (sc_state s) = s` follows as an ordinary inductive invariant.
 
 The reason is uniformity: this is the only family-indexed contract, and
-indexing the shared skeleton to accommodate it would make the other three
+indexing the shared skeleton to accommodate it would make the other two
 read as degenerate families (`init () st`) for the sake of this one.
 [spikes/07_sc_state_tag_ok.lean](../spikes/07_sc_state_tag_ok.lean)
 establishes that the encoding costs a consumer exactly one assumption and
@@ -261,10 +266,11 @@ participating", "a proposer submits its proposal"), and its prose calls the
 participation signals and the proposals "a validator's *inputs* to the
 instance". The fourth, `decline()`, is the input of a validator that has not
 opened the slot when its deadline passes
-([FixedSchedule.md](../docs/FixedSchedule.md) §2.2, §2.5). The glue gives the
-paper's three (Algorithm 1, line 17
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.2, §2.5). The glue gives all
+four: the paper's three where Algorithm 1 does (Algorithm 1, line 17
 (`line:participate`); Algorithm 1, line 19 (`line:propose`); Algorithm 1,
-line 23 (`line:abandon`)) and gives `decline()` nowhere. All four are
+line 23 (`line:abandon`)), and `decline()` by the fixed schedule's decline
+rule (`on_deadline` in [Cadence.lean](Cadence.lean)). All four are
 transitions of the fragment the glue
 instantiates, each recorded by an observable (`participating`, `abandoned`,
 `proposed`, `declined`), with the same first-order facts every other
@@ -354,9 +360,10 @@ and where it is discharged.
   [Chorus/Temporal.lean](Chorus/Temporal.lean)) and no field of the
   contract, whose message type is abstract
 
-`d_tot`-totality and `ℓ`-termination are *not* properties of Module 1 (`mod:slotconsensus`)
-— they are Chorus-specific strengthenings the Conductor's proofs consume —
-and live in `SlotConsensusWithTotality` below. -/
+`d_tot`-totality, `ℓ`-termination and `Λ`-finalization are *not* properties
+of Module 1 (`mod:slotconsensus`) — they are Chorus-specific strengthenings
+an orchestrator's timed proofs consume — and live in
+`SlotConsensusWithTotality` below. -/
 
 /-- The state-level fragment of Module 1 (`mod:slotconsensus`). This is what the
 `Cadence` glue module instantiates. Unindexed: the instance's slot is the
@@ -645,8 +652,8 @@ class SlotConsensusTemporal (slot validator proposal pvector state time message 
       ([FixedSchedule.md](../docs/FixedSchedule.md) §2.2; the paper's
       Module 1 (`mod:slotconsensus`) has no `decline()`, and reads "before it
       starts participating or after it stops"). Stated in one-step form, over
-      a transition rather than over a run, as it is in the other three
-      contracts: a send that appears across a transition out of a reachable
+      a transition rather than over a run, as it is in the MVBA's
+      contract: a send that appears across a transition out of a reachable
       state finds the sender participating or declined, and not yet
       abandoned. The paper's property is about executions, so the transition
       starts from a reachable state. -/
@@ -665,7 +672,7 @@ class SlotConsensus (slot validator proposal pvector state time message : Type)
 
 `d_tot`-**totality** (Proposition 4 (`prop:chorus-totality`); `d_tot = Δ`) and `ℓ`-**termination** (Lemma 11 (`lemma:chorus-termination`),
 `ℓ = 5Δ + ℓ_MVBA`) are not part of Module 1 (`mod:slotconsensus`): they are properties of
-Chorus that the Conductor's totality and recovery proofs consume
+Chorus that the paper's orchestrator proofs consume
 (Lemma 15 (`lemma:conductor-totality`), through `Φ_oc = ℓ_chorus + d_tot`). Both are
 conditioned on *Δ-synchronized participation*
 (Definition 5 (`def:delta-synchronized-participation`)), which is stated here as a predicate
@@ -736,7 +743,8 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
       *No abandonment before finalizing* (Algorithm 1, line 23 (`line:abandon`)) is the same
       antecedent `SlotConsensusTemporal.termination` has; without it, a
       validator that abandons at once never finalizes. *No start before
-      `D − Δ`* is the Conductor's integrity (Lemma 12 (`lemma:conductor-integrity`)),
+      `D − Δ`* is the orchestrator's integrity (Lemma 12
+      (`lemma:conductor-integrity`); `OrchestratorSafety.integrity_timing`),
       stated over the observable `participating`. It holds at the start
       index exactly when the paper's form does, and it follows at every
       later one. Without it, a slot whose deadline lies far after `t`
@@ -796,102 +804,122 @@ class SlotConsensusWithTotality (slot validator proposal pvector state time mess
 /-! ## Orchestrator, Module 2 (`mod:orchestrator_2`)
 
 The persistent slot-scheduling primitive. Interface: input `complete(s)`,
-output `open(s)`; a slot never opened is *skipped*.
+output `open(s)`. On a fixed schedule no slot is skipped: a correct
+validator opens every slot, in slot order
+([FixedSchedule.md](../docs/FixedSchedule.md) §2.1, §3).
 
 ### Obligations
 
 Each entry is the class field, the paper's name for it, the level it sits at,
-and where it is discharged.
+and where it is discharged. The implementation is the gate
+([FixedSchedule.lean](FixedSchedule.lean)), the orchestrator of Cadence on a
+fixed schedule.
 
 * **`totality`** — Totality; *temporal*, in rely form (see "Within
-  Cadence" below). Lemma 15 (`lemma:conductor-totality`), a per-window
-  induction over timed runs — `Conductor.conductorTemporal`, from
-  `Conductor.totality`
+  Cadence" below). One induction on the slot number over timed runs —
+  `FixedSchedule.gateTemporal`, from `FixedSchedule.totality_eventual`
 * **`opened_mono`** — Integrity, "at most once"; *safety*. The `opened`
   observable is monotone, so an open event (`¬ opened st ∧ opened st'`)
-  happens at most once per `(i, s)` — `Conductor.orchestratorSafety`
+  happens at most once per `(i, s)` — `FixedSchedule.orchestratorSafety`
 * **`integrity_timing`** — Integrity, "not before `s.deadline − Δ`"; *safety*.
-  First-order and proven by the Conductor (`safety [opened_after_start]`), so
+  First-order and proven by the gate (`safety [opened_after_start]`), so
   it sits in the fragment — which is why the fragment carries `time` —
-  `Conductor.orchestratorSafety`
-* **`monotonicity`** — Monotonicity; *safety*. Conductor `invariant
-  [open_local_order]` + the `open_slot` guard — `Conductor.orchestratorSafety`
-* **`open_prefix_agreement`** — Totality + Integrity + Monotonicity, safety
-  residue; *safety*. Conductor `safety [open_prefix_agreement]` —
-  `Conductor.orchestratorSafety`
+  `FixedSchedule.orchestratorSafety`
+* **`monotonicity`** — Monotonicity; *safety*. The gate's `safety
+  [opened_prefix_closed]`: no reachable state has a slot below an opened
+  slot that is not itself opened, so the field's premise never holds —
+  `FixedSchedule.orchestratorSafety`
+* **`no_skip`** — no slot is skipped ([FixedSchedule.md](../docs/FixedSchedule.md)
+  §3; the paper's orchestrator skips slots, and Module 2 has no such
+  property); *safety*. The gate's `safety [opened_prefix_closed]` —
+  `FixedSchedule.orchestratorSafety`. With it, the paper's derived
+  open-prefix agreement is a theorem of the class
+  (`OrchestratorSafety.open_prefix_agreement`)
 * **`boundedness`, `bound`** — `B`-Boundedness; *temporal (quantifies over
-  `Fin bound → slot`)*. The interval form is Conductor `safety
-  [bounded_tail]`; the count `B = 2W − p` adds the window widths, which the
-  model states (`[win_bounds_shift]`) and the instance at `slot := ℕ` fixes
-  — `Conductor.conductorTemporal`, from `Conductor.boundedness`
+  `Fin bound → slot`)*. The interval form is the gate's `safety
+  [gate_completed]`; the count `B` is the gate's width, which the instance
+  at `slot := ℕ` fixes (`FixedSchedule.GateWidth`) —
+  `FixedSchedule.gateTemporal`, from `FixedSchedule.boundedness`
 * **`recovery`, `recovery_time`** — `R`-Recovery; *temporal*, in rely form.
-  Lemma 16 (`lemma:conductor-recovery`), through Proposition 18
-  (`prop:smooth-windows`) and Proposition 19
-  (`prop:first-post-gst-window-time`), under the four parameter
-  assumptions, at `R = 2Wτ` — `Conductor.conductorTemporal`, from
-  `Conductor.recovery`
+  At `R = Λ`, under the one parameter assumption `Δ + Λ ≤ B·τ`
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §3, §4.4) —
+  `FixedSchedule.gateTemporal`, from `FixedSchedule.recovery`. The paper's
+  counterpart is Lemma 16 (`lemma:conductor-recovery`), at `R = 2Wτ`
 * **`OrchestratorWithTotality`** — the `d_tot` form of Totality that
-  Lemma 15 (`lemma:conductor-totality`) proves "more specifically"; a
-  Conductor-level strengthening, not part of Module 2 —
-  `Conductor.conductorWithTotality`, from `Conductor.totality`
+  Lemma 15 (`lemma:conductor-totality`) proves "more specifically" of the
+  paper's orchestrator; a strengthening, not part of Module 2 —
+  `FixedSchedule.gateWithTotality`, from `FixedSchedule.totality`
 
-The full `Orchestrator` at the Conductor is `Conductor.conductorFull`
-([Conductor/Temporal.lean](Conductor/Temporal.lean)), for an arbitrary ACS
-meeting its contract, which stays an assumed module.
+The full `Orchestrator` at the gate is `FixedSchedule.gateFull`
+([FixedSchedule/Temporal.lean](FixedSchedule/Temporal.lean)).
 
 ### Within Cadence: the caller's two conditions
 
-Totality and Recovery do not hold of the Conductor alone: a caller that
-never completes a slot leaves every correct validator in window 1. The paper
-proves both only "when run within Cadence" (Appendix D.2
-(`subsection:conductor-proof`)), and its proofs use exactly two facts about
-the caller's completions, each conditional on the openings (P15,
-[PaperAlignment.md](../docs/PaperAlignment.md) §6):
+Totality and Recovery do not hold of the gate alone: under a caller that
+never completes a slot, a validator opens the first `B` slots and no other.
+The paper proves its orchestrator's two only "when run within Cadence"
+(Appendix D.2 (`subsection:conductor-proof`)), from facts about the caller's
+completions, each conditional on the openings (P15,
+[PaperAlignment.md](../docs/PaperAlignment.md) §6). On a fixed schedule they
+are:
 
 * **(R-tot)** `CallerTotality` — for every slot whose openings are
   synchronized within `d`, the completions are synchronized within `d`
   too (Chorus's totality, Proposition 4 (`prop:chorus-totality`), read
   through the glue: opening is starting to participate, finalizing is
   completing);
-* **(R-term)** `CallerTermination` — for every slot whose openings are
-  synchronized within `d`, if every correct validator opens it by `t`, every
-  correct validator completes it by `max(t, GST) + ℓ` (Chorus's
-  termination, Lemma 11 (`lemma:chorus-termination`)).
+* **(R-fin)** `CallerFinalization` — for every slot `s` whose openings are
+  synchronized within `d`, a correct validator that has opened `s` at clock
+  `c` has completed it by `max(c, T_s + Λ)`, where
+  `T_s = max(GST, start(s) + Δ)`: the caller finalizes every slot by
+  `T_s + Λ` whether or not the validator has opened it
+  ([FixedSchedule.md](../docs/FixedSchedule.md) §4.3), and passes the
+  finalization on once the slot is opened (§2.5).
+
+The paper's orchestrator takes, in place of (R-fin), the caller's
+termination: a completion bounded from the time by which every correct
+validator has opened the slot (Lemma 11 (`lemma:chorus-termination`)). On a
+fixed schedule the constant recovery time comes from the caller finalizing
+an overdue slot before it is opened, which (R-fin) says: a slot opened
+after `T_s + Λ` is completed at its opening.
 
 They are the antecedents of `totality` and `recovery`, stated over the
 fragment's own observables, as `SlotConsensusWithTotality`'s caller
 conditions are. `Admissible` stays the implementation's scheduler, network
 and timers, and says nothing about the caller. One tolerance serves both
-sides of (R-tot) because the paper's induction closes on it: Chorus's
-totality latency equals the tolerance its condition grants ("both equal
+sides of (R-tot) because the induction closes on it: Chorus's totality
+latency equals the tolerance its condition grants ("both equal
 `Δ = d_tot`", before Definition 6 (`def:window-synchronized`)). An
 unconditional open-to-complete bound, Module 2's commented-out assumed
 behaviour, would assume part of the conclusion (Proposition 14
 (`prop:conductor-open-to-complete`) derives it from Totality).
 
-### `open_prefix_agreement` — the safety residue of Totality + Monotonicity
+### `no_skip` and open-prefix agreement
 
-The paper's prose after Module 2 (`mod:orchestrator_2`) derives from the three baseline
-properties that *whenever a correct validator opens a slot `s`, every correct
-validator opens exactly the same set of slots with number at most
-`s.number`*. Totality is temporal, but the derived statement has a
-state-level residue that is inductive and is the fact Lemma 1 (`lemma:cadence-safety`)
-case 1 actually uses: if correct `j` has opened `s` and correct `i` has
-opened `s' < s`, then `j` has (already) opened `s'`. The glue's proof of
-skip agreement combines it with `monotonicity`: once `j` opens past `s'`
-without opening it, `s'` is never opened by `j`, hence — by this field — by
-no correct validator. -/
+The paper's prose after Module 2 (`mod:orchestrator_2`) derives from the
+three baseline properties that *whenever a correct validator opens a slot
+`s`, every correct validator opens exactly the same set of slots with
+number at most `s.number`*; its orchestrator skips slots, so the set can
+have gaps, and Lemma 1 (`lemma:cadence-safety`) case 1 uses that the gaps
+agree. On a fixed schedule there are none: `no_skip` says that a correct
+validator that has opened `s` has opened every smaller slot. It is one
+state and one validator, so first-order, and it sits in the fragment. The
+paper's state-level residue — if correct `j` has opened `s` and correct `i`
+has opened `s' < s`, then `j` has opened `s'` — is `no_skip` at `j`
+(`OrchestratorSafety.open_prefix_agreement`). The glue's logs have no gaps
+(`safety [log_gapless]` in [Cadence.lean](Cadence.lean)) by its own append
+rule; `no_skip` is what makes every slot reach the log. -/
 
 /-- The state-level fragment of Module 2 (`mod:orchestrator_2`). This is what the
 `Cadence` glue module instantiates.
 
 It carries `time`, `clock` and `start_time` — not because the glue reasons
 about time (it does not) but because Integrity's second half is a
-first-order fact about a reachable state that the Conductor *proves*, and
-the placement rule puts such a property in the fragment. The glue therefore
-declares a phantom `time` sort with its order and never mentions it again;
-the paper's orchestrator interface does speak of starting times, so the sort
-is honest rather than an artefact. -/
+first-order fact about a reachable state that the gate *proves*, and the
+placement rule puts such a property in the fragment. The glue therefore
+declares a `time` sort with its order and never reads it in a guard; the
+paper's orchestrator interface does speak of starting times, so the sort is
+honest rather than an artefact. -/
 class OrchestratorSafety (validator slot state time : Type) [ord : TotalOrder slot]
     [tord : TotalOrder time] (byz : validator → Prop)
     extends TransitionSystemSafety state where
@@ -904,7 +932,7 @@ class OrchestratorSafety (validator slot state time : Type) [ord : TotalOrder sl
   opened : state → validator → slot → Prop
   /-- Input record: validator `i` has input `complete(s)`. -/
   completed : state → validator → slot → Prop
-  /-- The module's clock, read off its state (Conductor's `now`). -/
+  /-- The module's clock, read off its state (the gate's `now`). -/
   clock : state → time
   /-- The slot's starting time `s.deadline − Δ`. -/
   start_time : slot → time
@@ -937,14 +965,43 @@ class OrchestratorSafety (validator slot state time : Type) [ord : TotalOrder sl
       never opened. -/
   monotonicity : ∀ st st' i s s', reachable st → trans st st' → ¬ byz i →
     opened st i s' → ord.le s s' → s ≠ s' → ¬ opened st i s → ¬ opened st' i s
-  /-- **Open-prefix agreement** — the safety residue of Totality +
-      Monotonicity (see the section docstring). -/
-  open_prefix_agreement : ∀ st, reachable st → ∀ i j s s',
-    ¬ byz i → ¬ byz j → opened st i s' → opened st j s → ord.le s' s → s' ≠ s →
-    opened st j s'
+  /-- **No slot is skipped** — the slots a correct validator has opened are
+      closed downwards: whoever has opened a slot has opened every smaller
+      one ([FixedSchedule.md](../docs/FixedSchedule.md) §3; see the section
+      docstring). -/
+  no_skip : ∀ st, reachable st → ∀ i s s',
+    ¬ byz i → opened st i s → ord.le s' s → opened st i s'
 
 namespace OrchestratorSafety
 
+section
+variable {time : Type} [TotalOrder time]
+
+/-- `u` is the later of `a` and `b`: the least time at or after both. It is
+`max a b` where the time has one (`isLater_iff`). -/
+def IsLater (a b u : time) : Prop :=
+  TotalOrder.le a u ∧ TotalOrder.le b u ∧
+    ∀ u', TotalOrder.le a u' → TotalOrder.le b u' → TotalOrder.le u u'
+
+end
+
+section
+variable {validator slot state time : Type} {ord : TotalOrder slot} [tord : TotalOrder time]
+  {byz : validator → Prop}
+
+/-- **Open-prefix agreement** — the state-level residue of Totality,
+Integrity and Monotonicity that the paper's prose after Module 2
+(`mod:orchestrator_2`) derives: if correct `j` has opened `s` and correct
+`i` has opened `s' < s`, then `j` has opened `s'`. A theorem of the class:
+it is `no_skip` at `j` (see the section docstring). -/
+theorem open_prefix_agreement (S : @OrchestratorSafety validator slot state time ord tord byz) :
+    ∀ st, S.reachable st → ∀ i j s s', ¬ byz i → ¬ byz j →
+      S.opened st i s' → S.opened st j s → ord.le s' s → s' ≠ s → S.opened st j s' :=
+  fun st hr _ j s s' _ hj _ hjs hle _ => S.no_skip st hr j s s' hj hjs hle
+
+end
+
+section
 variable {validator slot state time : Type} {ord : TotalOrder slot} [tord : TotalOrder time]
   [Add time] {byz : validator → Prop}
 
@@ -975,16 +1032,27 @@ def CallerTotality (S : @OrchestratorSafety validator slot state time ord tord b
     (r : TimedRun state time S.init S.trans) (d : time) : Prop :=
   ∀ s, S.OpeningsSyncWithin r s d → S.CompletionsSyncWithin r s d
 
-/-- **(R-term), the caller's termination at tolerance `d` and latency `ℓ`**:
-for every slot whose openings are synchronized within `d`, if every correct
-validator opens it by `t`, every correct validator completes it by
-`max(t, GST) + ℓ`. Within Cadence it is Chorus's `ℓ`-termination (Lemma 11
-(`lemma:chorus-termination`)) read through the glue. -/
-def CallerTermination (S : @OrchestratorSafety validator slot state time ord tord byz)
-    (r : TimedRun state time S.init S.trans) (d ℓ : time) : Prop :=
+/-- **(R-fin), the caller's finalization on the schedule, at tolerance `d`
+and constants `Δ` and `Λ`**: for every slot `s` whose openings are
+synchronized within `d`, a correct validator that has opened `s`, at index
+`n`, has completed `s` by `max(clk n, T_s + Λ)`, where
+`T_s = max(GST, start_time s + Δ)`.
+
+`start_time s + Δ` is the slot's deadline and `T_s` the time from which the
+network is synchronous for it. The caller finalizes the slot by `T_s + Λ`
+whether or not the validator has opened it, and passes the finalization on
+once the slot is opened; so the completion is at the later of the two.
+Within Cadence on a fixed schedule, `Λ = 2Δ + d_tot + ℓ`
+([FixedSchedule.md](../docs/FixedSchedule.md) §3, §4.3); the orchestrator
+needs only that it is one constant for every slot. -/
+def CallerFinalization (S : @OrchestratorSafety validator slot state time ord tord byz)
+    (r : TimedRun state time S.init S.trans) (d Δ Λ : time) : Prop :=
   ∀ s, S.OpeningsSyncWithin r s d →
-    ∀ t, (∀ i, ¬ byz i → r.byTime t (fun st => S.opened st i s)) →
-      ∀ j, ¬ byz j → r.byGstBound t ℓ (fun st => S.completed st j s)
+    ∀ n i, ¬ byz i → S.opened (r.at' n) i s →
+      ∃ T u, IsLater r.gst (S.start_time s + Δ) T ∧ IsLater (r.clk n) (T + Λ) u ∧
+        r.byTime u (fun st => S.completed st i s)
+
+end
 
 end OrchestratorSafety
 
@@ -1000,18 +1068,25 @@ class OrchestratorTemporal (validator slot state time : Type) [ord : TotalOrder 
   admissible_exists : ∀ st, S.init st →
     ∃ r : TimedRun state time S.init S.trans, Admissible r ∧ r.at' 0 = st
   /-- In an admissible run the run's clock is the module's own (`S.clock`,
-      Conductor's `now`), so the timed properties below and the fragment's
+      the gate's `now`), so the timed properties below and the fragment's
       `integrity_timing` speak about one clock. -/
   clock_agrees : ∀ (r : TimedRun state time S.init S.trans), Admissible r →
     ∀ n, r.clk n = S.clock (r.at' n)
 
   /-- The caller's totality latency, which is also the tolerance its
-      condition grants: (R-tot) is assumed at it. Within Cadence, Chorus's
-      `d_tot = Δ` (Proposition 4 (`prop:chorus-totality`)). -/
+      condition grants: (R-tot) and (R-fin) are assumed at it. Within
+      Cadence, Chorus's `d_tot = Δ` (Proposition 4 (`prop:chorus-totality`)). -/
   caller_d_tot : time
-  /-- The caller's termination latency: (R-term) is assumed at it. Within
-      Cadence, Chorus's `ℓ_chorus` (Lemma 11 (`lemma:chorus-termination`)). -/
-  caller_ℓ : time
+  /-- The offset of a slot's deadline from its starting time, at which (R-fin)
+      is assumed: the deadline of `s` is `start_time s + caller_Δ`. Within
+      Cadence, the network delay bound `Δ`
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §2). -/
+  caller_Δ : time
+  /-- The caller's finalization latency, at which (R-fin) is assumed: every
+      slot is finalized by `T_s + caller_Λ`. Within Cadence on a fixed
+      schedule, `Λ = 2Δ + d_tot + ℓ`
+      ([FixedSchedule.md](../docs/FixedSchedule.md) §3, §4.3). -/
+  caller_Λ : time
 
   /-- **Totality**, in rely form — if the caller's completions are total
       ((R-tot), `CallerTotality`) and some correct validator opens `s`,
@@ -1022,7 +1097,7 @@ class OrchestratorTemporal (validator slot state time : Type) [ord : TotalOrder 
     S.CallerTotality r caller_d_tot →
     ∀ i j s, ¬ byz i → ¬ byz j →
       r.eventually (fun st => S.opened st i s) → r.eventually (fun st => S.opened st j s)
-  /-- The bound `B` (`2W − p` for Conductor). -/
+  /-- The bound `B` (the gate's width). -/
   bound : Nat
   /-- **`B`-Boundedness** — an opened-but-uncompleted slot of a correct
       validator has fewer than `B` opened slots above it; equivalently (the
@@ -1032,16 +1107,18 @@ class OrchestratorTemporal (validator slot state time : Type) [ord : TotalOrder 
     ¬ S.completed st i s →
     ¬ ∃ f : Fin bound → slot, Function.Injective f ∧
       ∀ k, S.opened st i (f k) ∧ ord.le s (f k) ∧ s ≠ f k
-  /-- The recovery time `R` (`2Wτ` for Conductor). -/
+  /-- The recovery time `R` (`Λ` for the gate). -/
   recovery_time : time
   /-- **`R`-Recovery**, in rely form — if the caller's completions are total
-      ((R-tot)) and terminate ((R-term)), every slot whose starting time is
-      at least `R` after `gst` is opened by every correct validator, and no
-      later than its starting time (with `integrity_timing`: exactly then).
-      Lemma 16 (`lemma:conductor-recovery`) proves it "when run within
-      Cadence". -/
+      ((R-tot)) and on the schedule ((R-fin)), every slot whose starting
+      time is at least `R` after `gst` is opened by every correct validator,
+      and no later than its starting time (with `integrity_timing`: exactly
+      then). Lemma 16 (`lemma:conductor-recovery`) proves it of the paper's
+      orchestrator "when run within Cadence", from a different caller
+      condition (see the section docstring). -/
   recovery : ∀ (r : TimedRun state time S.init S.trans), Admissible r →
-    S.CallerTotality r caller_d_tot → S.CallerTermination r caller_d_tot caller_ℓ →
+    S.CallerTotality r caller_d_tot →
+    S.CallerFinalization r caller_d_tot caller_Δ caller_Λ →
     ∀ s, TotalOrder.le (r.gst + recovery_time) (S.start_time s) →
     ∀ i, ¬ byz i → r.byTime (S.start_time s) (fun st => S.opened st i s)
 
@@ -1057,11 +1134,12 @@ Module 2's Totality is eventual. Lemma 15 (`lemma:conductor-totality`)
 proves "more specifically" that an opening at `t` reaches every correct
 validator by `max(t, GST) + d_tot`, and Corollary 4
 (`cor:chorus-correctness-within-cadence`) consumes exactly that bound: it is
-Chorus's Δ-synchronized participation. So the bound is a property of the
-Conductor, not of Module 2, as `d_tot`-totality is of Chorus and not of
+Chorus's Δ-synchronized participation. So the bound is a property of an
+orchestrator, not of Module 2, as `d_tot`-totality is of Chorus and not of
 Module 1 (`SlotConsensusWithTotality`), and it sits one level up, over the
 temporal instance, in the same rely form (P15,
-[PaperAlignment.md](../docs/PaperAlignment.md) §6). -/
+[PaperAlignment.md](../docs/PaperAlignment.md) §6). The gate proves it
+(`FixedSchedule.gateWithTotality`). -/
 
 /-- The `d_tot` strengthening of the orchestrator's Totality, over a safety
 instance `S` and a temporal instance `T`. -/
@@ -1069,8 +1147,8 @@ class OrchestratorWithTotality (validator slot state time : Type) [ord : TotalOr
     [TotalOrder time] [Add time] (byz : validator → Prop)
     [S : OrchestratorSafety validator slot state time byz]
     [T : OrchestratorTemporal validator slot state time byz] where
-  /-- The orchestrator's totality latency (`d_tot = Δ` for the Conductor
-      within Cadence). -/
+  /-- The orchestrator's totality latency (`d_tot = Δ` for the gate within
+      Cadence). -/
   d_tot : time
   /-- **`d_tot`-Totality**, in rely form — if the caller's completions are
       total ((R-tot)), then for every slot, an opening by a correct validator
@@ -1079,260 +1157,6 @@ class OrchestratorWithTotality (validator slot state time : Type) [ord : TotalOr
   totality : ∀ (r : TimedRun state time S.init S.trans), T.Admissible r →
     S.CallerTotality r T.caller_d_tot →
     ∀ s, S.OpeningsSyncWithin r s d_tot
-
-/-! ## Agreement on a Core Set, Module 4 (`mod:acs`)
-
-Each validator proposes a slot; ACS outputs one agreed set of at least
-`2f + 1` validator–slot pairs. The Conductor consumes one instance per
-window. Interface: inputs `propose(s)` (which doubles as starting to
-participate), `abandon()`; output `decide(set)`, exposed relationally as
-`decided st i p s` ("`i` has decided, with `(p, s)` in its set") plus the
-event marker `has_decided st i`.
-
-The ACS is an assumed module: the target leaves its protocol unspecified
-([ConductorBounds.md](../docs/ConductorBounds.md) §3), so every field is an
-assumption of the composition ([Architecture.md](../docs/Architecture.md)
-§4 item 3). Its one instance is an ideal model, global and without an
-adversary ([IdealAcs.lean](Conductor/IdealAcs.lean)): it shows that the
-fields can be met together, and it is the ACS of the composed system's
-witness. What is
-machine-checked is that the Conductor consumes exactly this class
-([Conductor.lean](Conductor.lean) `instantiate acs`). Each validator
-computes its window's first slot from its own decided set, and the model
-assumes two things of that computation (`[acs_first_local]`,
-`[acs_first_bracket]`): cardinality is outside the first-order fragment, so
-the median's bracket is an assumption of the model, not a derivation. That
-the lower median of a decided set meets both is a theorem from this class
-(`Cadence.lowerMedian_first_assumptions`, [AcsMedian.lean](AcsMedian.lean)),
-through `decided_unique`, `validity_quantitative` and the system's fault
-bound.
-
-**Both inputs are in the fragment.** The module's interface is `propose(s)`
-("a validator proposes slot `s`, thereby starting to participate") and
-`abandon()` ("a validator stops participating"), and the Conductor gives both
-(Algorithm 7, line 42 (`line:acs-propose`); Algorithm 7, line 45
-(`line:acs-abandon`)). With `abandon` in the fragment, and the two cross-frames
-saying that neither input records the other, the module's second assumption
-(no premature abandonment) is a state invariant of the Conductor rather
-than a reading of the paper (Proposition 12
-(`prop:acs-no-premature-abandonment`)).
-
-**One slot per validator.** Module 4 (`mod:acs`)'s Validity bounds the size
-of a decided set (`|set| ≥ 2f + 1`) but not the number of pairs one
-validator contributes. The median argument behind Proposition 7
-(`prop:acs-nonoverlap`) ("since at most `f` of the `2f + 1` decided values
-are faulty") needs the latter: with Validity as stated, `2f + 1` pairs of a
-single Byzantine validator are a valid decision, and the median is the
-adversary's choice. `decided_unique` states the missing bound, and
-`validity_quantitative` counts distinct validators. Every ACS that collects
-one signed proposal per validator meets both, and the paper's own reading
-of a decided set as "the decided estimates" of the validators presumes
-them. Flagged to the authors as P16
-([PaperAlignment.md](../docs/PaperAlignment.md) §6).
-
-### Obligations
-
-Each entry is the class field, the paper's name for it, and the level it sits
-at.
-
-* **`agreement`** — Agreement; *safety*
-* **`validity_genuine`** — Validity, qualitative half (correct pairs genuine);
-  *safety*
-* **`validity_quantitative`, `fault_bound`** — Validity, quantitative half
-  (`|set| ≥ 2f + 1`, counted in distinct validators); *upper, state-shaped
-  (cardinality)*
-* **`decided_unique`** — one slot per validator in a decided set (P16); *safety*
-* **`abandon`, `abandoned`** and their frames — the interface's second
-  input; *safety (first-order)*
-* **`integrity`** — Integrity; *safety*
-* **`propose_enabled`, `abandon_enabled`** — the module accepts its two
-  inputs (F26, [ConductorBounds.md](../docs/ConductorBounds.md) §7);
-  *upper, first-order*: only a consumer's timed claims need them, and at the
-  fragment they would perturb the Conductor's solver queries
-* **`termination`, `ℓ`** — `ℓ`-Termination; *temporal (under the module's two
-  assumptions)*
-* **`totality`, `Δ`** — `Δ`-Totality; *temporal (under the module's two
-  assumptions)*
-* **`quiescence`** — Quiescence; *temporal* -/
-
-/-- The state-level fragment of Module 4 (`mod:acs`). This is what the `Conductor`
-module instantiates. -/
-class ACSSafety (validator slot state : Type) (byz : validator → Prop)
-    extends TransitionSystemSafety state where
-  /-- Input `propose(s)` by validator `p`: "a validator proposes slot `s`,
-      thereby starting to participate" (Module 4 (`mod:acs`), Interface). -/
-  propose : state → validator → slot → state → Prop
-  /-- Input `abandon()` at validator `i`: "a validator stops
-      participating". -/
-  abandon : state → validator → state → Prop
-  /-- Giving the `propose(s)` input is a transition of the module. -/
-  propose_trans : ∀ st p s st', propose st p s st' → trans st st'
-  /-- Giving the `abandon()` input is a transition of the module. -/
-  abandon_trans : ∀ st i st', abandon st i st' → trans st st'
-
-  /-- `p` has proposed slot `s`. -/
-  proposed : state → validator → slot → Prop
-  /-- `i` has decided, with `(p, s)` in its decided set. -/
-  decided : state → validator → validator → slot → Prop
-  /-- `i` has decided (some set). -/
-  has_decided : state → validator → Prop
-  /-- Input record: `i` has abandoned. -/
-  abandoned : state → validator → Prop
-
-  /-- `proposed` only ever becomes true. -/
-  proposed_mono : ∀ st st' p s, trans st st' → proposed st p s → proposed st' p s
-  /-- `decided` only ever becomes true. -/
-  decided_mono : ∀ st st' i p s, trans st st' → decided st i p s → decided st' i p s
-  /-- `has_decided` only ever becomes true. -/
-  has_decided_mono : ∀ st st' i, trans st st' → has_decided st i → has_decided st' i
-  /-- `abandoned` only ever becomes true. -/
-  abandoned_mono : ∀ st st' i, trans st st' → abandoned st i → abandoned st' i
-  /-- `propose(s)` by `p` records that `p` has proposed `s`. -/
-  propose_effect : ∀ st p s st', propose st p s st' → proposed st' p s
-  /-- `abandon()` at `i` records that `i` has abandoned. -/
-  abandon_effect : ∀ st i st', abandon st i st' → abandoned st' i
-  /-- An input records itself and nothing else: `propose(s)` by `p` leaves
-      every other correct validator's proposals unchanged… -/
-  propose_frame : ∀ st p s st' q s', propose st p s st' → ¬ byz q →
-    (q ≠ p ∨ s' ≠ s) → (proposed st' q s' ↔ proposed st q s')
-  /-- …`abandon()` at `i` every other correct validator's abandonment… -/
-  abandon_frame : ∀ st i st' j, abandon st i st' → ¬ byz j → j ≠ i →
-    (abandoned st' j ↔ abandoned st j)
-  /-- …and neither input records the other. -/
-  propose_abandoned_frame : ∀ st p s st' j, propose st p s st' → ¬ byz j →
-    (abandoned st' j ↔ abandoned st j)
-  /-- `abandon()` leaves every correct validator's proposals unchanged. -/
-  abandon_proposed_frame : ∀ st i st' q s, abandon st i st' → ¬ byz q →
-    (proposed st' q s ↔ proposed st q s)
-  /-- Internal steps do not fabricate a correct validator's inputs
-      (Byzantine proposals are unconstrained and may appear at any step). -/
-  proposed_step_frame : ∀ st st' p s, step st st' → ¬ byz p →
-    (proposed st' p s ↔ proposed st p s)
-  /-- Internal steps leave a correct validator's abandonment unchanged. -/
-  abandoned_step_frame : ∀ st st' i, step st st' → ¬ byz i →
-    (abandoned st' i ↔ abandoned st i)
-  /-- No validator has proposed initially. -/
-  init_proposed : ∀ st p s, init st → ¬ proposed st p s
-  /-- No validator has decided initially. -/
-  init_has_decided : ∀ st i, init st → ¬ has_decided st i
-  /-- No validator has abandoned initially. -/
-  init_abandoned : ∀ st i, init st → ¬ abandoned st i
-
-  /-- A correct validator with a pair in its decided set has decided:
-      `has_decided` marks every decision. -/
-  decided_has_decided : ∀ st, reachable st → ∀ i p s,
-    ¬ byz i → decided st i p s → has_decided st i
-  /-- **Agreement** — no two correct validators decide different sets: a pair
-      in one correct decider's set is in every correct decider's set. -/
-  agreement : ∀ st, reachable st → ∀ i j p s,
-    ¬ byz i → ¬ byz j → decided st i p s → has_decided st j → decided st j p s
-  /-- **Validity, qualitative half** — a decided pair attributed to a correct
-      validator is genuine: that validator proposed that slot. -/
-  validity_genuine : ∀ st, reachable st → ∀ i p s,
-    ¬ byz i → ¬ byz p → decided st i p s → proposed st p s
-  /-- **Integrity** — a correct validator decides only after having proposed. -/
-  integrity : ∀ st, reachable st → ∀ i,
-    ¬ byz i → has_decided st i → ∃ s, proposed st i s
-  /-- **One slot per validator** — a correct validator's decided set holds at
-      most one pair of each validator. Not in Module 4 (`mod:acs`)'s Validity,
-      and needed by the median argument (P16, the section docstring). -/
-  decided_unique : ∀ st, reachable st → ∀ i p s s',
-    ¬ byz i → decided st i p s → decided st i p s' → s = s'
-  /-- **A decision is final** — once a correct validator has decided, no
-      pair joins its decided set. Module 4 (`mod:acs`)'s interface has one
-      output, `decide(set)`: "a validator decides a set" of validator-slot
-      pairs. With `decided_mono` the set is then fixed, so a validator that
-      reads its set twice reads the same set. -/
-  decided_stable : ∀ st st' i p s, reachable st → trans st st' → ¬ byz i →
-    has_decided st i → decided st' i p s → decided st i p s
-
-/-- The temporal level of Module 4 (`mod:acs`), over a safety instance `S`. -/
-class ACSTemporal (validator slot state time message : Type)
-    [TotalOrder time] [Add time] (byz : validator → Prop)
-    [S : ACSSafety validator slot state byz] where
-  /-- `i` has sent protocol message `m` of this instance. -/
-  sent : state → validator → message → Prop
-  /-- `sent` only ever becomes true. -/
-  sent_mono : ∀ st st' i m, S.trans st st' → sent st i m → sent st' i m
-
-  /-- The executions under which the temporal guarantees hold, defined by the
-      implementation (see the file header). -/
-  Admissible : TimedRun state time S.init S.trans → Prop
-  /-- Admissibility is not vacuous: every initial state starts some admissible
-      run. -/
-  admissible_exists : ∀ st, S.init st →
-    ∃ r : TimedRun state time S.init S.trans, Admissible r ∧ r.at' 0 = st
-
-  /-- **The module accepts a proposal** — in the rely form: a correct
-      validator that has neither abandoned nor proposed in this instance can
-      give the `propose(s)` input, for any slot. Module 4 (`mod:acs`)'s
-      interface makes `propose(s)` an input, which the caller invokes; the
-      module cannot refuse it. First-order, and kept at this level because
-      only the timed properties of a consumer need it (F26). -/
-  propose_enabled : ∀ st i s, S.reachable st → ¬ byz i → ¬ S.abandoned st i →
-    (∀ s', ¬ S.proposed st i s') → ∃ st', S.propose st i s st'
-  /-- **The module accepts an abandonment**: a correct validator can always
-      give the `abandon()` input, Module 4 (`mod:acs`)'s second input. -/
-  abandon_enabled : ∀ st i, S.reachable st → ¬ byz i → ∃ st', S.abandon st i st'
-
-  /-- The resilience parameter `f` (at most `f` Byzantine validators). -/
-  fault_bound : Nat
-  /-- **Validity, quantitative half** — a correct validator's decided set has
-      pairs of at least `2f + 1` distinct validators. With `decided_unique`
-      that is `|set| ≥ 2f + 1`, Module 4 (`mod:acs`)'s count, with each
-      validator counted once. -/
-  validity_quantitative : ∀ st, S.reachable st → ∀ i, ¬ byz i → S.has_decided st i →
-    ∃ g : Fin (2 * fault_bound + 1) → validator,
-      Function.Injective g ∧ ∀ k, ∃ s, S.decided st i (g k) s
-
-  /-- The bound of Δ-Totality, which is also the tolerance of the first
-      assumption, Δ-synchronized proposals (Module 4 (`mod:acs`)). -/
-  Δ : time
-  /-- The latency of ℓ-Termination (Module 4 (`mod:acs`)). -/
-  ℓ : time
-  /-- The module's first assumption, **Δ-synchronized proposals**: if a correct
-      validator proposes at `t`, every correct validator proposes by
-      `max(t, GST) + Δ`. -/
-  SyncProposals : TimedRun state time S.init S.trans → Prop
-  /-- `SyncProposals` is exactly Δ-synchronized proposals: once a correct
-      validator proposes at `t`, every correct validator proposes by
-      `max(t, GST) + Δ`. -/
-  syncProposals_def : ∀ r : TimedRun state time S.init S.trans, SyncProposals r ↔
-    ∀ n p s, ¬ byz p → S.proposed (r.at' n) p s →
-      ∀ q, ¬ byz q → r.byGstBound (r.clk n) Δ (fun st => ∃ s', S.proposed st q s')
-  /-- The module's second assumption, **no premature abandonment**: a correct
-      validator that has proposed does not abandon before deciding. -/
-  NoPrematureAbandon : TimedRun state time S.init S.trans → Prop
-  /-- `NoPrematureAbandon` is exactly no premature abandonment: a correct
-      validator that has abandoned has decided. -/
-  noPrematureAbandon_def : ∀ r : TimedRun state time S.init S.trans,
-    NoPrematureAbandon r ↔
-      ∀ n i, ¬ byz i → S.abandoned (r.at' n) i → S.has_decided (r.at' n) i
-  /-- **ℓ-Termination** — under the two assumptions: if all correct validators
-      propose by `t`, every correct validator decides by `max(t, GST) + ℓ`. -/
-  termination : ∀ r : TimedRun state time S.init S.trans,
-    Admissible r → SyncProposals r → NoPrematureAbandon r →
-    ∀ t, (∀ i, ¬ byz i → r.byTime t (fun st => ∃ s, S.proposed st i s)) →
-    ∀ j, ¬ byz j → r.byGstBound t ℓ (fun st => S.has_decided st j)
-  /-- **Δ-Totality** — under the two assumptions: if a correct validator
-      decides at `t`, all correct validators decide by `max(t, GST) + Δ`. -/
-  totality : ∀ r : TimedRun state time S.init S.trans,
-    Admissible r → SyncProposals r → NoPrematureAbandon r →
-    ∀ n i, ¬ byz i → S.has_decided (r.at' n) i →
-    ∀ j, ¬ byz j → r.byGstBound (r.clk n) Δ (fun st => S.has_decided st j)
-  /-- **Quiescence** — no protocol message before proposing or after
-      abandoning. Stated in one-step form, over a transition out of a
-      reachable state, as in `SlotConsensusTemporal`: the paper's property is
-      about executions. -/
-  quiescence : ∀ st st' i m, S.reachable st → S.trans st st' → ¬ byz i →
-    sent st' i m → ¬ sent st i m →
-      (∃ s, S.proposed st' i s) ∧ ¬ S.abandoned st i
-
-/-- Module 4 (`mod:acs`) in full. -/
-class ACS (validator slot state time message : Type) [TotalOrder time] [Add time]
-    (byz : validator → Prop) extends
-    ACSSafety validator slot state byz,
-    ACSTemporal validator slot state time message byz
 
 /-! ## Multi-Value Byzantine Agreement, Module 3 (`mod:mvba`)
 
@@ -1383,8 +1207,8 @@ relations (the certificate the representation names: a vote quorum for a
 `FastQC`, `fb_quorum_pos j m ∧ fbcert` for a `FallbackQC`) — a predicate on
 Chorus's *state*, which a class parameter declared before the module's
 state exists cannot mention. That check is the handlers' one stated bridge,
-the MVBA counterpart of the Conductor's ACS median bridge
-([CompositionContracts.md](../docs/CompositionContracts.md) §7).
+the one place where a contract's parameter is read in a consumer's own
+vocabulary ([CompositionContracts.md](../docs/CompositionContracts.md) §7).
 
 ### Obligations
 

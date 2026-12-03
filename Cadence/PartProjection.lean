@@ -2,15 +2,14 @@ import Cadence.Timed
 
 /-! # PartProjection — a part that stops stepping, read as a run of its contract
 
-[ConductorBounds.md](../docs/ConductorBounds.md) F24 and §9 K0. A module
-contract's `TimedRun` takes a `trans` step at every index, forever. Inside a
-composed system a part is moved only by a few of the consumer's actions — a
-window's ACS by `acs_step`, `acs_propose` and `enter_window` in the
-Conductor, a slot's consensus by the glue's oracle step and inputs — and once
-every correct validator has abandoned it, nothing has to move it again. So
+A module contract's `TimedRun` takes a `trans` step at every index,
+forever. Inside a composed system a part is moved only by a few of the
+consumer's actions — a slot's consensus by the glue's oracle step and
+inputs — and once every correct validator has abandoned it, nothing has to
+move it again. So
 [Fairness.lean](Fairness.lean)'s `Component.Projection`, which needs the part
 stepped infinitely often, has nothing to project. This file is the library
-form of the answer the K0 spike settled
+form of the answer a spike settled
 ([spikes/14_part_projection.lean](../spikes/14_part_projection.lean)): a
 stutter lift at the projection, with no change to any class.
 
@@ -33,15 +32,15 @@ stutter lift at the projection, with no change to any class.
   run, with the part's state read off each composed state
   (`partRun_forall_iff`, `partRun_eventually_iff`, `partRun_byTime_iff`,
   `partRun_byGstBound_iff`, `partRun_byGst_at`, `composed_byGst_of_cover`).
-* **Two contracts' fields, read in the composed run**: the ACS's
-  ℓ-Termination and Δ-Totality (`acs_termination_in`, `acs_totality_in`)
-  and slot-consensus Termination (`sc_termination_in`), each stated wholly
-  in the composed run's vocabulary and proven from the contract field.
+* **A contract's field, read in the composed run**: slot-consensus
+  Termination (`sc_termination_in`), stated wholly in the composed run's
+  vocabulary and proven from the contract field.
 
 Nothing here is assumed: these are definitions and lemmas about them. The
 premise that uses them — a started part's run is admissible for its
-contract — is stated by each consumer: the Conductor's is `AcsAdmissible` in
-[Conductor/Schedule.lean](Conductor/Schedule.lean). -/
+contract — is stated by each consumer, as the composed system's timed
+claims will state it of every slot's consensus
+([FixedSchedule.md](../docs/FixedSchedule.md) §6, stage X2). -/
 
 namespace Cadence
 
@@ -231,7 +230,7 @@ end Transfer
 
 /-! ## 4. The contract fields, read in the composed run
 
-Each theorem takes the part's admissibility on `partRun p` and states
+A theorem here takes the part's admissibility on `partRun p` and states
 everything else — the field's antecedents and its conclusion — at the
 composed run. Its proof is the contract's field plus section 3. -/
 
@@ -240,51 +239,6 @@ section Fields
 variable {ρ σ lbl : Type} {sys : RelationalTransitionSystem ρ σ lbl} {th : ρ}
 variable {time : Type} [LinearOrder time] [AddCommMonoid time] [IsOrderedAddMonoid time]
 variable {r : TLRun sys th time}
-
-section ACS
-
-variable {V Sl σ' msg : Type} {byz : V → Prop}
-variable [A : ACSSafety V Sl σ' byz] [TA : ACSTemporal V Sl σ' time msg byz]
-variable {C : Component sys th (contractRTS A.toTransitionSystemSafety) ()}
-
-omit [IsOrderedAddMonoid time] in
-/-- **ACS ℓ-Termination, in the composed run.** -/
-theorem acs_termination_in (p : (stutterComp C).Projection (liftRun C r).toLRun)
-    (hadm : TA.Admissible (partRun p))
-    (hsync : ∀ n q s, ¬ byz q → A.proposed (C.proj (r.at' n)) q s →
-      ∀ q', ¬ byz q' → ∃ m, r.clk m ≤ max (r.clk n) r.gst + TA.Δ ∧
-        ∃ s', A.proposed (C.proj (r.at' m)) q' s')
-    (hnpa : ∀ n i, ¬ byz i → A.abandoned (C.proj (r.at' n)) i → A.has_decided (C.proj (r.at' n)) i)
-    (t : time) (hprop : ∀ i, ¬ byz i → ∃ n, r.clk n ≤ t ∧ ∃ s, A.proposed (C.proj (r.at' n)) i s) :
-    ∀ j, ¬ byz j → ∃ n, r.clk n ≤ max t r.gst + TA.ℓ ∧ A.has_decided (C.proj (r.at' n)) j := by
-  have hsync' : TA.SyncProposals (partRun p) := by
-    rw [TA.syncProposals_def]
-    intro k q s hq hk q' hq'
-    rw [partRun_at'] at hk
-    exact partRun_byGst_at p k _ _ (hsync _ q s hq hk q' hq')
-  have hnpa' : TA.NoPrematureAbandon (partRun p) := by
-    rw [TA.noPrematureAbandon_def]
-    intro k i hi hk
-    rw [partRun_at'] at hk ⊢
-    exact hnpa _ i hi hk
-  intro j hj
-  exact (partRun_byGstBound_iff p t TA.ℓ _).1
-    (TA.termination (partRun p) hadm hsync' hnpa' t
-      (fun i hi => (partRun_byTime_iff p t _).2 (hprop i hi)) j hj)
-
-/-- **ACS Δ-Totality, in the composed run** — the direction that brings a
-part's conclusion "from the index where it happened" back. -/
-theorem acs_totality_in (p : (stutterComp C).Projection (liftRun C r).toLRun)
-    (hadm : TA.Admissible (partRun p)) (hsync : TA.SyncProposals (partRun p))
-    (hnpa : TA.NoPrematureAbandon (partRun p))
-    (n : Nat) (i : V) (hi : ¬ byz i) (hd : A.has_decided (C.proj (r.at' n)) i) :
-    ∀ j, ¬ byz j → ∃ m, r.clk m ≤ max (r.clk n) r.gst + TA.Δ ∧ A.has_decided (C.proj (r.at' m)) j := by
-  intro j hj
-  have hd' : A.has_decided ((partRun p).at' ((stutterComp C).cover (liftRun C r).toLRun n)) i := by
-    rw [partRun_at'_cover]; exact hd
-  exact composed_byGst_of_cover p n _ _ (TA.totality (partRun p) hadm hsync hnpa _ i hi hd' j hj)
-
-end ACS
 
 section SC
 
@@ -405,18 +359,6 @@ info: 'Cadence.partRun_at'_cover' depends on axioms: [propext, Classical.choice,
 -/
 #guard_msgs in
 #print axioms Cadence.partRun_at'_cover
-
-/--
-info: 'Cadence.acs_termination_in' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cadence.acs_termination_in
-
-/--
-info: 'Cadence.acs_totality_in' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms Cadence.acs_totality_in
 
 /--
 info: 'Cadence.sc_termination_in' depends on axioms: [propext, Classical.choice, Quot.sound]

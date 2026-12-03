@@ -27,20 +27,27 @@ conjunct, both emitted by `#gen_composition`.
   the frame of `completed` under internal steps and the initial values come
   from Veil's generated step lemmas; the effect and the frame of `complete`
   from `complete_slot`'s transition body. Integrity's timing half is `safety
-  [opened_after_start]`. Monotonicity and open-prefix agreement both come
-  from `safety [opened_prefix_closed]`: a correct validator's opened slots
-  are closed downwards, so no reachable state has a slot below an opened one
-  that is not opened, and a validator that has opened a slot has opened
-  every smaller one, whoever else opened it.
+  [opened_after_start]`. Monotonicity and `no_skip` both come from `safety
+  [opened_prefix_closed]`: a correct validator's opened slots are closed
+  downwards, so no reachable state has a slot below an opened one that is
+  not opened, and a validator that has opened a slot has opened every
+  smaller one.
+* **`FixedSchedule.orchestrator_of_temporal`** — that the *only* thing
+  between the proven fragment and the full `Orchestrator` contract is an
+  instance of `OrchestratorTemporal` at that fragment, and
+  `orchestrator_of_temporal_toSafety`, that the join hands back exactly the
+  fragment. The instance is proven, `FixedSchedule.gateTemporal`
+  ([Temporal.lean](Temporal.lean)), and `FixedSchedule.gateFull` is the
+  join.
 
 The instance holds for every gate relation: the model assumes nothing about
 `behind`, and the contract's fragment has no field that reads it. The
 contract's temporal level (`OrchestratorTemporal`: Totality, Boundedness,
-Recovery) is a class over this instance; this file supplies no instance of
-it ([FixedSchedule.md](../../docs/FixedSchedule.md) §6 has the plan).
+Recovery) is a class over this instance, with the timed claims at numbered
+slots ([Schedule.lean](Schedule.lean)).
 
 This file is beside [Composition.lean](../Composition.lean), which holds
-the Conductor's instance, and imports neither it nor the Conductor: the
+the glue's reachability induction, and imports neither it nor the glue: the
 gate model stays build-independent of the models it sits beside. -/
 
 /- Maintainer notes. The generated VC theorems and `relationalTransitionSystem`
@@ -191,7 +198,7 @@ names, `clock` is `now`. Every property field is proven — the closure
 fields by the reachability constructors, the step fields by `opened_mono_tr`
 and its siblings, Integrity's timing half by projecting `safety
 [opened_after_start]` out of `invariants_of_reachable`, and Monotonicity
-and open-prefix agreement by projecting `safety [opened_prefix_closed]`. -/
+and `no_skip` by projecting `safety [opened_prefix_closed]`. -/
 @[implicit_reducible]
 noncomputable def orchestratorSafety (th : FixedSchedule.Theory slot time node) :
     OrchestratorSafety node slot (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node))
@@ -224,8 +231,42 @@ noncomputable def orchestratorSafety (th : FixedSchedule.Theory slot time node) 
   -- `s'`, so it is opened.
   monotonicity _ _ i s s' hr _ hi hs' hle _ hns :=
     (hns (reachable_opened_prefix_closed hr i s' s ⟨hi, hs', hle⟩)).elim
-  open_prefix_agreement _ hr _ j s s' _ hj _ hjs hle _ :=
-    reachable_opened_prefix_closed hr j s s' ⟨hj, hjs, hle⟩
+  no_skip _ hr i s s' hi hop hle := reachable_opened_prefix_closed hr i s s' ⟨hi, hop, hle⟩
+
+/-! ### The full `Orchestrator`
+
+`orchestratorSafety` above is proven. What lies between it and the full
+`Orchestrator` (the paper's Module 2 (`mod:orchestrator_2`),
+[Interfaces.lean](../Interfaces.lean)) is an instance of
+**`OrchestratorTemporal … (S := orchestratorSafety th)`**, a class whose
+every field is already stated over `(orchestratorSafety th).init`,
+`.trans`, `.reachable` and `.opened`, so nothing is restated at the gate's
+types. The instance is proven at numbered slots:
+`FixedSchedule.gateTemporal` ([Temporal.lean](Temporal.lean)). -/
+
+/-- Given a temporal level **at this fragment**, the gate is a full
+`Orchestrator`. Nothing is restated to join them: the safety fields come
+from `orchestratorSafety th`, the rest from `h`, and
+`(orchestrator_of_temporal h).toOrchestratorSafety` is `orchestratorSafety
+th` by `rfl` — so the composition consumes exactly what was proven. -/
+@[implicit_reducible]
+noncomputable def orchestrator_of_temporal [Add time]
+    {th : FixedSchedule.Theory slot time node}
+    (h : OrchestratorTemporal node slot
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node)) time
+      fm.byz (S := orchestratorSafety th)) :
+    Orchestrator node slot
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node)) time fm.byz :=
+  { orchestratorSafety th, h with }
+
+/-- The fragment the composition consumes is exactly the one that was
+proven — the join drops nothing. -/
+theorem orchestrator_of_temporal_toSafety [Add time]
+    {th : FixedSchedule.Theory slot time node}
+    (h : OrchestratorTemporal node slot
+      (FixedSchedule.State (FixedSchedule.FieldAbstractType slot time node)) time
+      fm.byz (S := orchestratorSafety th)) :
+    (orchestrator_of_temporal h).toOrchestratorSafety = orchestratorSafety th := rfl
 
 end FixedSchedule
 
@@ -243,3 +284,15 @@ info: 'FixedSchedule.orchestratorSafety' depends on axioms: [propext, Classical.
 -/
 #guard_msgs in
 #print axioms FixedSchedule.orchestratorSafety
+
+/--
+info: 'FixedSchedule.orchestrator_of_temporal' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms FixedSchedule.orchestrator_of_temporal
+
+/--
+info: 'FixedSchedule.orchestrator_of_temporal_toSafety' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms FixedSchedule.orchestrator_of_temporal_toSafety

@@ -5,9 +5,9 @@ import Cadence.FixedSchedule.Actions
 
 [FixedSchedule.md](../../docs/FixedSchedule.md) §4.3 and §4.4, stage O2:
 the three timed targets of [Schedule.lean](Schedule.lean), each by one
-induction on the slot number. They take the place of the Conductor's window
-induction and recovery proof ([Conductor/Induction.lean](../Conductor/Induction.lean),
-[Conductor/Recovery.lean](../Conductor/Recovery.lean)).
+induction on the slot number. They take the place of the paper's window
+induction and recovery proof for the Conductor (Lemma 15
+(`lemma:conductor-totality`), Lemma 16 (`lemma:conductor-recovery`)).
 
 > **`FixedSchedule.totality`** (`TotalityClaim`) — if the caller's
 > completions are total ((R-tot) at `d`), then for every slot, once a

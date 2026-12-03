@@ -104,8 +104,8 @@ contract field and what discharges it.
 * **Monotonicity (`monotonicity`)** — `safety [opened_prefix_closed]`: the
   field speaks about a slot below an opened one that is not opened itself,
   and no reachable state has one
-* **`open_prefix_agreement`** — `safety [opened_prefix_closed]`, at the
-  validator that opened the larger slot
+* **No slot is skipped (`no_skip`)** — `safety [opened_prefix_closed]`
+  verbatim
 * **the observables' frames (`completed_step_frame`, `complete_frame`,
   `complete_effect`)** — the transition bodies: only `complete_slot`
   touches `completed`, and only its own pair
