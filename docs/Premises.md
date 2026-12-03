@@ -47,7 +47,8 @@ The premises' definitions are in
 docstring starts with the role line of this page. The gate of Cadence on a
 fixed schedule ([FixedSchedule.md](FixedSchedule.md)) has its premises in
 [FixedSchedule/Schedule.lean](../Cadence/FixedSchedule/Schedule.lean) and
-its own section, §10.
+its own section, §10. The batching lemma of its range messages has its
+premises in [Batching.lean](../Cadence/Batching.lean) and §11.
 
 ## Contents
 
@@ -62,6 +63,7 @@ its own section, §10.
 8. [What is not a premise](#8-what-is-not-a-premise)
 9. [The Conductor's timed claims](#9-the-conductors-timed-claims)
 10. [The gate's timed claims](#10-the-gates-timed-claims)
+11. [Range messages: the batching lemma](#11-range-messages-the-batching-lemma)
 
 ## 0. The composed system: the premises of the end claims
 
@@ -117,6 +119,13 @@ deadlines of `Chorus.chorusWithTotality` (`Composed.cwt_Λ`,
 `GateWidth`. Corollary 4 takes the lines marked (C4) below; Liveness takes
 those and `GenesisBeforeStart`; Recovery takes Liveness's and the parameter
 assumption; censorship resistance takes Recovery's and the two marked (CR).
+
+Censorship resistance at the level of blocks, `Composed.block_censorship`
+([Composed/Blocks.lean](../Cadence/Composed/Blocks.lean),
+[FixedSchedule.md](FixedSchedule.md) §2.7): from `GST + Λ`, every slot with
+a correct proposer is a block in every correct validator's log by
+`T_s + Λ`. It takes censorship resistance's premises and adds none, and so
+do the block forms of the safety claims (§1).
 
 ### 0.2 The instance and the configuration
 
@@ -279,7 +288,11 @@ premise; their hypotheses are §2's and the trust items of
 | `Mvba.bounded_termination`, `Mvba.timed_termination` — every correct validator decides by `max(t, GST) + ℓ_MVBA` | §2.1–§2.7; `Mvba.Sync` §4.4–§4.7; the timed caller conditions §6.5 | `Mvba.timedTermination_premises_satisfiable` |
 | `Mvba.mvbaTemporal`, `Mvba.mvbaFull` — Mvba ⊨ the full `MVBA` contract | the row above (`Admissible` is `Mvba.Sync`) | `Mvba.admissible_exists` (every initial state) |
 | `Cadence.system_positional_log_safety`, `Cadence.system_log_gapless` — two correct validators never disagree on a log position, and no correct log has a gap, in the composed system at the gate | the quorum classes of §2.1; the three modules' configurations, with the models' assumptions of §2.4; that the gate and Chorus agree on who is Byzantine (`hbyz`, [CompositionContracts.md](CompositionContracts.md) §7) | — (safety claims: they hold in every reachable state) |
+| `Cadence.system_positional_block_safety`, `Cadence.system_run_positional_log_safety`, `Cadence.system_run_positional_block_safety` — two correct validators' block lists agree position by position; logs and block lists agree across two times of one run, as Definition 1 (`def:safety`) states it ([FixedSchedule.md](FixedSchedule.md) §2.7) | those of the row above; the block forms and the run forms add none | — (safety claims: they hold in every reachable state, and in every run) |
 | `Composed.corollary4`, `Composed.boundedConcurrency`, `Composed.liveness`, `Composed.recovery`, `Composed.censorship` — Corollary 4, Lemma 5 at `B`, Liveness by `T_s + Λ`, `Λ`-Recovery and censorship resistance with `c = Λ`, for the composed system at the gate | §0, with every caller condition discharged (§0.4) | `Composed.Witness.corollary4_premises_satisfiable` and its siblings (§0.5) |
+| `Composed.block_censorship` — from `GST + Λ`, every slot with a correct proposer is a block in every correct log by `T_s + Λ` | those of `Composed.censorship` (§0); it adds none | `Composed.Witness.censorship_premises_satisfiable` |
+| `Cadence.Batching.batching` — a receiver holds a per-slot message carried alone or in a range no earlier than it is sent and within `Δ` of the later of that time and GST | `Batching.Encodes` §11.1, `Batching.Network.causal` §11.2, `Batching.Network.timely` §11.3 | `Cadence.Batching.premises_satisfiable` |
+| `Composed.decline_window`, `Composed.decline_votes_delivered` — in a composed run, a correct validator's decline of `s` is recorded at a time in `[D_s, max(GST, D_s)]`, and a receiver holds its decline vote by `max(GST, D_s) + Δ` | `SysSync` §0.3; for the votes also §11.1–§11.3 | not exercised by the composed witness, which has no decline (§11) |
 
 "Finitely many validators" in the Chorus rows is `Fin n`; the timed claims
 need it through the totality step, and `Chorus.totality` takes it as
@@ -1353,3 +1366,71 @@ premises as follows; nothing is added beyond them.
 Completion on the schedule (`FixedSchedule.completion`) and the opening
 bound (`FixedSchedule.opened_by`) have no field in the contract and stay
 theorems of their own.
+
+## 11. Range messages: the batching lemma
+
+*On a fixed schedule a validator sends the decline votes and the all-`⊥`
+fast commit votes of consecutive slots as range messages
+([FixedSchedule.md](FixedSchedule.md) §2.6). The models have the per-slot
+messages, and a range enters the network abstraction as the per-slot
+messages it stands for ([ChorusDesign.md](ChorusDesign.md) §3.2). The
+batching lemma, `Cadence.Batching.batching`
+([Batching.lean](../Cadence/Batching.lean)), says that a receiver then
+holds a correct sender's per-slot message no earlier than the model sends
+it and within `Δ` of the later of that time and GST, which is the delivery
+bound the timed claims assume of per-slot messages (`TimedJustice`, §4.1).
+Its three premises are below, each for one message type, one sender and
+one receiver. They are premises of the batching lemma and of its instance
+at the declines of a composed run, `Composed.decline_votes_delivered`
+([Composed/Batching.lean](../Cadence/Composed/Batching.lean)), and of no
+claim of §0 to §10. The lemma is stated for any per-slot message; the
+all-`⊥` fast commit votes, sent by a step internal to each slot's Chorus,
+are covered by it alone, with no instance at the composed run. All three
+premises hold together in one model: `Cadence.Batching.premises_satisfiable`.
+The composed witness (§0.5) has no decline, so it does not exercise
+`Composed.decline_window` or `Composed.decline_votes_delivered`; a composed
+run with a stall before GST would ([FixedSchedule.md](FixedSchedule.md)
+§9).*
+
+### 11.1 `Batching.Encodes`, the range encoding
+
+* **Role:** every wire message, one slot's or a range, stands only for
+  per-slot messages the model has already sent (`sound`), and every
+  per-slot message goes on the wire, alone or inside a range, at the time
+  the model sends it (`prompt`).
+* **Plausible:** it is the rule of [FixedSchedule.md](FixedSchedule.md)
+  §2.6: a correct validator signs a range over slots it has declined, and
+  extends the range as the next deadline passes; that rule meets it
+  (`Cadence.Batching.encodes_of_extending`).
+* **Satisfiable:** `Cadence.Batching.premises_satisfiable`.
+* **Used in:** `Cadence.Batching.batching`, `sound` for the lower bound and
+  `prompt` for the upper; through it `Composed.decline_votes_delivered`.
+* **Paper:** no counterpart; range messages are part of the protocol
+  change ([FixedSchedule.md](FixedSchedule.md) §2.6).
+
+### 11.2 `Batching.Network.causal`, causal delivery
+
+* **Role:** a receiver holds a wire message of a correct sender only after
+  the sender sent it.
+* **Plausible:** signatures are unforgeable, and the range types are signed
+  objects of their own, domain-separated from each other and from the
+  per-slot types ([ChorusDesign.md](ChorusDesign.md) §3.1), so no other
+  validator can produce a correct validator's range.
+* **Satisfiable:** `Cadence.Batching.premises_satisfiable`.
+* **Used in:** `Cadence.Batching.batching`, the lower bound; through it the
+  first half of `Composed.decline_votes_delivered`.
+* **Paper:** modelling choice: the signature assumption safety rests on
+  ([ChorusDesign.md](ChorusDesign.md) §3.3), applied to the range types.
+
+### 11.3 `Batching.Network.timely`, delivery within `Δ` after GST
+
+* **Role:** a wire message sent at `t` reaches the receiver by
+  `max(t, GST) + Δ`.
+* **Plausible:** after GST the network delivers within `Δ`, whether a
+  message carries one slot or a range; it is the network assumption behind
+  `TimedJustice` (§4.1).
+* **Satisfiable:** `Cadence.Batching.premises_satisfiable`.
+* **Used in:** `Cadence.Batching.batching`, the upper bound; through it the
+  second half of `Composed.decline_votes_delivered`.
+* **Paper:** Section 2 (`subsection:mcp-overview`): after GST the network
+  "delivers messages within a known bound `Δ`".

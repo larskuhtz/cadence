@@ -19,14 +19,19 @@ import Cadence.Chorus.FinalizationWitness
 
 -- The orchestration / pipelining leg — the gate on a fixed schedule, its
 -- full contract and the model showing its claims' premises jointly
--- satisfiable — and the composed system, with its timed theorems.
+-- satisfiable — and the composed system, with its timed theorems, its blocks
+-- and the batching lemma of its range messages.
 import Cadence.FixedSchedule.Temporal
 import Cadence.FixedSchedule.Witness
 import Cadence.Composition
 import Cadence.System
+import Cadence.Batching
+import Cadence.Blocks
 import Cadence.Composed.Concurrency
 import Cadence.Composed.Liveness
 import Cadence.Composed.Censorship
+import Cadence.Composed.Batching
+import Cadence.Composed.Blocks
 import Cadence.Composed.Witness
 
 -- The fallback receipt/propose leg: the shipped design, verified.

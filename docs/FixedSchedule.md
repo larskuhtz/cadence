@@ -6,9 +6,12 @@ from stage X1 on, and its timed properties from stage X2 on: the stages
 before X2 prove the parts, each under what it assumes of the others, and X2
 discharges those assumptions inside the composition. From stage X3 on, one
 model of the composed system meets the premises of those timed properties
-all at once. The rules of §2 and the sketches of §4 have had two
-adversarial readings that were not their author's, one of the rules and one of
-the orchestrator's theorems against this document. Neither found an execution
+all at once. Stage X5 adds the blocks of §2.7 as a view of the logs, with
+their agreement, and the range messages of §2.6 as a paragraph of the
+network abstraction's soundness argument with a lemma behind it. The rules
+of §2 and the sketches of §4 have had two adversarial readings that were
+not their author's, one of the rules and one of the orchestrator's theorems
+against this document. Neither found an execution
 that breaks safety, and the second found none that violates what the
 orchestrator's theorems assume of the per-slot consensus. Their findings are
 in the rules and sketches as they stand. Neither checked the MVBA's internals.
@@ -228,12 +231,50 @@ The decline of `s` leaves at `D_s`. A range may repeat slots an earlier range
 covered, so a validator extends its range as deadlines pass; a `⊥` vote said
 twice is one vote.
 
+In the model a range is the per-slot messages it stands for, and the
+network abstraction's soundness argument says so in one paragraph
+([ChorusDesign.md](ChorusDesign.md) §3.2). The batching lemma
+(`Cadence.Batching.batching`, [Batching.lean](../Cadence/Batching.lean)) is
+its support: a receiver holds a correct sender's per-slot message no earlier
+than it is sent and within `Δ` of the later of that time and GST, whether it
+came alone or in a range, and extending a range as deadlines pass is such an
+encoding (`Cadence.Batching.encodes_of_extending`). The lemma covers the
+decline votes and the all-`⊥` fast commit votes alike; only the declines have
+an instance at the composed run. There a correct validator's decline of `s`
+is recorded at a time `t` with `D_s ≤ t ≤ max(GST, D_s)`: at `D_s` once GST
+has passed, and before GST no later than GST, as the decline row of the
+composed timing model allows (`Composed.decline_window`). A receiver holds its
+decline vote by `max(GST, D_s) + Δ` (`Composed.decline_votes_delivered`,
+[Composed/Batching.lean](../Cadence/Composed/Batching.lean)). The premises
+of the batching lemma are [Premises.md](Premises.md) §11.
+
 ### 2.7 Blocks and slots
 
 A *block* is a slot whose certified entries are not all `⊥`. Blocks are
 numbered consecutively; the ledger and execution see blocks only. The
 definition is on entries, which is what certificates carry; a recovered
 proposal that turns out invalid makes an empty block, not an empty slot.
+
+In the model a block is a log entry whose vector includes some proposal
+(`Cadence.IsBlock`, on the slot-consensus contract's `includes`; at Chorus's
+instance, a vector with an entry that is not `⊥`,
+`Cadence.chorusInstance_isBlock_iff`), and a validator's blocks are its log
+filtered to them (`Cadence.blocks`), numbered by position. Two correct
+validators' block lists agree position by position, at one state and across
+two times of a run, and a block has the same number in both
+(`Cadence.system_positional_block_safety`,
+`Cadence.system_run_positional_block_safety`, `Cadence.block_number_agree`;
+[Blocks.lean](../Cadence/Blocks.lean)). The run forms, for logs as well
+(`Cadence.system_run_positional_log_safety`), are Definition 1
+(`def:safety`) as the paper states it, over two times. From `GST + Λ`,
+every slot with a correct proposer is a block in every correct log by
+`T_s + Λ` (`Composed.block_censorship`,
+[Composed/Blocks.lean](../Cadence/Composed/Blocks.lean)). There is no
+block-level Liveness: a slot every correct validator declines finalizes the
+empty vector, which by design is not a block, and Liveness (§3) gives every
+slot a vector. Whether a recovered proposal is valid is below the model,
+whose entries are roots; the definition reads the entries only, so such a
+slot is a block. Execution, which sees blocks only, is outside the model.
 
 ## 3. The claims
 
@@ -489,10 +530,11 @@ reaches it, at a constant number of messages per slot.
   premises all at once, `Composed.Witness.corollary4_premises_satisfiable`
   and its siblings (X3; [Premises.md](Premises.md) §0.5).
 * **Range messages** are below the model's abstraction. The model has the
-  per-slot votes; that a range signature stands for them is one line in the
-  network abstraction's soundness contract
-  ([ChorusDesign.md](ChorusDesign.md) §3), with a batching lemma over timed
-  runs as its support.
+  per-slot votes; that a range signature stands for them is one paragraph
+  of the network abstraction's soundness argument
+  ([ChorusDesign.md](ChorusDesign.md) §3.2). Its support is the batching
+  lemma over timed relations (`Cadence.Batching.batching`) and its instance
+  at the declines of a composed run (`Composed.decline_votes_delivered`).
 * **Memory.** The model bounds the open slots. That declined slots cost one
   interval of state per range is a statement about the encoding, and it holds
   for the validator's own votes only: the per-slot votes and chunks it has
@@ -622,7 +664,10 @@ into `fixed-schedule` in order.
 | X2 | `fixed-schedule-x2` | in review, pull request #118 |
 | X3 | `fixed-schedule-x3` | in review, pull request #119 |
 | X4 | | not started |
-| X5 | | not started |
+| X5 | `fixed-schedule-x5` | in review, pull request #120 |
+
+X5 precedes X4 in the stack: it starts from `fixed-schedule-x3`, as its one
+dependency, X1, permits.
 
 **What the composed witness exercises.** The witness of X3
 ([Premises.md](Premises.md) §0.5) is a regular run: every correct validator
@@ -635,7 +680,10 @@ instance per slot; it does not exercise declining at the level of the
 composed system. Declining is exercised one slot at a time, by Chorus's own
 witnesses: `Chorus.totality_premises_satisfiable_declined`,
 `Chorus.empty_termination_premises_satisfiable` and
-`Chorus.timedFinalization_premises_satisfiable`.
+`Chorus.timedFinalization_premises_satisfiable`. For the same reason the
+witness does not exercise X5's statements about the declines of a composed
+run, `Composed.decline_window` and `Composed.decline_votes_delivered`; the
+run below would.
 
 **Open: a run with a stall before GST.** The second half of X3's row in §6
 is not done. A composed run that exercises declining needs:
