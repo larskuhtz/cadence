@@ -13,12 +13,18 @@ behind it. A composed run in which correct validators decline is open
 corresponds to: the paper target outside the change, this document inside
 it, with the list of the paper's statements the change replaces, restates
 or drops. The rules
-of §2 and the sketches of §4 have had two adversarial readings that were
-not their author's, one of the rules and one of the orchestrator's theorems
-against this document. Neither found an execution
-that breaks safety, and the second found none that violates what the
-orchestrator's theorems assume of the per-slot consensus. Their findings are
-in the rules and sketches as they stand. Neither checked the MVBA's internals.
+of §2 and the sketches of §4 have had four adversarial readings that were
+not their author's: one of the rules, and three of the theorems against this
+document, after O2, after C4 and after X5 (§9). The reading of the rules
+found no execution that breaks safety. The reading after O2 found none that
+breaks safety or violates what the orchestrator's theorems assume of the
+per-slot consensus. The reading after C4 found arguments of this document
+that no theorem stated; stage C5 proves them (§6). The reading after X5
+found no break and two gaps: the composed run with declines above, and the
+binding of the MVBA's validity to the instance's slot, which
+[Premises.md](Premises.md) §5.1 documents, with a planned fix. Their other
+findings are in the rules, sketches and theorems as they stand. None of the
+readings checked the MVBA's internals.
 Every bound here is at zero local-step latency, as the paper's are; §3 says
 what that leaves out. The
 branch `fixed-schedule` carries a change to the protocol of the paper: the
@@ -166,11 +172,15 @@ A correct validator records a proposal for voting only while it participates
 and while the deadline has not passed. A chunk that arrives before the
 validator participates is kept, and recorded when it participates if the
 deadline has not passed; it is kept for recovering the proposal in any case.
-The paper exempts chunk ingestion from participation, and the proof of
-Proposition 3 (`prop:honest-positive-entry`) uses the exemption. With the
-change, a validator that declines holds no recorded proposal, so its `⊥` vote
-is the vote the paper's protocol would have it cast when it opens the slot
-late.
+The paper exempts chunk ingestion from participation ("chunks are ingested
+on arrival", Appendix C.3 (`subsection:chorus-protocol-overview`)), and the
+proof of Proposition 3 (`prop:honest-positive-entry`) uses the exemption. So
+in the paper a validator that opens the slot after its deadline still votes
+for every proposer whose chunk reached it before the deadline, and `⊥` for
+the others. With the change it records no chunk before it participates, so
+it votes `⊥` for every proposer; and a validator that declines holds no
+recorded proposal, so its `⊥` vote is the vote this rule has it cast when it
+opens the slot late.
 
 The price is one premise. Proposal inclusion, as Module 1 states it and Lemma
 10 (`lemma:chorus-proposal-inclusion`) proves it, holds for every way of
@@ -432,9 +442,12 @@ number.
 (`lemma:chorus-termination`) bounds finalization by `ℓ` after the later of
 `GST` and the time by which every correct validator participates. For its
 argument, a validator that declined and then participates is a validator that
-participates late: the paper's late participant casts its `⊥` vote when it
-participates, this one cast the same vote at the deadline, and whatever it
-does after participating is the paper's. A validator that finalized while
+participates late under the recording rule of §2.3: such a late participant
+casts a vote that is `⊥` in every entry when it participates, this one cast
+the same vote at the deadline, and whatever it does after participating is
+the paper's. (The paper's late participant, which takes chunks in on
+arrival, votes for every proposer whose chunk reached it before the
+deadline.) A validator that finalized while
 declined has broadcast the commit certificate, as the paper's finalizer has.
 So the paper's timeline applies from the time the last correct validator
 participates.
@@ -687,6 +700,7 @@ into `fixed-schedule` in order.
 | X3 | `fixed-schedule-x3` | in review, pull request #119 |
 | X4 | `fixed-schedule-x4` | in review, pull request #121 |
 | X5 | `fixed-schedule-x5` | in review, pull request #120 |
+| the review after X5 | `fixed-schedule-review-x` | in review, pull request #122 |
 
 X5 precedes X4 in the stack: it starts from `fixed-schedule-x3`, as its one
 dependency, X1, permits, and X4 starts from `fixed-schedule-x5`.
