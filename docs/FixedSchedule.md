@@ -41,10 +41,14 @@ same properties or stronger ones. §3 says which is which, and names the three
 statements of Module 1 that are weaker than the paper's while the properties
 of the composed protocol are not.
 
-The change was worked out from a design note, *Cadence variant A: fixed
-schedule with range votes* (2 December 2026), which is kept beside the paper
-repository. This document replaces that note's rules where the two differ;
-§2 says where.
+This document is the authority on the rules and the claims, and the Lean
+models state each rule in its exact form. An implementation has a companion
+outside this repository, the hand-off document
+`monad-mcp-cadence/docs/fixed-schedule-handoff.md` on branch
+`lars/mcp/fixed-schedule` of the `category-labs/monad-bft` repository. It
+points here for the rules, maps them onto the code and collects notes for the
+implementation, range messages among them. It is informative: where it and
+this document differ, this document holds.
 
 ## 1. In short
 
@@ -91,9 +95,8 @@ which all three hold:
 * it has opened every smaller slot;
 * it has completed every slot `s'` with `s' + B ≤ s`.
 
-There are no windows, no ACS and no window certificates. The design note keeps
-windows as a first step (its §3.1) and offers the gate as an option (its §3.5);
-here the gate is the rule.
+There are no windows, no ACS and no window certificates: the gate is the
+whole rule for opening a slot.
 
 ### 2.2 Declining a slot (Module 1 gains an input)
 
@@ -161,10 +164,11 @@ Statements of Module 1 that change with it:
   `Δ`. A validator that does neither cannot follow a finalizer that declined.
   A caller that never declines meets the premise trivially.
 
-The design note sends a range vote only for slots a validator has opened (its
-§4.2) and lets a range instance fall back to per-slot instances on a timeout
-(its §4.2 and §5). Both rules are replaced by this section: a decline needs no
-opening, and a declined validator has no fallback step. §4.6 gives the reason.
+Two rules that suggest themselves are ruled out by this section: sending a
+range vote (§2.6) only for slots a validator has opened, and letting a range
+of declined slots fall back to per-slot instances on a timeout. A decline
+needs no opening, and a declined validator has no fallback step. §4.6 gives
+the reason.
 
 ### 2.3 Recording a proposal needs participation
 
@@ -238,12 +242,13 @@ then participates never owes its share (the invariant
 `RangeCommit(a, b)` stands for the all-`⊥` fast commit votes of those slots.
 The all-`⊥` fast meta-block and commit certificate of §2.2 have range forms
 too. A certificate may mix range signatures and per-slot signatures. A
-receiver treats a range message as the per-slot messages it stands for. This
-is the design note's §4 without its fallback rule.
+receiver treats a range message as the per-slot messages it stands for, and a
+range has no fallback rule of its own (§2.2). Notes for implementing range
+messages are in §8 of the hand-off document named in the introduction.
 
 **What a range message signs, and where it counts.** `RangeVote(a, b)` is
 signed over its own type tag and the range, `⟨range-vote, a, b⟩`, and
-`RangeCommit(a, b)` over `⟨range-commit, a, b⟩`, as in the design note. The
+`RangeCommit(a, b)` over `⟨range-commit, a, b⟩`. The
 tags are distinct from every per-slot type's, by the domain separation of
 Supplement, Section 10.5 (`sec:domain-separation`). A range signature counts
 toward a certificate of slot `x` only when `a ≤ x < b`. Where the paper's
