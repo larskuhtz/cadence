@@ -260,8 +260,9 @@ composition's one bridge ({chapter Approach}[chapter 1]). The class's
 validity predicate is fixed before Chorus's network exists, so it cannot
 speak about Chorus's signatures, and the guard says what a valid
 certificate means there. For safety it can only remove
-behaviours, and only if the MVBA were wrong. Liveness needs the other
-direction, and that is a named premise, below.
+behaviours, and only if the MVBA decided a meta-block not certified in
+this slot, which the paper's slot-bound validity rules out. Liveness needs
+the other direction, and that is a named premise, below.
 
 # A safety property and its proof
 
@@ -302,7 +303,7 @@ hypothesis of the theorem.
   * The MVBA's steps inside the run are scheduled as the MVBA's own termination theorem asks.
 *
   * {decl}`Chorus.ValidBridge`
-  * The MVBA's validity check and Chorus's certificate check agree, in both directions.
+  * The MVBA's validity check and Chorus's certificate check agree, in both directions; across slots it also stands for the binding of validity to the slot.
 *
   * {decl}`Chorus.AllParticipate`
   * Every correct validator joins the slot.

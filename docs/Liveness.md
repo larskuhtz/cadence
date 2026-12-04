@@ -177,8 +177,8 @@ each.
   owed while the decider takes part). On the other branch some
   correct validator has finalized, and the others finalize from its
   commitment proof without the MVBA.
-* **The bridge** (`ValidBridge`) — the MVBA's `Valid` holds exactly for
-  the meta-blocks whose entries carry certificates on Chorus's network, in
+* **The bridge** (`ValidBridge`) — the MVBA's `Valid` agrees with
+  certificates on Chorus's network, in
   both directions the proof uses: a certified meta-block is `Valid` (so a
   correct validator can propose it), and a meta-block a correct validator
   decided or holds in its MVBA is certified (so the decision handlers are
@@ -188,7 +188,12 @@ each.
   module exposes no such observable ([PaperAlignment.md](PaperAlignment.md) §6, P12). This is the
   **cryptographic seam** between the two models: certificates cannot be
   forged, and a decided value's certificates are publicly verifiable. It
-  says nothing about scheduling. `Valid` is a parameter of the MVBA contract,
+  says nothing about scheduling. That reading is exact within one slot.
+  Across the slots of a composed run, whose MVBA theory and meta-blocks
+  carry no slot, the premise also carries the paper's binding of validity
+  to the instance's slot: it excludes runs in which a correct validator
+  accepts or decides a meta-block certified only in another slot
+  ([Premises.md](Premises.md) §5.1). `Valid` is a parameter of the MVBA contract,
   fixed before Chorus's state exists, so no class field can carry this.
   [CompositionContracts.md](CompositionContracts.md) §7 item 1 names the seam.
 * **The MVBA's termination is a theorem, not a premise.** The instance
@@ -482,7 +487,8 @@ their plausibility, witness and use. Two points of design:
   a meta-block a correct validator decided or holds is certified, so the
   decision handlers are enabled. It is the run-level form of the one stated
   bridge ([CompositionContracts.md](CompositionContracts.md) §3, §7 item
-  1), and its content is cryptographic, not scheduling. No class field can
+  1), and its content is cryptographic, not scheduling (across slots, the
+  binding of validity to the slot as well: §2). No class field can
   carry it, because `Valid` is fixed before Chorus's state exists. The
   safety proofs need neither direction.
 

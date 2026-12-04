@@ -36,8 +36,9 @@ prints the whole list.
 ## What is assumed of a composed run (`SysSync`)
 
 * **The glue's rows** (`GlueRows`): four of the glue's handlers fire within
-  `δ` of their gates, the timed form of the glue's fairness; at the
-  schedule's `δ = 0` each runs with the event it handles, as the paper's do.
+  `δ` of the later of their gates and GST, the timed form of the glue's
+  fairness; at the schedule's `δ = 0` each runs, after GST, with the event
+  it handles, as the paper's do, and before GST by GST.
   The fifth, the decline, is stated by its effect: by the later of GST and
   the slot's deadline, every correct validator has opened the slot or
   declined it. Every gate reads only the acting validator's own state and
@@ -325,13 +326,18 @@ def appendGate (i : node) (x : slot) (st : GState slot node pvector proposal ost
 variable [LinearOrder time] [AddCommMonoid time]
 
 /-- **The glue's rows** — each of the glue's handlers fires within `δ` of
-its gate opening; the decline, by the later of GST and the slot's deadline.
+the later of its gate opening and GST; the decline, by the later of GST and
+the slot's deadline.
 
 Every row but the decline is in the shape of the gate's and Chorus's timed
 rows (`BufferedFairFamily`): every row is local, so the message part is `δ`
-too and nothing is owed but the gate. In the paper each handler runs
+too and nothing is owed but the gate. Like those rows, each is measured from
+the later of the clock and GST (`TLRun.ref`): a gate that opens before GST
+is owed its handler by GST plus `δ`. In the paper each handler runs
 atomically with the event it handles, and at the schedule's `δ = 0` the
-clause says exactly that.
+clause says exactly that after GST; before GST it allows the handler to wait
+until GST. No claim needs more: every timed claim's bound starts no earlier
+than GST.
 
 **The decline row is stated by its effect.** The decline rule
 ([FixedSchedule.md](../../docs/FixedSchedule.md) §2.5) is a local step on

@@ -13,12 +13,18 @@ behind it. A composed run in which correct validators decline is open
 corresponds to: the paper target outside the change, this document inside
 it, with the list of the paper's statements the change replaces, restates
 or drops. The rules
-of §2 and the sketches of §4 have had two adversarial readings that were
-not their author's, one of the rules and one of the orchestrator's theorems
-against this document. Neither found an execution
-that breaks safety, and the second found none that violates what the
-orchestrator's theorems assume of the per-slot consensus. Their findings are
-in the rules and sketches as they stand. Neither checked the MVBA's internals.
+of §2 and the sketches of §4 have had four adversarial readings that were
+not their author's: one of the rules, and three of the theorems against this
+document, after O2, after C4 and after X5 (§9). The reading of the rules
+found no execution that breaks safety. The reading after O2 found none that
+breaks safety or violates what the orchestrator's theorems assume of the
+per-slot consensus. The reading after C4 found arguments of this document
+that no theorem stated; stage C5 proves them (§6). The reading after X5
+found no break and two gaps: the composed run with declines above, and the
+binding of the MVBA's validity to the instance's slot, which
+[Premises.md](Premises.md) §5.1 documents, with a planned fix. Their other
+findings are in the rules, sketches and theorems as they stand. None of the
+readings checked the MVBA's internals.
 Every bound here is at zero local-step latency, as the paper's are; §3 says
 what that leaves out. The
 branch `fixed-schedule` carries a change to the protocol of the paper: the
@@ -35,10 +41,14 @@ same properties or stronger ones. §3 says which is which, and names the three
 statements of Module 1 that are weaker than the paper's while the properties
 of the composed protocol are not.
 
-The change was worked out from a design note, *Cadence variant A: fixed
-schedule with range votes* (2 December 2026), which is kept beside the paper
-repository. This document replaces that note's rules where the two differ;
-§2 says where.
+This document is the authority on the rules and the claims, and the Lean
+models state each rule in its exact form. An implementation has a companion
+outside this repository, the hand-off document
+`monad-mcp-cadence/docs/fixed-schedule-handoff.md` on branch
+`lars/mcp/fixed-schedule` of the `category-labs/monad-bft` repository. It
+points here for the rules, maps them onto the code and collects notes for the
+implementation, range messages among them. It is informative: where it and
+this document differ, this document holds.
 
 ## 1. In short
 
@@ -85,9 +95,8 @@ which all three hold:
 * it has opened every smaller slot;
 * it has completed every slot `s'` with `s' + B ≤ s`.
 
-There are no windows, no ACS and no window certificates. The design note keeps
-windows as a first step (its §3.1) and offers the gate as an option (its §3.5);
-here the gate is the rule.
+There are no windows, no ACS and no window certificates: the gate is the
+whole rule for opening a slot.
 
 ### 2.2 Declining a slot (Module 1 gains an input)
 
@@ -155,10 +164,11 @@ Statements of Module 1 that change with it:
   `Δ`. A validator that does neither cannot follow a finalizer that declined.
   A caller that never declines meets the premise trivially.
 
-The design note sends a range vote only for slots a validator has opened (its
-§4.2) and lets a range instance fall back to per-slot instances on a timeout
-(its §4.2 and §5). Both rules are replaced by this section: a decline needs no
-opening, and a declined validator has no fallback step. §4.6 gives the reason.
+Two rules that suggest themselves are ruled out by this section: sending a
+range vote (§2.6) only for slots a validator has opened, and letting a range
+of declined slots fall back to per-slot instances on a timeout. A decline
+needs no opening, and a declined validator has no fallback step. §4.6 gives
+the reason.
 
 ### 2.3 Recording a proposal needs participation
 
@@ -166,11 +176,15 @@ A correct validator records a proposal for voting only while it participates
 and while the deadline has not passed. A chunk that arrives before the
 validator participates is kept, and recorded when it participates if the
 deadline has not passed; it is kept for recovering the proposal in any case.
-The paper exempts chunk ingestion from participation, and the proof of
-Proposition 3 (`prop:honest-positive-entry`) uses the exemption. With the
-change, a validator that declines holds no recorded proposal, so its `⊥` vote
-is the vote the paper's protocol would have it cast when it opens the slot
-late.
+The paper exempts chunk ingestion from participation ("chunks are ingested
+on arrival", Appendix C.3 (`subsection:chorus-protocol-overview`)), and the
+proof of Proposition 3 (`prop:honest-positive-entry`) uses the exemption. So
+in the paper a validator that opens the slot after its deadline still votes
+for every proposer whose chunk reached it before the deadline, and `⊥` for
+the others. With the change it records no chunk before it participates, so
+it votes `⊥` for every proposer; and a validator that declines holds no
+recorded proposal, so its `⊥` vote is the vote this rule has it cast when it
+opens the slot late.
 
 The price is one premise. Proposal inclusion, as Module 1 states it and Lemma
 10 (`lemma:chorus-proposal-inclusion`) proves it, holds for every way of
@@ -228,8 +242,23 @@ then participates never owes its share (the invariant
 `RangeCommit(a, b)` stands for the all-`⊥` fast commit votes of those slots.
 The all-`⊥` fast meta-block and commit certificate of §2.2 have range forms
 too. A certificate may mix range signatures and per-slot signatures. A
-receiver treats a range message as the per-slot messages it stands for. This
-is the design note's §4 without its fallback rule.
+receiver treats a range message as the per-slot messages it stands for, and a
+range has no fallback rule of its own (§2.2). Notes for implementing range
+messages are in §8 of the hand-off document named in the introduction.
+
+**What a range message signs, and where it counts.** `RangeVote(a, b)` is
+signed over its own type tag and the range, `⟨range-vote, a, b⟩`, and
+`RangeCommit(a, b)` over `⟨range-commit, a, b⟩`. The
+tags are distinct from every per-slot type's, by the domain separation of
+Supplement, Section 10.5 (`sec:domain-separation`). A range signature counts
+toward a certificate of slot `x` only when `a ≤ x < b`. Where the paper's
+verifier checks that a certified entry's slot is the instance's slot
+(Supplement, Section 1.1 (`subsec:mvba-datatypes`), `CE.verify(slot, j)`),
+the check of a range-form entry is the membership of `x` in the signed
+range. This keeps validity bound to the instance's slot, which the model's
+premise `Chorus.ValidBridge` relies on across slots
+([Premises.md](Premises.md) §5.1). *This paragraph is an addition to the
+specification, for review (§8, D8).*
 
 The decline of `s` leaves at `D_s`. A range may repeat slots an earlier range
 covered, so a validator extends its range as deadlines pass; a `⊥` vote said
@@ -264,10 +293,11 @@ In the model a block is a log entry whose vector includes some proposal
 instance, a vector with an entry that is not `⊥`,
 `Cadence.chorusInstance_isBlock_iff`), and a validator's blocks are its log
 filtered to them (`Cadence.blocks`), numbered by position. Two correct
-validators' block lists agree position by position, at one state and across
-two times of a run, and a block has the same number in both
-(`Cadence.system_positional_block_safety`,
-`Cadence.system_run_positional_block_safety`, `Cadence.block_number_agree`;
+validators' block lists agree position by position, at one state
+(`Cadence.system_positional_block_safety`) and across two times of a run
+(`Cadence.system_run_positional_block_safety`), and a block has the same
+number in both, at one state (`Cadence.block_number_agree`) and across two
+times (`Cadence.system_run_block_number_agree`;
 [Blocks.lean](../Cadence/Blocks.lean)). The run forms, for logs as well
 (`Cadence.system_run_positional_log_safety`), are Definition 1
 (`def:safety`) as the paper states it, over two times. From `GST + Λ`,
@@ -417,9 +447,12 @@ number.
 (`lemma:chorus-termination`) bounds finalization by `ℓ` after the later of
 `GST` and the time by which every correct validator participates. For its
 argument, a validator that declined and then participates is a validator that
-participates late: the paper's late participant casts its `⊥` vote when it
-participates, this one cast the same vote at the deadline, and whatever it
-does after participating is the paper's. A validator that finalized while
+participates late under the recording rule of §2.3: such a late participant
+casts a vote that is `⊥` in every entry when it participates, this one cast
+the same vote at the deadline, and whatever it does after participating is
+the paper's. (The paper's late participant, which takes chunks in on
+arrival, votes for every proposer whose chunk reached it before the
+deadline.) A validator that finalized while
 declined has broadcast the commit certificate, as the paper's finalizer has.
 So the paper's timeline applies from the time the last correct validator
 participates.
@@ -649,6 +682,7 @@ Each can be changed before the stage that fixes it.
 | D5 | Blocks are defined on certified entries. | X5 |
 | D6 | The glue keeps passing a finalization on only once the slot is opened. | X1 |
 | D7 | The fallback timer of a validator that participates late stays the paper's (Algorithm 5, line 7 (`line:fb-pathvote-guard`)). A timer relative to the time of participation would tighten `Λ`; it is left out of the first pass. | C4 |
+| D8 | A range message signs its type tag and the range, and counts toward a certificate of slot `x` only when `x` lies in the range, so the slot check of a certificate entry becomes membership in the signed range (§2.6). An addition to the specification, made after X5 in review, for review; the model is unaffected, since a range is the per-slot messages it stands for. | Review X |
 
 ## 9. Where the work stands
 
@@ -671,6 +705,7 @@ into `fixed-schedule` in order.
 | X3 | `fixed-schedule-x3` | in review, pull request #119 |
 | X4 | `fixed-schedule-x4` | in review, pull request #121 |
 | X5 | `fixed-schedule-x5` | in review, pull request #120 |
+| the review after X5 | `fixed-schedule-review-x` | in review, pull request #122 |
 
 X5 precedes X4 in the stack: it starts from `fixed-schedule-x3`, as its one
 dependency, X1, permits, and X4 starts from `fixed-schedule-x5`.

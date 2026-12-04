@@ -290,7 +290,10 @@ certified meta-block is `Valid` (what lets `mvba_propose` fire, since the
 contract's `propose` requires `Valid`), and a correct validator's decided
 or accepted meta-block is certified (what enables the handlers, and what
 gives the availability report its chunks) — [Liveness.md](Liveness.md)
-§4.3.
+§4.3. The class's `Valid` carries no slot, and the composed system gives
+every slot one MVBA theory, so across slots the premise also carries the
+paper's binding of validity to the instance's slot
+([Premises.md](Premises.md) §5.1).
 
 ## 4. The providers: the proven instances
 
@@ -649,12 +652,26 @@ safety theorems are generic in the slot order and the time.
    mention Chorus's state. It is stated at the two decision handlers, at
    the two handlers of the `CommitQC` route, and as the caller's obligation
    in `mvba_propose`'s validity guards. It is sound in both directions that matter: it removes no
-   behaviour of a correct MVBA (by `external_validity` plus public
-   verifiability), and if the MVBA were wrong the handler would not fire,
-   which is safety-conservative. The premise `Chorus.ValidBridge` of
+   behaviour of a correct MVBA whose validity is bound to the instance's
+   slot, as the paper's is (by `external_validity` plus public
+   verifiability), and if the MVBA decided anything else the handler would
+   not fire, which is safety-conservative. The premise `Chorus.ValidBridge` of
    `Chorus.termination` states the bridge in both directions; liveness
    needs its *completeness* direction, that a decided entry's certificate
    is network-visible, which is what enables the handler.
+
+   **Across slots the premise carries the slot binding.** The model's
+   meta-block and the class's `Valid` carry no slot, and the composed
+   system gives every slot one MVBA theory, while each slot has its own
+   network. A meta-block certified in one slot is therefore `Valid` in
+   every slot, and the premise, asked of every slot of a composed run,
+   says that no correct validator accepts or decides one in a slot where
+   it is not certified. The paper's protocol meets that by binding every
+   signed object to its slot (Supplement, Section 1.2
+   (`subsec:mvba-protocol`): "a valid metablock for the instance's slot");
+   the model carries it as a premise of the liveness claims only
+   ([Premises.md](Premises.md) §5.1). One MVBA theory per slot would
+   model it ([TODO.md](TODO.md)).
 
    **The bridge is load-bearing for non-vacuity.** The MVBA *enforces*
    validity on `propose` (`require valid e` on `Mvba.propose`), so at the

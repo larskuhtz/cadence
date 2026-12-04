@@ -238,7 +238,12 @@ difference, with why it is plausible:
 * *The certificate bridge*, (ValidBridge). The MVBA's validity check is
   Chorus's certificate check. _Plausible:_ certificates are publicly
   verifiable, so a value is valid exactly when the certificates it carries
-  verify.
+  verify. The model's validity carries no slot, so across slots the
+  premise also stands for the paper's binding of every certificate to its
+  slot: a correct validator accepts or decides a meta-block only if it is
+  certified in its own slot. A Byzantine leader may still propose another
+  slot's meta-block; correct validators ignore it, and the view changes.
+  [Premises.md](../../../Premises.md#51-validbridge) §5.1 has the detail.
 
 # What non-vacuous means here
 

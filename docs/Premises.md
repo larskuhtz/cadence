@@ -121,6 +121,11 @@ deadlines of `Chorus.chorusWithTotality` (`Composed.cwt_Λ`,
 `GateWidth`. Corollary 4 takes the lines marked (C4) below; Liveness takes
 those and `GenesisBeforeStart`; Recovery takes Liveness's and the parameter
 assumption; censorship resistance takes Recovery's and the two marked (CR).
+Three of Corollary 4's consequences, `Composed.corollary4_bounded_termination`,
+`…_totality` and `…_termination`, are stated of one slot's part as Chorus's
+contract states them: they take the slot's projection `ps` with its
+admissibility `Chorus.Admissible (partRun ps)` explicitly, and in a run that
+meets `SysSync` it is `SlotAdmissible` (§0.3) that supplies them.
 
 Censorship resistance at the level of blocks, `Composed.block_censorship`
 ([Composed/Blocks.lean](../Cadence/Composed/Blocks.lean),
@@ -156,7 +161,8 @@ do the block forms of the safety claims (§1).
     in C2 (`Composed.c2_slot`) and where `T_s` meets the gate's
     `start(s) + Δ` (`Composed.caller_finalization`,
     `Composed.completion_in`). (C4)
-  * **`δ_zero`** — each glue handler runs with its event, and per-slot
+  * **`δ_zero`** — each glue handler runs with its event once GST has
+    passed, and by GST before it (§0.3), and per-slot
     Totality returns tolerance `Δ` as `Δ`, used in every glue row
     (`Composed.participating_by`, `Composed.ref_le_bound`) and in
     `d_tot = Δ` (`Composed.caller_totality`, `Composed.openings_sync`).
@@ -177,11 +183,16 @@ do the block forms of the safety claims (§1).
 
 ### 0.3 The run: `Composed.SysSync`
 
-* **`GlueRows`** — each glue handler fires within `δ` of its gate, and
-  each correct validator has opened or declined each slot `s` by
-  `max(GST, D_s) + δ` (the decline rule, [FixedSchedule.md](FixedSchedule.md)
-  §2.5): the timed form of the glue's handlers, Algorithm 1, lines 17–26
-  (`line:participate`–`line:pending-remove`), with `open_` used in
+* **`GlueRows`** — each glue handler fires within `δ` of the later of its
+  gate and GST, and each correct validator has opened or declined each
+  slot `s` by `max(GST, D_s) + δ` (the decline rule,
+  [FixedSchedule.md](FixedSchedule.md) §2.5): the timed form of the glue's
+  handlers, Algorithm 1, lines 17–26
+  (`line:participate`–`line:pending-remove`). At `δ = 0` a handler whose
+  gate opens after GST runs with the event it handles, as the paper's
+  handlers do; one whose gate opens before GST may wait until GST, and no
+  claim needs more, since every timed claim's bound starts no earlier than
+  GST. `open_` is used in
   `Composed.participating_by` and `decline` in `Composed.pod_composed`
   (C4), `finalize` in `Composed.caller_totality` and
   `Composed.caller_finalization`, `append` in `Composed.appended_by`, and
@@ -195,7 +206,10 @@ do the block forms of the safety claims (§1).
   or has declined meets Chorus's timing model on its part of the run
   (`Chorus.Admissible`, which names §3.1, §3.2, §4.1–§4.3 and §5.1 at the
   slot's deadline), used in every use of a Chorus field and, through
-  (P-phase), in `Composed.deadline_le_of_passed`. (C4)
+  (P-phase), in `Composed.deadline_le_of_passed`. (C4) Every slot's part
+  is asked for the certificate bridge `Chorus.ValidBridge` against one
+  MVBA validity predicate for all slots, so across slots the bridge also
+  carries the paper's binding of validity to the instance's slot (§5.1).
 * **`SlotInclusive`** — (P-incl), Chorus's `DeadlineInclusive` (§4.8), on
   every started slot's part of the run, used in
   `Chorus.within_proposal_recorded_incl` in `Composed.censorship_of`.
@@ -215,6 +229,20 @@ about the composed run ([Composed/Corollary4.lean](../Cadence/Composed/Corollary
 | `SyncDecliningWithin Δ` (§6.4) | Chorus | `Composed.decl_slot`: a decline is never before the deadline (`Composed.declined_phase`, `Composed.deadline_le_of_passed`), and by `max(GST, D_s)` every correct validator participates or has declined |
 | (R-tot) (§10.4) | the gate | `Composed.caller_totality` |
 | (R-fin) (§10.4) | the gate | `Composed.caller_finalization` |
+
+Two rows are not independent of the run premise: they are the decline row
+of `GlueRows` (§0.3) read back. `Composed.pod_slot` is that row together
+with the `on_open` row (a validator that has opened the slot by
+`max(GST, D_s)` participates at the same instant), and the half of
+`Composed.decl_slot` that bounds every other correct validator by
+`max(GST, D_s)` is the same reading; its other half, that no decline comes
+before the deadline, is (P-phase) inside `SlotAdmissible`. So is the upper
+bound of `Composed.decline_window` (`t ≤ max(GST, D_s)` for the time `t` of a
+decline). The row is stated by its effect for the reason
+[Composed/Schedule.lean](../Cadence/Composed/Schedule.lean) gives at
+`GlueRows`. Corollary 4's last condition, participation or decline by
+`T_s`, is therefore that run premise restated on the slot's part, not a
+consequence of the other premises.
 
 The MVBA's caller conditions (§6.5) are derived inside Chorus's claims
 (§8).
@@ -257,9 +285,30 @@ of `SlotAdmissible`'s guard are therefore not exercised by this run. They
 are at the slot level, by Chorus's own witnesses, in which every correct
 validator declines: `Chorus.timedFinalization_premises_satisfiable`,
 `Chorus.totality_premises_satisfiable_declined` and
-`Chorus.empty_termination_premises_satisfiable` (§1). A composed run with
-a stall before GST, in which correct validators decline, is open
-([FixedSchedule.md](FixedSchedule.md) §9).
+`Chorus.empty_termination_premises_satisfiable` (§1).
+
+*What no model exercises.* No composed model has a decline or a GST after
+`0`. So the `declined` disjuncts of `GlueRows` and of `SlotAdmissible`'s
+guard, the antecedent of Chorus's `SyncDeclining` on a composed run, and
+the statements `Composed.decline_window` and
+`Composed.decline_votes_delivered` have **no joint-satisfiability evidence
+at the system level**. The slot-level witnesses above cover one declined
+slot at a time; they do not show that the glue's decline row, the gate's
+`OrchAdmissible` and the per-slot `Chorus.Admissible` of many declined
+slots hold together on one clock with one GST. That combination, a stall
+before GST followed by catching up through declined slots, is the one the
+fixed schedule is for. The run is open ([FixedSchedule.md](FixedSchedule.md)
+§9, [TODO.md](TODO.md)).
+
+*An argument, not evidence,* that nothing in the premises forbids such a
+run: every glue row and every row of Chorus's `TimedJustice` is measured
+from the later of its event and GST, so before GST each asks only for an
+action by GST plus its bound, and a network stalled before GST meets them;
+the inputs (`participate`, `propose`, `decline`, `abandon`) carry no
+fairness, so nothing but the glue's own rows times them; and the remaining
+rows that hold before GST, (P-open) (`OpenPunctual`) and (P-phase)
+(`PhasePunctual`), are local timers with no message in them. This is the
+reviewer's plausibility argument; no theorem checks it.
 
 Each theorem proves the premises only, never a conclusion. As a check that
 the premise set is the one the claims take, each proven claim is applied
@@ -811,8 +860,48 @@ validator records an entry for the proposer.
   certified meta-block is `Valid`, and one a correct validator decided or
   accepted is certified.
 * **Plausible:** certificates cannot be forged and are publicly
-  verifiable, so validity *is* carrying genuine certificates. It is the
-  cryptographic seam, not a scheduling assumption.
+  verifiable, so validity *is* carrying genuine certificates. Within one
+  slot it is the cryptographic seam, not a scheduling assumption.
+* **Across slots it carries more.** The model's meta-block and its
+  validity carry no slot (`MetaBlock` has no slot field, and the system's
+  MVBA theory has one `valid` for every slot), while each slot's Chorus
+  has its own network. So at the composed system, where every slot's part
+  is asked for the bridge (§0.3), the premise carries the paper's
+  **binding of validity to the instance's slot** as well as
+  unforgeability: a meta-block whose certificates are genuine in slot `y`
+  is `Valid`, and the premise says that no correct validator of slot `x`
+  accepts or decides it unless it is certified in `x` too.
+  * *What it excludes:* runs in which a correct validator accepts or
+    decides a meta-block that is not certified in its own slot.
+  * *What it does not exclude:* a Byzantine MVBA leader proposing such a
+    meta-block. Acceptance is owed only of a correct leader's proposal
+    (`Mvba.Owed`, §3.3; `Mvba.Delivers` in (Δ-justice), §4.4), so a run in which correct
+    validators ignore the proposal and the view times out meets the
+    premise, and the leader rotation bounds the views so lost.
+  * *The safety theorems do not take it:* agreement is an invariant of
+    every slot's copy at every MVBA theory, and the decision handlers
+    re-check each entry's certificate against the slot's own network.
+  * *Why the paper's protocol meets it:* a correct validator accepts a
+    proposal "only if … x is a valid metablock for the instance's slot,
+    i.e., x.slot = slot and x.is_valid()" (Supplement, Section 1.2
+    (`subsec:mvba-protocol`)); the metablock has a slot field, and each
+    certified entry is verified against the instance's slot and its
+    proposer (Supplement, Section 1.1 (`subsec:mvba-datatypes`)); every
+    signature binds its tag and the slot, so it counts only toward
+    certificates of its own slot (Supplement, Remark 1
+    (`rem:signature-separation`)); and every message and signed object of
+    Chorus carries its slot, handled only by that slot's instance
+    (Appendix C.3 (`subsection:chorus-protocol-overview`)).
+  * *For an implementation:* the premise holds only if certificates are
+    bound to their slot, with the slot in the signed bytes and checked by
+    the verifier. An implementation that verified certificates without
+    their slot would admit runs in which a replayed meta-block is
+    decided; those runs violate the premise, and the timed claims say
+    nothing about them.
+
+  A slot-aware validity in the model, one MVBA theory per slot, would
+  shrink the premise back to unforgeability within one slot; it is planned
+  ([TODO.md](TODO.md)).
 * **Satisfiable:** not obvious (it relates two sub-states);
   `Chorus.termination_premises_satisfiable` and
   `Chorus.timedTermination_premises_satisfiable`, with `valid := (· = v⋆)`

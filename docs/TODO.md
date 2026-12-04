@@ -16,15 +16,22 @@ This branch carries a change to the paper's protocol
 ([FixedSchedule.md](FixedSchedule.md)), and its claims are proven, with
 their premises shown to hold together. What a further session could add:
 
-* **A composed run in which correct validators decline** — the composed
-  witness ([Premises.md](Premises.md) §0.5) is a regular run in which every
-  correct validator opens every slot before its deadline, so the "declined"
-  disjuncts of the glue's decline row and of the slot guards hold only
-  vacuously there, and `Composed.decline_window` and
-  `Composed.decline_votes_delivered` are not exercised. A run with a stall
-  before GST, during which the gate blocks and correct validators decline,
-  would exercise them; [FixedSchedule.md](FixedSchedule.md) §9 lists what
-  it needs.
+* **A composed run in which correct validators decline** — no composed
+  model has a decline or a GST after `0`: the composed witness
+  ([Premises.md](Premises.md) §0.5) is a regular run in which every correct
+  validator opens every slot before its deadline. So the `declined`
+  disjuncts of `Composed.GlueRows` and of `Composed.SlotAdmissible`'s
+  guard, the antecedent of Chorus's `SyncDeclining` on a composed run,
+  `Composed.decline_window` and `Composed.decline_votes_delivered` have no
+  joint-satisfiability evidence at the system level; Chorus's declined
+  witnesses cover one slot at a time. A run with a stall before GST, during
+  which the gate blocks and correct validators decline, then catches up
+  through the declined slots, would supply it;
+  [FixedSchedule.md](FixedSchedule.md) §9 lists what it needs. Until then
+  the case rests on a plausibility argument, stated as such in
+  [Premises.md](Premises.md) §0.5: every row is measured from the later of
+  its event and GST, the inputs are unfair, and the rows that hold before
+  GST are local timers.
 * **A witness in which a validator declines and later participates** —
   Chorus's witnesses for declined slots have every correct validator
   decline and none participate before finalizing; a run in which a
@@ -106,6 +113,32 @@ they are listed here because this project would use them.
 
 ## Scope extensions
 
+* **A slot-aware MVBA validity: one MVBA theory per slot** (planned) — the
+  model's meta-block (`MetaBlock`) carries no slot, and the composed system
+  gives every slot the same MVBA theory (`Cadence.mvbaTheory valid
+  leader`), so one validity predicate and one leader schedule serve every
+  slot. The paper binds validity to the instance's slot (Supplement,
+  Section 1.2 (`subsec:mvba-protocol`): "a valid metablock for the
+  instance's slot"), and in the model that binding is carried by the
+  liveness premise `Chorus.ValidBridge`, which every slot of a composed
+  run is asked for ([Premises.md](Premises.md) §5.1). The fix indexes the
+  MVBA theory by the slot, validity and leader alike (the paper's
+  `Leader(slot, v)`). What it buys: `Chorus.ValidBridge` shrinks back to
+  unforgeability within one slot, and the composed witness's identical
+  slots stop hiding the question. *Estimated* cost, not prototyped: no
+  Veil VC statement changes, since Chorus and the MVBA model are already
+  parametric in the theory; the work is in the Chorus contract instance
+  and its temporal level, whose MVBA theory would depend on the slot,
+  in [System.lean](../Cadence/System.lean), in every composed file, in the leader-rotation
+  hypothesis and the axiom pins, and in the documents, with some risk from
+  the dependent typing. The shape is inherited from `master`, where
+  `Chorus.ValidBridge`, `MetaBlock` and the one MVBA theory for every slot
+  are defined identically, so the fix and the documentation correction of
+  [Premises.md](Premises.md) §5.1 apply there too. On the fixed schedule
+  the premise also covers declined slots, whose all-`⊥` meta-block is one
+  value in every slot, and range certificates make the slot check a
+  membership in the signed range ([FixedSchedule.md](FixedSchedule.md)
+  §2.6).
 * **Multi-slot Chorus, and epochs with proposer rotation** — the model
   fixes one slot and a configured proposer set:
   [ChorusDesign.md](ChorusDesign.md) §9, items 2 and 3.
